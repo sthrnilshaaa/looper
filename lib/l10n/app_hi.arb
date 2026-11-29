@@ -2090,5 +2090,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "ब्लर तीव्रता",
+  "blurIntensityTopBar": "टॉप बार ब्लर",
+  "blurIntensityTopBarDesc": "होम पर स्टेटस बार के नीचे ब्लर की तीव्रता",
+  "blurIntensityHeaders": "पेज हेडर ब्लर",
+  "blurIntensityHeadersDesc": "स्क्रॉल किए गए पेज हेडर के पीछे ब्लर की तीव्रता",
+  "blurIntensityMusicBar": "म्यूज़िक बार ब्लर",
+  "blurIntensityMusicBarDesc": "मिनी म्यूज़िक बार पर फ़्रॉस्टेड ब्लर की तीव्रता",
+  "blurIntensitySheets": "शीट और मेनू ब्लर",
+  "blurIntensitySheetsDesc": "बॉटम शीट और मेनू के पीछे ब्लर की तीव्रता",
+  "blurIntensityPlayer": "प्लेयर बैकग्राउंड ब्लर",
+  "blurIntensityPlayerDesc": "प्लेयर स्क्रीन पर ब्लर एल्बम आर्टवर्क की तीव्रता",
+  "blurIntensityLyrics": "लिरिक्स बैकग्राउंड ब्लर",
+  "blurIntensityLyricsDesc": "लिरिक्स स्क्रीन पर ब्लर एल्बम आर्टवर्क की तीव्रता"
 }

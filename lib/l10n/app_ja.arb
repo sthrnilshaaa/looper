@@ -2090,5 +2090,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "ぼかしの強さ",
+  "blurIntensityTopBar": "トップバーのぼかし",
+  "blurIntensityTopBarDesc": "ホームのステータスバー下のぼかしの強さ",
+  "blurIntensityHeaders": "ページヘッダーのぼかし",
+  "blurIntensityHeadersDesc": "スクロール時のページヘッダー背後のぼかしの強さ",
+  "blurIntensityMusicBar": "ミュージックバーのぼかし",
+  "blurIntensityMusicBarDesc": "ミニミュージックバーのすりガラス効果の強さ",
+  "blurIntensitySheets": "シートとメニューのぼかし",
+  "blurIntensitySheetsDesc": "ボトムシートとメニュー背後のぼかしの強さ",
+  "blurIntensityPlayer": "プレーヤー背景のぼかし",
+  "blurIntensityPlayerDesc": "プレーヤー画面のぼかしたアルバムアートの強さ",
+  "blurIntensityLyrics": "歌詞背景のぼかし",
+  "blurIntensityLyricsDesc": "歌詞画面のぼかしたアルバムアートの強さ"
 }

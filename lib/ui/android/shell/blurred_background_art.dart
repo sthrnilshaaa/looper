@@ -7,15 +7,19 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:looper_player/core/utils/motion.dart';
+import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
+import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/ui/android/shell/smooth_blur.dart';
 
 /// The song's art, blurred, filling its box. The blur is drawn once per song
 /// and box size into a small image that every copy (main screen, music bar,
 /// player) reuses. A live ImageFiltered re-blurred the whole screen on every
 /// frame: Impeller has no raster cache, so RepaintBoundary didn't help.
-class BlurredBackgroundArt extends StatelessWidget {
+class BlurredBackgroundArt extends ConsumerWidget {
   final Song song;
 
   /// Scale applied around the blurred art (the player zooms in slightly).
@@ -40,6 +44,9 @@ class BlurredBackgroundArt extends StatelessWidget {
 
   /// Shows the theme gradient until the image is ready (else nothing).
   final bool placeholder;
+
+  /// Fades to each new image instead of cutting (the now playing screen).
+  final bool crossfade;
   const BlurredBackgroundArt({
     required this.song,
     this.zoom = 1.0,
@@ -50,12 +57,17 @@ class BlurredBackgroundArt extends StatelessWidget {
     this.artZoom = 1.0,
     this.artAlignment = Alignment.center,
     this.placeholder = true,
+    this.crossfade = false,
     super.key,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final path = song.artPath;
+    // The default strength follows Settings > Blur Intensity > Player.
+    final effectiveSigma = sigma == _kSigma
+        ? ref.watch(settingsProvider.select((s) => s.playerBlurSigma))
+        : sigma;
     return (path != null && path.isNotEmpty)
         ? RepaintBoundary(
             child: LayoutBuilder(
@@ -69,7 +81,7 @@ class BlurredBackgroundArt extends StatelessWidget {
                   path: path,
                   size: constraints.biggest,
                   style: (
-                    sigma,
+                    effectiveSigma,
                     saturation,
                     tileMode,
                     resolution,
@@ -77,6 +89,7 @@ class BlurredBackgroundArt extends StatelessWidget {
                     artAlignment,
                   ),
                   placeholder: placeholder,
+                  crossfade: crossfade,
                 );
                 return zoom == 1.0
                     ? art
@@ -102,20 +115,38 @@ class _BlurredArtImage extends StatefulWidget {
   final Size size;
   final _BlurStyle style;
   final bool placeholder;
+  final bool crossfade;
   const _BlurredArtImage({
     required this.path,
     required this.size,
     required this.style,
     required this.placeholder,
+    required this.crossfade,
   });
 
   @override
   State<_BlurredArtImage> createState() => _BlurredArtImageState();
 }
 
-class _BlurredArtImageState extends State<_BlurredArtImage> {
+class _BlurredArtImageState extends State<_BlurredArtImage>
+    with SingleTickerProviderStateMixin {
   ui.Image? _image;
   Object? _request;
+
+  // Crossfade: _image fades in over _previous (or the placeholder). An image
+  // arriving mid-fade waits in _pending, so a fast skip never jumps.
+  ui.Image? _previous;
+  ui.Image? _pending;
+  bool _fading = false;
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: kPlayerBackgroundFade,
+  )..addStatusListener(_onFadeStatus);
+  late final Animation<double> _fadeCurve = CurvedAnimation(
+    parent: _fade,
+    curve: kPlayerBackgroundCurve,
+  );
+  bool _fadeCreated = false;
 
   @override
   void initState() {
@@ -145,42 +176,95 @@ class _BlurredArtImageState extends State<_BlurredArtImage> {
     // (a screen opening over the player otherwise flashed dark). Called from
     // initState/didUpdateWidget, so no setState needed.
     final ui.Image? ready = _baked[request];
-    if (ready != null) {
+    if (ready != null && _image == null) {
       _image = ready;
       return;
     }
     request.then((image) {
       if (mounted && identical(_request, request)) {
-        setState(() => _image = image);
+        _show(image);
       }
     });
   }
 
+  void _show(ui.Image? image) {
+    if (!widget.crossfade || image == null || Motion.reduced) {
+      if (_fadeCreated) _fade.stop();
+      setState(() {
+        _image = image;
+        _previous = _pending = null;
+        _fading = false;
+      });
+      return;
+    }
+    if (_fading) {
+      _pending = image;
+      return;
+    }
+    if (identical(image, _image)) return;
+    setState(() {
+      _previous = _image;
+      _image = image;
+      _fading = true;
+    });
+    _fadeCreated = true;
+    _fade.forward(from: 0);
+  }
+
+  void _onFadeStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !mounted) return;
+    final ui.Image? next = _pending;
+    setState(() {
+      _previous = _pending = null;
+      _fading = false;
+    });
+    if (next != null) _show(next);
+  }
+
+  @override
+  void dispose() {
+    if (_fadeCreated) _fade.dispose();
+    super.dispose();
+  }
+
+  Widget _raw(ui.Image image, [Animation<double>? opacity]) => RawImage(
+    image: image,
+    opacity: opacity,
+    fit: BoxFit.fill,
+    width: double.infinity,
+    height: double.infinity,
+    filterQuality: FilterQuality.low,
+  );
+
   @override
   Widget build(BuildContext context) {
     final image = _image;
-    if (image == null) {
-      if (!widget.placeholder) return const SizedBox.shrink();
-      final theme = Theme.of(context);
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              theme.colorScheme.primary.withValues(alpha: 0.3),
-              theme.colorScheme.surface,
-            ],
-          ),
+    if (image == null) return _placeholder(context);
+    if (!_fading) return _raw(image);
+    final previous = _previous;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        previous != null ? _raw(previous) : _placeholder(context),
+        _raw(image, _fadeCurve),
+      ],
+    );
+  }
+
+  Widget _placeholder(BuildContext context) {
+    if (!widget.placeholder) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            theme.colorScheme.primary.withValues(alpha: 0.3),
+            theme.colorScheme.surface,
+          ],
         ),
-      );
-    }
-    return RawImage(
-      image: image,
-      fit: BoxFit.fill,
-      width: double.infinity,
-      height: double.infinity,
-      filterQuality: FilterQuality.low,
+      ),
     );
   }
 }

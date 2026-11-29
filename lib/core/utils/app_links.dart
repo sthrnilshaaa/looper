@@ -18,6 +18,12 @@ class AppLinks {
       'https://api.github.com/repos/sthrnilshaaa/looper';
   static const String githubStatsRepo =
       'https://github.com/sthrnilshaaa/looper';
+  static const String githubStargazers =
+      'https://github.com/sthrnilshaaa/looper/stargazers';
+
+  /// Looper Music: the online sibling app (YouTube Music streaming).
+  static const String looperMusicRepo =
+      'https://github.com/devvlooper/LooperMusic';
   static const String githubReleasesWeb =
       'https://github.com/SthrNilshaaa/looper/releases';
   static const String playStoreWeb =

@@ -2090,5 +2090,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "Bulanıklık Yoğunluğu",
+  "blurIntensityTopBar": "Üst Çubuk Bulanıklığı",
+  "blurIntensityTopBarDesc": "Ana sayfada durum çubuğunun altındaki bulanıklığın yoğunluğu",
+  "blurIntensityHeaders": "Sayfa Başlığı Bulanıklığı",
+  "blurIntensityHeadersDesc": "Kaydırılan sayfa başlıklarının arkasındaki bulanıklığın yoğunluğu",
+  "blurIntensityMusicBar": "Müzik Çubuğu Bulanıklığı",
+  "blurIntensityMusicBarDesc": "Mini müzik çubuğundaki buzlu bulanıklığın yoğunluğu",
+  "blurIntensitySheets": "Sayfa ve Menü Bulanıklığı",
+  "blurIntensitySheetsDesc": "Alt sayfaların ve menülerin arkasındaki bulanıklığın yoğunluğu",
+  "blurIntensityPlayer": "Oynatıcı Arka Plan Bulanıklığı",
+  "blurIntensityPlayerDesc": "Oynatıcı ekranındaki bulanık albüm kapağının yoğunluğu",
+  "blurIntensityLyrics": "Şarkı Sözü Arka Plan Bulanıklığı",
+  "blurIntensityLyricsDesc": "Şarkı sözü ekranındaki bulanık albüm kapağının yoğunluğu"
 }

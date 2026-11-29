@@ -98,6 +98,7 @@ class AppBottomSheetContainer extends ConsumerWidget {
     // frame regardless of the blur sigma, so it must be skipped entirely
     // (not just given sigma 0) when blur is disabled — otherwise every
     // bottom sheet in the app pays the full blur cost for no visual effect.
+    final blurSigma = settings.sheetBlurSigma;
     Widget content = ClipRRect(
       borderRadius: const BorderRadius.only(
         topLeft: Radius.circular(30),
@@ -105,7 +106,7 @@ class AppBottomSheetContainer extends ConsumerWidget {
       ),
       child: useBlur
           ? BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
               child: sheetBody,
             )
           : sheetBody,
@@ -118,6 +119,7 @@ class AppBottomSheetContainer extends ConsumerWidget {
           topRight: Radius.circular(30),
         ),
         useBlur: true,
+        blurAmount: blurSigma,
         forceBlur: true,
         useExpanded: false,
         useCenter: false,

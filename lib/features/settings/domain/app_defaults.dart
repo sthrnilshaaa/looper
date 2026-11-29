@@ -167,6 +167,12 @@ abstract final class AppDefaults {
   static const double libraryDarkness = 0.72;
   static const double musicDarkness = 0.39;
   static const double lyricsDarkness = 0.35;
+  static const double statusBarBlurIntensity = 3.0;
+  static const double headerBlurIntensity = 24.0;
+  static const double musicBarBlurIntensity = 16.0;
+  static const double sheetBlurIntensity = 16.0;
+  static const double playerBlurIntensity = 18.0;
+  static const double lyricsBlurIntensity = 20.0;
   static const double defaultDesktopBackgroundDarkness = 0.92;
   static const double bgBrightness = 0.5;
   static const double bgOpacity = 0.3;

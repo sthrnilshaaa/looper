@@ -271,13 +271,19 @@ class HeaderBackdrop extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (progress <= 0) return child;
     final blur = ref.watch(settingsProvider.select((s) => s.statusBarBlur));
+    final blurSigma = ref.watch(
+      settingsProvider.select((s) => s.headerBlurSigma),
+    );
     final p = progress;
     // Faded through color and blur strength, not an Opacity: a
     // BackdropFilter under an Opacity costs an extra offscreen pass.
     final Widget fill = blur
         ? ClipRect(
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 24 * p, sigmaY: 24 * p),
+              filter: ImageFilter.blur(
+                sigmaX: blurSigma * p,
+                sigmaY: blurSigma * p,
+              ),
               child: ColoredBox(
                 color: Theme.of(
                   context,

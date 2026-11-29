@@ -118,6 +118,17 @@ class SettingsCategoryScreen extends ConsumerWidget {
           ],
         ),
         (
+          title: l10n.sectionBlurIntensity,
+          tiles: const [
+            StatusBarBlurIntensitySlider(),
+            HeaderBlurIntensitySlider(),
+            MusicBarBlurIntensitySlider(),
+            SheetBlurIntensitySlider(),
+            PlayerBlurIntensitySlider(),
+            LyricsBlurIntensitySlider(),
+          ],
+        ),
+        (
           title: l10n.sectionDisplay,
           tiles: [
             if (Platform.isAndroid) const HighRefreshRateTile(),
@@ -174,7 +185,8 @@ class SettingsCategoryScreen extends ConsumerWidget {
         'm3clover',
         'm3burst',
       };
-      final isNewStyle = !UiUtils.isDesktop && newStyles.contains(settings.playerStyle);
+      final isNewStyle =
+          !UiUtils.isDesktop && newStyles.contains(settings.playerStyle);
       // Arc / linear / card draw their own blurred background and show lyrics from
       // the player menu, so the classic background and line options don't
       // apply there. Dynamic background and the gradient are alternatives:
@@ -377,6 +389,7 @@ class SettingsCategoryScreen extends ConsumerWidget {
             const ShuffleTile(),
             const PersistQueueTile(),
             const KeepSongProgressTile(),
+            const SearchPlaysOnlySongTile(),
             if (!Platform.isAndroid) const ResumeOnStartTile(),
           ],
         ),
@@ -560,8 +573,11 @@ class SettingsCategoryScreen extends ConsumerWidget {
                                 ],
                               ),
                             ),
+                            const AboutStarstruckCard(),
                             const SizedBox(height: 14),
                             const AboutSocialsCard(),
+                            const SizedBox(height: 14),
+                            const AboutLooperMusicCard(),
                             if (ApkInstaller.supported) ...[
                               const SizedBox(height: 14),
                               const CheckForUpdatesTile(card: true),
@@ -652,6 +668,12 @@ const _androidOnlyTiles = <Type>{
   AmbientLyricsBgTile,
   BlurredArtworkLyricsTile,
   LyricsDarknessSlider,
+  StatusBarBlurIntensitySlider,
+  HeaderBlurIntensitySlider,
+  MusicBarBlurIntensitySlider,
+  SheetBlurIntensitySlider,
+  PlayerBlurIntensitySlider,
+  LyricsBlurIntensitySlider,
 };
 
 bool isAndroidOnlySetting(Widget tile) =>

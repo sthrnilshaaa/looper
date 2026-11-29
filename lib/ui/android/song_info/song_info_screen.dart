@@ -273,12 +273,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
         children: [
           PremiumSection(
             useExpanded: false,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(32),
-              bottomLeft: Radius.circular(32),
-              topRight: Radius.circular(10),
-              bottomRight: Radius.circular(10),
-            ),
+            borderRadius: BorderRadius.circular(22),
             width: 44,
             height: 44,
             onTap: () => Navigator.pop(context),
@@ -553,12 +548,15 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
       settingsProvider.select((s) => s.sheetShouldBlur),
     );
     if (!useBlur) return card;
+    final blurSigma = ref.watch(
+      settingsProvider.select((s) => s.sheetBlurSigma),
+    );
 
     return RepaintBoundary(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
           child: card,
         ),
       ),

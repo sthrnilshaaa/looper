@@ -2090,5 +2090,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "Intensité du flou",
+  "blurIntensityTopBar": "Flou de la barre supérieure",
+  "blurIntensityTopBarDesc": "Intensité du flou sous la barre d'état de l'accueil",
+  "blurIntensityHeaders": "Flou des en-têtes",
+  "blurIntensityHeadersDesc": "Intensité du flou derrière les en-têtes défilés",
+  "blurIntensityMusicBar": "Flou de la barre de musique",
+  "blurIntensityMusicBarDesc": "Intensité du flou givré de la mini barre de musique",
+  "blurIntensitySheets": "Flou des feuilles et menus",
+  "blurIntensitySheetsDesc": "Intensité du flou derrière les feuilles et menus",
+  "blurIntensityPlayer": "Flou du fond du lecteur",
+  "blurIntensityPlayerDesc": "Intensité de la pochette floutée dans le lecteur",
+  "blurIntensityLyrics": "Flou du fond des paroles",
+  "blurIntensityLyricsDesc": "Intensité de la pochette floutée sur l'écran des paroles"
 }

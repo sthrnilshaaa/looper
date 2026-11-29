@@ -352,7 +352,11 @@ class _TopResultCard extends ConsumerWidget {
           AppHaptics.light();
           onPlay();
           ref.read(lyricsSearchQueryProvider.notifier).clear();
-          ref.read(playbackProvider.notifier).play(song);
+          if (ref.read(settingsProvider).searchPlaysOnlySong) {
+            ref.read(playbackProvider.notifier).playOnly(song);
+          } else {
+            ref.read(playbackProvider.notifier).play(song);
+          }
         },
         child: Padding(
           padding: const EdgeInsets.all(14),

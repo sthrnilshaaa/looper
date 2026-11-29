@@ -162,10 +162,11 @@ class EditSheetScaffold extends ConsumerWidget {
 
     // Blur wrapper for bottom sheet
     if (settings.sheetShouldBlur) {
+      final blurSigma = settings.sheetBlurSigma;
       content = ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
           child: content,
         ),
       );

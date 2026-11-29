@@ -2090,5 +2090,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "Unschärfe-Stärke",
+  "blurIntensityTopBar": "Unschärfe der oberen Leiste",
+  "blurIntensityTopBarDesc": "Stärke der Unschärfe unter der Statusleiste auf der Startseite",
+  "blurIntensityHeaders": "Unschärfe der Seitenköpfe",
+  "blurIntensityHeadersDesc": "Stärke der Unschärfe hinter gescrollten Seitenköpfen",
+  "blurIntensityMusicBar": "Unschärfe der Musikleiste",
+  "blurIntensityMusicBarDesc": "Stärke der Milchglas-Unschärfe der Mini-Musikleiste",
+  "blurIntensitySheets": "Unschärfe von Sheets & Menüs",
+  "blurIntensitySheetsDesc": "Stärke der Unschärfe hinter Sheets und Menüs",
+  "blurIntensityPlayer": "Unschärfe des Player-Hintergrunds",
+  "blurIntensityPlayerDesc": "Stärke des unscharfen Albumcovers im Player",
+  "blurIntensityLyrics": "Unschärfe des Songtext-Hintergrunds",
+  "blurIntensityLyricsDesc": "Stärke des unscharfen Albumcovers im Songtext-Bildschirm"
 }

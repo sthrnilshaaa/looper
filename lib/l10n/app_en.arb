@@ -2124,5 +2124,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "Blur Intensity",
+  "blurIntensityTopBar": "Top Bar Blur",
+  "blurIntensityTopBarDesc": "Intensity of the blur under the Home status bar",
+  "blurIntensityHeaders": "Page Header Blur",
+  "blurIntensityHeadersDesc": "Intensity of the blur behind scrolled page headers",
+  "blurIntensityMusicBar": "Music Bar Blur",
+  "blurIntensityMusicBarDesc": "Intensity of the frosted blur on the mini music bar",
+  "blurIntensitySheets": "Sheets & Menus Blur",
+  "blurIntensitySheetsDesc": "Intensity of the blur behind bottom sheets and menus",
+  "blurIntensityPlayer": "Player Background Blur",
+  "blurIntensityPlayerDesc": "Intensity of the blurred album artwork on the player screen",
+  "blurIntensityLyrics": "Lyrics Background Blur",
+  "blurIntensityLyricsDesc": "Intensity of the blurred album artwork on the lyrics screen"
 }

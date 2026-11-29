@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
 import 'dart:io';
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:looper_player/core/services/storage/db_service.dart';
@@ -44,8 +45,8 @@ class PlayerGradientBackground extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         AnimatedContainer(
-          duration: const Duration(milliseconds: 600),
-          curve: Curves.easeInOut,
+          duration: kPlayerBackgroundFade,
+          curve: kPlayerBackgroundCurve,
           decoration: BoxDecoration(
             gradient: RadialGradient(
               center: Alignment.topCenter,

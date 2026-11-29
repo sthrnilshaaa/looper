@@ -1228,6 +1228,139 @@ class AboutStarsCard extends ConsumerWidget {
   }
 }
 
+/// GitHub's Starstruck achievement tiers: stars one repo needs for each.
+const starstruckTiers = [
+  (stars: 16, name: 'Base'),
+  (stars: 128, name: 'Bronze ×2'),
+  (stars: 512, name: 'Silver ×3'),
+  (stars: 4096, name: 'Gold ×4'),
+];
+
+/// The tier [stars] has reached (null below the first) and the next one
+/// (null once Gold is reached).
+({String? reached, ({int stars, String name})? next}) starstruckProgress(
+  int stars,
+) {
+  String? reached;
+  for (final tier in starstruckTiers) {
+    if (stars < tier.stars) return (reached: reached, next: tier);
+    reached = tier.name;
+  }
+  return (reached: reached, next: null);
+}
+
+/// Starstruck progress of the repo. Shows itself once the live star count
+/// ([githubStarsProvider]) loads and stays hidden while it can't be read.
+class AboutStarstruckCard extends ConsumerWidget {
+  const AboutStarstruckCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stars = ref.watch(githubStarsProvider).value;
+    final Widget card;
+    if (stars == null) {
+      card = const SizedBox(width: double.infinity);
+    } else {
+      final (:reached, :next) = starstruckProgress(stars);
+      final int from = next == null
+          ? 0
+          : starstruckTiers
+                .lastWhere(
+                  (t) => t.stars < next.stars,
+                  orElse: () => (stars: 0, name: ''),
+                )
+                .stars;
+      final double progress = next == null
+          ? 1.0
+          : ((stars - from) / (next.stars - from)).clamp(0.0, 1.0);
+      card = Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Material(
+          color: SettingsCardTint.of(context, _aboutCardFill),
+          borderRadius: BorderRadius.circular(UiUtils.cardCorner(15)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _openUrl(AppLinks.githubStargazers),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(23, 16, 18, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Starstruck >',
+                          style: _dmSans(16, FontWeight.w500, Colors.white),
+                        ),
+                      ),
+                      if (reached != null)
+                        Text(
+                          reached,
+                          style: _dmSans(
+                            14,
+                            FontWeight.w700,
+                            const Color(0xFFC0E200),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 6,
+                      backgroundColor: Colors.white10,
+                      color: const Color(0xFFC0E200),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    next == null
+                        ? '$stars stars: every tier reached'
+                        : '$stars / ${next.stars} stars: '
+                              '${next.stars - stars} more to ${next.name}',
+                    style: _dmSans(13, FontWeight.w500, Colors.white54),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: card,
+    );
+  }
+}
+
+/// Looper Music, the sibling app that plays online songs; opens its repo.
+class AboutLooperMusicCard extends StatelessWidget {
+  const AboutLooperMusicCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AboutActionCard(
+      label: 'Looper Music: Online Songs',
+      icon: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: Colors.white10,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Icon(LucideIcons.globe, size: 20, color: Colors.white),
+      ),
+      onTap: () => _openUrl(AppLinks.looperMusicRepo),
+    );
+  }
+}
+
 /// Full-width row card: label with a chevron and a trailing icon box.
 class AboutActionCard extends StatelessWidget {
   final String label;

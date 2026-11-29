@@ -2090,5 +2090,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "Сила размытия",
+  "blurIntensityTopBar": "Размытие верхней панели",
+  "blurIntensityTopBarDesc": "Сила размытия под строкой состояния на главной",
+  "blurIntensityHeaders": "Размытие заголовков",
+  "blurIntensityHeadersDesc": "Сила размытия за заголовками при прокрутке",
+  "blurIntensityMusicBar": "Размытие музыкальной панели",
+  "blurIntensityMusicBarDesc": "Сила матового размытия мини-панели музыки",
+  "blurIntensitySheets": "Размытие панелей и меню",
+  "blurIntensitySheetsDesc": "Сила размытия за нижними панелями и меню",
+  "blurIntensityPlayer": "Размытие фона плеера",
+  "blurIntensityPlayerDesc": "Сила размытия обложки на экране плеера",
+  "blurIntensityLyrics": "Размытие фона текста",
+  "blurIntensityLyricsDesc": "Сила размытия обложки на экране текста песни"
 }

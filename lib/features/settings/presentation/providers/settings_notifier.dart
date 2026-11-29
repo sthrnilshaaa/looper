@@ -56,8 +56,41 @@ extension AppAccent on AppSettings {
 /// - When Dynamic Theming is ON: blur follows `!disableBlur`.
 /// - When Dynamic Theming is OFF: blur follows `alwaysBlurSheets`.
 extension SheetBlur on AppSettings {
+  static double _validBlur(double v, double fallback) =>
+      v.isNaN || v.isInfinite ? fallback : v;
+
   bool get sheetShouldBlur =>
       enableDynamicTheming ? !disableBlur : alwaysBlurSheets;
+
+  double get statusBarBlurSigma => _validBlur(
+    statusBarBlurIntensity,
+    AppDefaults.statusBarBlurIntensity,
+  ).clamp(0.0, 20.0);
+
+  double get headerBlurSigma => _validBlur(
+    headerBlurIntensity,
+    AppDefaults.headerBlurIntensity,
+  ).clamp(0.0, 40.0);
+
+  double get musicBarBlurSigma => _validBlur(
+    musicBarBlurIntensity,
+    AppDefaults.musicBarBlurIntensity,
+  ).clamp(0.0, 32.0);
+
+  double get sheetBlurSigma => _validBlur(
+    sheetBlurIntensity,
+    AppDefaults.sheetBlurIntensity,
+  ).clamp(0.0, 32.0);
+
+  double get playerBlurSigma => _validBlur(
+    playerBlurIntensity,
+    AppDefaults.playerBlurIntensity,
+  ).clamp(0.0, 40.0);
+
+  double get lyricsBlurSigma => _validBlur(
+    lyricsBlurIntensity,
+    AppDefaults.lyricsBlurIntensity,
+  ).clamp(0.0, 40.0);
 }
 
 // One-entry memo: the same accent is asked for by every tile in a build.
@@ -274,6 +307,12 @@ class Settings extends _$Settings {
         ..libraryDarkness = AppDefaults.libraryDarkness
         ..musicDarkness = AppDefaults.musicDarkness
         ..lyricsDarkness = AppDefaults.lyricsDarkness
+        ..statusBarBlurIntensity = AppDefaults.statusBarBlurIntensity
+        ..headerBlurIntensity = AppDefaults.headerBlurIntensity
+        ..musicBarBlurIntensity = AppDefaults.musicBarBlurIntensity
+        ..sheetBlurIntensity = AppDefaults.sheetBlurIntensity
+        ..playerBlurIntensity = AppDefaults.playerBlurIntensity
+        ..lyricsBlurIntensity = AppDefaults.lyricsBlurIntensity
         ..showQualityBadge = AppDefaults.showQualityBadge
         ..enablePlayerGradient = AppDefaults.enablePlayerGradient
         ..enableLyricsGradient = AppDefaults.enableLyricsGradient
@@ -454,6 +493,7 @@ class Settings extends _$Settings {
       ..enableSlideGesture = s.enableSlideGesture
       ..stopOnTaskRemoved = s.stopOnTaskRemoved
       ..persistQueue = s.persistQueue
+      ..searchPlaysOnlySong = s.searchPlaysOnlySong
       ..keepSongProgress = s.keepSongProgress
       ..fadePlayPauseStop = s.fadePlayPauseStop
       ..playPauseStopFadeLength = s.playPauseStopFadeLength
@@ -486,6 +526,12 @@ class Settings extends _$Settings {
       ..libraryDarkness = s.libraryDarkness
       ..musicDarkness = s.musicDarkness
       ..lyricsDarkness = s.lyricsDarkness
+      ..statusBarBlurIntensity = s.statusBarBlurIntensity
+      ..headerBlurIntensity = s.headerBlurIntensity
+      ..musicBarBlurIntensity = s.musicBarBlurIntensity
+      ..sheetBlurIntensity = s.sheetBlurIntensity
+      ..playerBlurIntensity = s.playerBlurIntensity
+      ..lyricsBlurIntensity = s.lyricsBlurIntensity
       ..selectedAvatarAsset = s.selectedAvatarAsset
       ..userName = s.userName
       ..userPhotoPath = s.userPhotoPath
@@ -977,6 +1023,27 @@ class Settings extends _$Settings {
 
   Future<void> updateLyricsDarkness(double value) =>
       _update((s) => s..lyricsDarkness = value);
+
+  Future<void> updateSearchPlaysOnlySong(bool value) =>
+      _update((s) => s..searchPlaysOnlySong = value);
+
+  Future<void> updateStatusBarBlurIntensity(double value) =>
+      _update((s) => s..statusBarBlurIntensity = value);
+
+  Future<void> updateHeaderBlurIntensity(double value) =>
+      _update((s) => s..headerBlurIntensity = value);
+
+  Future<void> updateMusicBarBlurIntensity(double value) =>
+      _update((s) => s..musicBarBlurIntensity = value);
+
+  Future<void> updateSheetBlurIntensity(double value) =>
+      _update((s) => s..sheetBlurIntensity = value);
+
+  Future<void> updatePlayerBlurIntensity(double value) =>
+      _update((s) => s..playerBlurIntensity = value);
+
+  Future<void> updateLyricsBlurIntensity(double value) =>
+      _update((s) => s..lyricsBlurIntensity = value);
 
   Future<void> updateSelectedAvatar(String assetFileName) =>
       _update((s) => s..selectedAvatarAsset = assetFileName);

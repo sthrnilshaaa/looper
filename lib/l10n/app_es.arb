@@ -2090,5 +2090,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "Intensidad del desenfoque",
+  "blurIntensityTopBar": "Desenfoque de la barra superior",
+  "blurIntensityTopBarDesc": "Intensidad del desenfoque bajo la barra de estado en Inicio",
+  "blurIntensityHeaders": "Desenfoque de encabezados",
+  "blurIntensityHeadersDesc": "Intensidad del desenfoque tras los encabezados al desplazarse",
+  "blurIntensityMusicBar": "Desenfoque de la barra de música",
+  "blurIntensityMusicBarDesc": "Intensidad del desenfoque esmerilado de la minibarra de música",
+  "blurIntensitySheets": "Desenfoque de hojas y menús",
+  "blurIntensitySheetsDesc": "Intensidad del desenfoque tras las hojas y menús",
+  "blurIntensityPlayer": "Desenfoque del fondo del reproductor",
+  "blurIntensityPlayerDesc": "Intensidad de la carátula desenfocada en el reproductor",
+  "blurIntensityLyrics": "Desenfoque del fondo de la letra",
+  "blurIntensityLyricsDesc": "Intensidad de la carátula desenfocada en la pantalla de letra"
 }

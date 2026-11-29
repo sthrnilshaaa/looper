@@ -623,6 +623,12 @@ extension _SettingsSearch on _SettingsViewState {
         widget: const PersistQueueTile(),
       ),
       SettingsSearchItem(
+        title: l10n.searchPlaysOnlySongTitle,
+        subtitle: l10n.searchPlaysOnlySongDesc,
+        category: '${l10n.playbackAndAudio} · ${l10n.queue}',
+        widget: const SearchPlaysOnlySongTile(),
+      ),
+      SettingsSearchItem(
         title: l10n.keepSongProgressTitle,
         subtitle: l10n.keepSongProgressDesc,
         category: '${l10n.playbackAndAudio} · ${l10n.queue}',

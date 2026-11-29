@@ -2090,5 +2090,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "흐림 강도",
+  "blurIntensityTopBar": "상단 바 흐림",
+  "blurIntensityTopBarDesc": "홈 상태 표시줄 아래 흐림 강도",
+  "blurIntensityHeaders": "페이지 헤더 흐림",
+  "blurIntensityHeadersDesc": "스크롤된 페이지 헤더 뒤 흐림 강도",
+  "blurIntensityMusicBar": "뮤직 바 흐림",
+  "blurIntensityMusicBarDesc": "미니 뮤직 바의 반투명 흐림 강도",
+  "blurIntensitySheets": "시트 및 메뉴 흐림",
+  "blurIntensitySheetsDesc": "하단 시트와 메뉴 뒤 흐림 강도",
+  "blurIntensityPlayer": "플레이어 배경 흐림",
+  "blurIntensityPlayerDesc": "플레이어 화면의 흐린 앨범 아트 강도",
+  "blurIntensityLyrics": "가사 배경 흐림",
+  "blurIntensityLyricsDesc": "가사 화면의 흐린 앨범 아트 강도"
 }

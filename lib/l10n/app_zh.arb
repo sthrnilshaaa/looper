@@ -2090,5 +2090,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "模糊强度",
+  "blurIntensityTopBar": "顶栏模糊",
+  "blurIntensityTopBarDesc": "主页状态栏下方的模糊强度",
+  "blurIntensityHeaders": "页面标题模糊",
+  "blurIntensityHeadersDesc": "滚动后页面标题背后的模糊强度",
+  "blurIntensityMusicBar": "音乐栏模糊",
+  "blurIntensityMusicBarDesc": "迷你音乐栏磨砂模糊的强度",
+  "blurIntensitySheets": "弹出面板和菜单模糊",
+  "blurIntensitySheetsDesc": "底部面板和菜单背后的模糊强度",
+  "blurIntensityPlayer": "播放器背景模糊",
+  "blurIntensityPlayerDesc": "播放器界面模糊专辑封面的强度",
+  "blurIntensityLyrics": "歌词背景模糊",
+  "blurIntensityLyricsDesc": "歌词界面模糊专辑封面的强度"
 }

@@ -1,6 +1,9 @@
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
+
 import 'dart:async';
+
 import 'package:looper_player/core/motion/pause_when_offscreen.dart';
+
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -49,12 +52,13 @@ Future<void> showQualityDetailsSheet(BuildContext context, Song song) async {
   _opening = true;
   try {
     final String path = song.path;
+    final String? file = _playingFile(song);
     final (device, _, fileSize) = await (
       _capped(DeviceAudioInfo.fetch()),
       _capped(AudioAnalyzer.analyze(path)),
-      path.startsWith('content://')
+      file == null || file.startsWith('content://')
           ? Future<int?>.value()
-          : _capped(File(path).length()),
+          : _capped(File(file).length()),
     ).wait;
     if (!context.mounted) return;
     await pushQualityHeroDialog(
@@ -70,6 +74,9 @@ Future<void> showQualityDetailsSheet(BuildContext context, Song song) async {
     _opening = false;
   }
 }
+
+/// The file on disk this song plays from.
+String? _playingFile(Song song) => song.path;
 
 /// Guards against a double tap pushing two dialogs while the data loads.
 bool _opening = false;
@@ -312,8 +319,8 @@ class _QualityDetailsSheetState extends ConsumerState<_QualityDetailsSheet>
   bool _checkingQuality = false;
 
   Future<void> _runQualityCheck() async {
-    final file = widget.song.path;
-    if (_checkingQuality) return;
+    final file = _playingFile(widget.song);
+    if (file == null || _checkingQuality) return;
     setState(() => _checkingQuality = true);
     final report = await QualityCheckService.check(file, full: true);
     if (!mounted) return;
@@ -370,18 +377,19 @@ class _QualityDetailsSheetState extends ConsumerState<_QualityDetailsSheet>
       });
     }
     final path = widget.song.path;
-    if (QualityCheckService.isCheckableFlac(path)) {
-      QualityCheckService.loadCached(path).then((report) {
-        if (mounted && report != null) setState(() => _qualityReport = report);
-      });
-    }
     if (AudioAnalyzer.getCachedAnalysis(path) == null) {
       AudioAnalyzer.analyze(path).then((_) {
         if (mounted) setState(() {});
       }, onError: (_) {});
     }
-    if (_fileSize == null && !path.startsWith('content://')) {
-      File(path).length().then((size) {
+    final file = _playingFile(widget.song);
+    if (file != null && QualityCheckService.isCheckableFlac(file)) {
+      QualityCheckService.loadCached(file).then((report) {
+        if (mounted && report != null) setState(() => _qualityReport = report);
+      });
+    }
+    if (_fileSize == null && file != null && !file.startsWith('content://')) {
+      File(file).length().then((size) {
         if (mounted) setState(() => _fileSize = size);
       }, onError: (_) {});
     }
@@ -457,6 +465,11 @@ class _QualityDetailsSheetState extends ConsumerState<_QualityDetailsSheet>
         finalRate != null &&
         info.tier != QualityTier.dsd &&
         sourceRate != finalRate;
+
+    final int? shownSize = _fileSize;
+    final bool mpvResamples =
+        dec.sampleRate != null && outRate != null && dec.sampleRate != outRate;
+    final int? mixerRate = device?.nativeSampleRate;
 
     final activeBlockers = BitPerfectManager.getActiveBlockers(
       eqState: eqState,
@@ -598,22 +611,19 @@ class _QualityDetailsSheetState extends ConsumerState<_QualityDetailsSheet>
               block++,
               _Section(
                 icon: LucideIcons.fileAudio,
-                title: l10n.qualitySectionSource,
+                title: l10n.qualitySectionFormat,
                 rows: [
                   (l10n.codec, info.codec ?? l10n.qualityAudio),
                   if (analysis != null)
                     (l10n.container, analysis.container.toUpperCase()),
                   if (info.bitsPerSample > 0)
                     (l10n.bitDepth, '${info.bitsPerSample}-bit'),
-                  if (info.sampleRate > 0)
-                    (l10n.sampleRate, _khz(info.sampleRate)),
+                  if (sourceRate != null) (l10n.sampleRate, _khz(sourceRate)),
                   if (info.bitrate > 0)
                     (l10n.bitrate, '${(info.bitrate / 1000).round()} kbps'),
                   if (info.channels > 0)
                     (l10n.channels, _channelLabel(l10n, info.channels)),
-                  if ((song.duration ?? 0) > 0)
-                    (l10n.duration, _duration(song.duration!)),
-                  if (_fileSize != null) (l10n.fileSize, _bytes(_fileSize!)),
+                  if (shownSize != null) (l10n.fileSize, _bytes(shownSize)),
                   if (_checkingQuality)
                     (l10n.qualityCheckLabel, l10n.qualityCheckRunning)
                   else if (_qualityReport != null)
@@ -625,7 +635,8 @@ class _QualityDetailsSheetState extends ConsumerState<_QualityDetailsSheet>
               ),
             ),
             if (!_checkingQuality &&
-                QualityCheckService.isCheckableFlac(song.path))
+                _playingFile(song) != null &&
+                QualityCheckService.isCheckableFlac(_playingFile(song)!))
               _stagger(
                 block++,
                 Padding(
@@ -647,30 +658,59 @@ class _QualityDetailsSheetState extends ConsumerState<_QualityDetailsSheet>
               block++,
               _Section(
                 icon: LucideIcons.cpu,
-                title: l10n.qualitySectionEngine,
+                title: l10n.qualityStageDecoder,
                 rows: [
                   if (dec.codecName != null || dec.codec != null)
-                    (l10n.qualityStageDecoder, dec.codecName ?? dec.codec!),
+                    (l10n.codec, dec.codecName ?? dec.codec!),
                   if (_formatLabel(dec.format) != null)
                     (l10n.decodedFormat, _formatLabel(dec.format)!),
-                  if (_formatLabel(out.format) != null)
-                    (l10n.qualityOutputFormat, _formatLabel(out.format)!),
-                  if (outRate != null) (l10n.qualityOutputRate, _khz(outRate)),
-                  if (out.hrChannels != null || out.channelCount != null)
+                  if (dec.sampleRate != null)
+                    (l10n.sampleRate, _khz(dec.sampleRate!)),
+                  if (dec.hrChannels != null || dec.channelCount != null)
                     (
-                      l10n.qualityOutputChannels,
-                      out.hrChannels ??
-                          _channelLabel(l10n, out.channelCount ?? 0),
+                      l10n.channels,
+                      dec.hrChannels ??
+                          _channelLabel(l10n, dec.channelCount ?? 0),
                     ),
                   if (ps.file.audioBitrate != null)
                     (
                       l10n.qualityLiveBitrate,
                       '${(ps.file.audioBitrate! / 1000).round()} kbps',
                     ),
+                ],
+              ),
+            ),
+            _stagger(
+              block++,
+              _Section(
+                icon: LucideIcons.waves,
+                title: l10n.qualitySectionResampler,
+                rows: [
+                  (l10n.qualityResamplerEngine, 'FFmpeg swresample'),
                   (
-                    l10n.qualityGapless,
-                    ps.settings.gapless == Gapless.no ? l10n.off : l10n.on,
+                    l10n.qualityResamplerStatus,
+                    mpvResamples
+                        ? '${l10n.qualityResamplerConverting} · '
+                              '${_khz(dec.sampleRate!)} → ${_khz(outRate)}'
+                        : l10n.qualityResamplerNotNeeded,
                   ),
+                  if (outRate != null && mixerRate != null)
+                    (
+                      l10n.qualityAndroidMixer,
+                      outRate != mixerRate
+                          ? '${_khz(outRate)} → ${_khz(mixerRate)}'
+                          : l10n.qualityResamplerNotNeeded,
+                    ),
+                ],
+              ),
+            ),
+            _stagger(
+              block++,
+              _Section(
+                icon: LucideIcons.slidersHorizontal,
+                title: l10n.qualitySectionDsp,
+                rows: [
+                  (l10n.equalizer, eqOn ? l10n.on : l10n.off),
                   (
                     l10n.qualityReplayGain,
                     switch (ps.settings.replayGain.mode) {
@@ -679,9 +719,19 @@ class _QualityDetailsSheetState extends ConsumerState<_QualityDetailsSheet>
                       ReplayGain.album => l10n.qualityReplayGainAlbum,
                     },
                   ),
-                  (l10n.equalizer, eqOn ? l10n.on : l10n.off),
-                  if (ps.settings.rate != 1.0)
-                    (l10n.qualitySpeed, '${ps.settings.rate.toStringAsFixed(2)}×'),
+                  (
+                    l10n.qualitySpeed,
+                    '${ps.settings.rate.toStringAsFixed(2)}×',
+                  ),
+                  (
+                    l10n.qualityPitch,
+                    '${ps.settings.pitch.toStringAsFixed(2)}×',
+                  ),
+                  (l10n.qualityCrossfade, crossfadeActive ? l10n.on : l10n.off),
+                  (
+                    l10n.qualityGapless,
+                    ps.settings.gapless == Gapless.no ? l10n.off : l10n.on,
+                  ),
                   (
                     l10n.qualityBlockersTitle,
                     activeBlockers.isEmpty
@@ -784,6 +834,46 @@ class _QualityDetailsSheetState extends ConsumerState<_QualityDetailsSheet>
                   ),
                 ),
               ),
+            _stagger(
+              block++,
+              _Section(
+                icon: LucideIcons.audioLines,
+                title: l10n.qualityStageOutput,
+                rows: [
+                  if (_formatLabel(out.format) != null)
+                    (l10n.qualityOutputFormat, _formatLabel(out.format)!),
+                  if (outRate != null) (l10n.qualityOutputRate, _khz(outRate)),
+                  if (out.hrChannels != null || out.channelCount != null)
+                    (
+                      l10n.qualityOutputChannels,
+                      out.hrChannels ??
+                          _channelLabel(l10n, out.channelCount ?? 0),
+                    ),
+                  if (device?.device != null)
+                    (
+                      l10n.qualityDeviceType,
+                      _deviceKindLabel(l10n, device!.device!.kind),
+                    ),
+                ],
+              ),
+            ),
+            _stagger(
+              block++,
+              _Section(
+                icon: LucideIcons.info,
+                title: l10n.about,
+                rows: [
+                  (l10n.trackTitle, song.title),
+                  if (song.artist?.isNotEmpty ?? false)
+                    (l10n.artist, song.artist!),
+                  if (song.album?.isNotEmpty ?? false)
+                    (l10n.album, song.album!),
+                  if ((song.duration ?? 0) > 0)
+                    (l10n.duration, _duration(song.duration!)),
+                  (l10n.qualitySourceType, l10n.qualitySourceLocal),
+                ],
+              ),
+            ),
             if (device?.device != null)
               _stagger(
                 block++,

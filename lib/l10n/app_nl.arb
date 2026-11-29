@@ -2090,5 +2090,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "Vervagingssterkte",
+  "blurIntensityTopBar": "Vervaging bovenbalk",
+  "blurIntensityTopBarDesc": "Sterkte van de vervaging onder de statusbalk op Home",
+  "blurIntensityHeaders": "Vervaging paginakoppen",
+  "blurIntensityHeadersDesc": "Sterkte van de vervaging achter gescrollde paginakoppen",
+  "blurIntensityMusicBar": "Vervaging muziekbalk",
+  "blurIntensityMusicBarDesc": "Sterkte van de matglasvervaging op de mini-muziekbalk",
+  "blurIntensitySheets": "Vervaging panelen & menu's",
+  "blurIntensitySheetsDesc": "Sterkte van de vervaging achter panelen en menu's",
+  "blurIntensityPlayer": "Vervaging spelerachtergrond",
+  "blurIntensityPlayerDesc": "Sterkte van de vervaagde albumhoes in de speler",
+  "blurIntensityLyrics": "Vervaging songtekstachtergrond",
+  "blurIntensityLyricsDesc": "Sterkte van de vervaagde albumhoes op het songtekstscherm"
 }

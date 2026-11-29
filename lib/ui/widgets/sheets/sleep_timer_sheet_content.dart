@@ -190,11 +190,12 @@ class _SleepTimerSheetContentState
     );
 
     if (useBlur) {
+      final blurSigma = settings.sheetBlurSigma;
       return RepaintBoundary(
         child: ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
             child: sheetContent,
           ),
         ),

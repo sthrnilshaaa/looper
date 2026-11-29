@@ -2090,5 +2090,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "شدة التمويه",
+  "blurIntensityTopBar": "تمويه الشريط العلوي",
+  "blurIntensityTopBarDesc": "شدة التمويه أسفل شريط الحالة في الرئيسية",
+  "blurIntensityHeaders": "تمويه رؤوس الصفحات",
+  "blurIntensityHeadersDesc": "شدة التمويه خلف رؤوس الصفحات عند التمرير",
+  "blurIntensityMusicBar": "تمويه شريط الموسيقى",
+  "blurIntensityMusicBarDesc": "شدة التمويه المصنفر على شريط الموسيقى المصغر",
+  "blurIntensitySheets": "تمويه اللوحات والقوائم",
+  "blurIntensitySheetsDesc": "شدة التمويه خلف اللوحات السفلية والقوائم",
+  "blurIntensityPlayer": "تمويه خلفية المشغل",
+  "blurIntensityPlayerDesc": "شدة غلاف الألبوم المموه في شاشة المشغل",
+  "blurIntensityLyrics": "تمويه خلفية الكلمات",
+  "blurIntensityLyricsDesc": "شدة غلاف الألبوم المموه في شاشة الكلمات"
 }

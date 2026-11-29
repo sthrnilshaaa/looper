@@ -2090,5 +2090,18 @@
   "navbarStylePremium": "Premium",
   "navbarStyleClassic": "Classic",
   "navbarStyleCapsule": "Floating Capsule",
-  "navbarStyleMinimal": "Minimal Line"
+  "navbarStyleMinimal": "Minimal Line",
+  "sectionBlurIntensity": "Intensità sfocatura",
+  "blurIntensityTopBar": "Sfocatura barra superiore",
+  "blurIntensityTopBarDesc": "Intensità della sfocatura sotto la barra di stato della Home",
+  "blurIntensityHeaders": "Sfocatura intestazioni",
+  "blurIntensityHeadersDesc": "Intensità della sfocatura dietro le intestazioni scorse",
+  "blurIntensityMusicBar": "Sfocatura barra musicale",
+  "blurIntensityMusicBarDesc": "Intensità della sfocatura satinata della mini barra musicale",
+  "blurIntensitySheets": "Sfocatura fogli e menu",
+  "blurIntensitySheetsDesc": "Intensità della sfocatura dietro fogli e menu",
+  "blurIntensityPlayer": "Sfocatura sfondo player",
+  "blurIntensityPlayerDesc": "Intensità della copertina sfocata nel player",
+  "blurIntensityLyrics": "Sfocatura sfondo testi",
+  "blurIntensityLyricsDesc": "Intensità della copertina sfocata nella schermata dei testi"
 }

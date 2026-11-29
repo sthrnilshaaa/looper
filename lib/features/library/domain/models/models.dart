@@ -306,6 +306,9 @@ class AppSettings {
   bool enableSlideGesture = AppDefaults.enableSlideGesture;
   bool stopOnTaskRemoved = AppDefaults.stopOnTaskRemoved;
   bool persistQueue = AppDefaults.persistQueue;
+  // A song tapped in search plays alone, with no queue around it. Off by
+  // default.
+  bool searchPlaysOnlySong = false;
 
   /// Remembers each song's own playback position (Song.lastPositionMs) so
   /// resuming it later -- even after playing other songs in between --
@@ -361,6 +364,13 @@ class AppSettings {
   double libraryDarkness = AppDefaults.libraryDarkness;
   double musicDarkness = AppDefaults.musicDarkness;
   double lyricsDarkness = AppDefaults.lyricsDarkness;
+
+  double statusBarBlurIntensity = AppDefaults.statusBarBlurIntensity;
+  double headerBlurIntensity = AppDefaults.headerBlurIntensity;
+  double musicBarBlurIntensity = AppDefaults.musicBarBlurIntensity;
+  double sheetBlurIntensity = AppDefaults.sheetBlurIntensity;
+  double playerBlurIntensity = AppDefaults.playerBlurIntensity;
+  double lyricsBlurIntensity = AppDefaults.lyricsBlurIntensity;
 
   /// Desktop only: darkness of the overlay on the window's artwork background.
   /// Rows saved before the setting existed read back as NaN (treated as the

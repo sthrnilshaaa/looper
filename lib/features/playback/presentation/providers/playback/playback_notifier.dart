@@ -71,6 +71,8 @@ class Playback extends _$Playback {
   int _lastProgressSaveCheckpoint = 0;
   static const int _progressSaveIntervalMs = 60000;
   int _manualQueueCount = 0;
+  // A song played alone from search: the queue isn't auto-filled after it.
+  bool _soloQueue = false;
   DateTime _lastSeekTime = DateTime.fromMillisecondsSinceEpoch(0);
   // A track end that arrived while play() was still loading a song. mpv
   // flips `completed` back to false on START_FILE, so a `true` seen after
@@ -307,8 +309,7 @@ class Playback extends _$Playback {
                 ? const Duration(milliseconds: 50)
                 : const Duration(milliseconds: 250);
             if (position != state.position &&
-                (diff >= minStep ||
-                    position == Duration.zero)) {
+                (diff >= minStep || position == Duration.zero)) {
               state = state.copyWith(position: position);
             }
           }
@@ -617,6 +618,21 @@ class Playback extends _$Playback {
     );
   }
 
+  /// Plays [song] as the whole queue, with nothing auto-added after it
+  /// (Settings > Queue > Search Plays Only That Song).
+  Future<void> playOnly(Song song) async {
+    _playlist = [song];
+    _originalPlaylist = [song];
+    _currentIndex = 0;
+    _manualQueueCount = 0;
+    _soloQueue = true;
+    state = state.copyWith(
+      queue: [song],
+      queueSourceKey: collectionKey([song]),
+    );
+    await play(song);
+  }
+
   List<Song> get _manualQueueSongs {
     final start = _currentIndex + 1;
     final end = (start + _manualQueueCount).clamp(0, _playlist.length);
@@ -632,6 +648,7 @@ class Playback extends _$Playback {
     bool continueCurrent = false,
     int? sourcePlaylistId,
   }) {
+    _soloQueue = false;
     _originalPlaylist = List.from(songs);
 
     if (state.isShuffle) {
@@ -1196,6 +1213,8 @@ class Playback extends _$Playback {
       _manualQueueCount = (idx < endOfManual) ? endOfManual - idx : 0;
       _currentIndex = idx;
     } else {
+      // A song from outside the queue: it's no longer a solo search play.
+      _soloQueue = false;
       if (_currentIndex == -1) {
         _playlist = [song];
         _originalPlaylist = [song];
@@ -2111,6 +2130,7 @@ class Playback extends _$Playback {
   }
 
   Future<void> clearQueue() async {
+    _soloQueue = false;
     _playlist = [];
     _originalPlaylist = [];
     _currentIndex = -1;
@@ -2531,6 +2551,9 @@ class Playback extends _$Playback {
   }
 
   bool? _hasHomeWidgetsPinned;
+  // Only these get the updateWidget broadcast; the other types aren't on
+  // any home screen, so redrawing them was wasted work every 5 s.
+  List<String> _pinnedHomeWidgetProviders = _homeWidgetProviders;
   int _lastHomeWidgetPinCheckMs = 0;
   static const int _homeWidgetPinCheckIntervalMs = 60000;
   static const List<String> _homeWidgetProviders = [
@@ -2568,13 +2591,17 @@ class Playback extends _$Playback {
       // home_widget reports Android's *short* class name, which for a class
       // inside the app's own package is ".PlayerWidgetProvider" rather than
       // the fully qualified name - so compare on the simple name only.
-      _hasHomeWidgetsPinned = installed.any(
-        (w) =>
-            _homeWidgetProviders.contains(w.androidClassName?.split('.').last),
-      );
+      _pinnedHomeWidgetProviders = installed
+          .map((w) => w.androidClassName?.split('.').last)
+          .whereType<String>()
+          .where(_homeWidgetProviders.contains)
+          .toSet()
+          .toList();
+      _hasHomeWidgetsPinned = _pinnedHomeWidgetProviders.isNotEmpty;
     } catch (_) {
       // Can't tell - fail open so a widget the user actually placed never
       // silently stops updating.
+      _pinnedHomeWidgetProviders = _homeWidgetProviders;
       _hasHomeWidgetsPinned = true;
     }
     return _hasHomeWidgetsPinned!;
@@ -2836,7 +2863,7 @@ class Playback extends _$Playback {
         state.duration.inMilliseconds,
       );
 
-      for (final name in _homeWidgetProviders) {
+      for (final name in _pinnedHomeWidgetProviders) {
         await HomeWidget.updateWidget(
           name: name,
           qualifiedAndroidName: 'com.looper.player.$name',
@@ -2903,6 +2930,7 @@ class Playback extends _$Playback {
   }
 
   Future<void> _ensureDynamicQueue() async {
+    if (_soloQueue) return;
     const int bufferSize = 5;
     // Loading the whole library on every skip was the main skip-spam cost.
     if (_playlist.isNotEmpty &&

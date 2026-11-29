@@ -10,6 +10,8 @@ import 'package:looper_player/core/utils/motion.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
+import 'package:looper_player/features/settings/domain/app_defaults.dart';
+import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
 import 'package:looper_player/ui/android/player/expanded/android_expanded_player.dart';
 import 'package:looper_player/ui/android/player/expanded/gesture_artwork.dart';
 import 'package:looper_player/ui/android/player/expanded/styled_player_layout.dart';
@@ -329,10 +331,16 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
         PageRouteBuilder(
           pageBuilder: (context, animation, secondaryAnimation) =>
               const AndroidExpandedPlayer(),
-          transitionDuration: const Duration(milliseconds: 400),
-          reverseTransitionDuration: const Duration(milliseconds: 400),
+          transitionDuration: const Duration(milliseconds: 420),
+          reverseTransitionDuration: const Duration(milliseconds: 360),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return FadeTransition(opacity: animation, child: child);
+            return FadeTransition(
+              opacity: CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeInOutCubic,
+              ),
+              child: child,
+            );
           },
         ),
       );
@@ -348,6 +356,12 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     final useBlur = settings.enableDynamicTheming;
     // The bar's own blur: Dynamic Theming's, or Frosted Music Bar without it.
     final barBlur = useBlur || settings.frostedMusicBar;
+    // Left at its default, the bar keeps its light 3px frost; moved, the
+    // Blur Intensity slider sets it.
+    final double barBlurSigma =
+        settings.musicBarBlurIntensity == AppDefaults.musicBarBlurIntensity
+        ? 3.0
+        : settings.musicBarBlurSigma;
     // The expanded panel's background; playerDynamicBackground gives it the
     // art without app-wide Dynamic Theming.
     final showArtBackground =
@@ -474,7 +488,7 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                   isPlaying,
                   barBlur,
                   null,
-                  3.0,
+                  barBlurSigma,
                   settings,
                   compact: isCompact,
                 ),
@@ -530,18 +544,15 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     // constraints, so a frame of motion is just new paint offsets/opacities.
     final Widget expandedBackground = RepaintBoundary(
       // Fades between songs and between art and gradient instead of cutting.
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 800),
-        transitionBuilder: (child, animation) {
-          return FadeTransition(opacity: animation, child: child);
-        },
+      child: PlayerBackgroundSwitcher(
         child: () {
           if (showArtBackground) {
             return Stack(
-              key: ValueKey(('art', song.id)),
+              // Same key across songs: the art crossfades inside itself.
+              key: const ValueKey('art'),
               fit: StackFit.expand,
               children: [
-                BlurredBackgroundArt(song: song),
+                BlurredBackgroundArt(song: song, crossfade: true),
                 ColoredBox(
                   color: Colors.black.withValues(alpha: musicDarkness),
                 ),
@@ -975,8 +986,8 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                       if (!isBlurActive) return fill;
                                       return BackdropFilter(
                                         filter: ImageFilter.blur(
-                                          sigmaX: 3.0 * (1.0 - p),
-                                          sigmaY: 3.0 * (1.0 - p),
+                                          sigmaX: barBlurSigma * (1.0 - p),
+                                          sigmaY: barBlurSigma * (1.0 - p),
                                         ),
                                         child: fill,
                                       );
