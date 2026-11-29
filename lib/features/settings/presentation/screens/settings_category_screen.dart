@@ -578,6 +578,8 @@ class SettingsCategoryScreen extends ConsumerWidget {
                             const AboutSocialsCard(),
                             const SizedBox(height: 14),
                             const AboutLooperMusicCard(),
+                            const SizedBox(height: 14),
+                            const AboutKofiCard(),
                             if (ApkInstaller.supported) ...[
                               const SizedBox(height: 14),
                               const CheckForUpdatesTile(card: true),
