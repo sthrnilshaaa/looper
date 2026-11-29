@@ -440,7 +440,7 @@ class Settings extends _$Settings {
       ..artworkVisualizerSyncMs = s.artworkVisualizerSyncMs
       ..disableBlur = s.disableBlur
       ..alwaysBlurSheets = s.alwaysBlurSheets
-      ..blurMusicBar = s.blurMusicBar
+      ..blurMusicBarPref = s.blurMusicBarPref
       ..frostedMusicBarPref = s.frostedMusicBarPref
       ..frostedNavbar = s.frostedNavbar
       ..musicBarStylePref = s.musicBarStylePref
@@ -865,7 +865,7 @@ class Settings extends _$Settings {
       _update((s) => s..frostedMusicBarPref = value);
 
   Future<void> updateBlurMusicBar(bool value) =>
-      _update((s) => s..blurMusicBar = value);
+      _update((s) => s..blurMusicBarPref = value);
 
   Future<void> updateNewNavbar(bool value) =>
       _update((s) => s..newNavbar = value);

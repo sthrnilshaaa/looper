@@ -203,8 +203,11 @@ class AppSettings {
   // sheets their blur without needing all of that. Independent of disableBlur,
   // which only gates the Dynamic Theming blur path (see app_bottom_sheet.dart).
   bool alwaysBlurSheets = AppDefaults.alwaysBlurSheets;
-  // The Dynamic Theming music bar blur, with that theme off.
-  bool blurMusicBar = AppDefaults.blurMusicBar;
+  // The Dynamic Theming music bar blur, with that theme off. Null (never
+  // set, including settings saved before it existed): default.
+  bool? blurMusicBarPref;
+  @ignore
+  bool get blurMusicBar => blurMusicBarPref ?? AppDefaults.blurMusicBar;
   // Music bar with the light white frost of 2.7 instead of the dark tint.
   // Null (never set, including settings saved before it existed): default.
   bool? frostedMusicBarPref;

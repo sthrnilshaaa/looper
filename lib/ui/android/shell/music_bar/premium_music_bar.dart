@@ -369,10 +369,12 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     // Music Bar without it.
     final bool frosted = settings.frostedMusicBar;
     final barBlur = frosted || settings.musicBarShouldBlur;
-    // Frosted at the default intensity keeps its light 3px frost; otherwise
-    // the Blur Intensity slider sets it.
+    // Frosted without Dynamic Theming, at the default intensity, keeps its
+    // light 3px frost. With Dynamic Theming the bar gets the full music bar
+    // blur (Blur Intensity slider): the 3px frost read as no blur at all.
     final double barBlurSigma =
         frosted &&
+            !settings.enableDynamicTheming &&
             settings.musicBarBlurIntensity == AppDefaults.musicBarBlurIntensity
         ? frostBlurSigma
         : settings.musicBarBlurSigma;
@@ -620,7 +622,7 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
           isPlaying,
           barBlur,
           Colors.transparent,
-          0.0,
+          barBlurSigma,
           settings,
         ),
       ),

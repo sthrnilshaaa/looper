@@ -9758,9 +9758,9 @@ const AppSettingsSchema = CollectionSchema(
       name: r'bgOpacity',
       type: IsarType.double,
     ),
-    r'blurMusicBar': PropertySchema(
+    r'blurMusicBarPref': PropertySchema(
       id: 28,
-      name: r'blurMusicBar',
+      name: r'blurMusicBarPref',
       type: IsarType.bool,
     ),
     r'blurredArtworkForLyrics': PropertySchema(
@@ -10634,7 +10634,7 @@ void _appSettingsSerialize(
   writer.writeBool(offsets[25], object.avatarDynamicColor);
   writer.writeDouble(offsets[26], object.bgBrightness);
   writer.writeDouble(offsets[27], object.bgOpacity);
-  writer.writeBool(offsets[28], object.blurMusicBar);
+  writer.writeBool(offsets[28], object.blurMusicBarPref);
   writer.writeBool(offsets[29], object.blurredArtworkForLyrics);
   writer.writeBool(offsets[30], object.cardAccentBackground);
   writer.writeBool(offsets[31], object.cardAccentColors);
@@ -10821,7 +10821,7 @@ AppSettings _appSettingsDeserialize(
   object.avatarDynamicColor = reader.readBool(offsets[25]);
   object.bgBrightness = reader.readDouble(offsets[26]);
   object.bgOpacity = reader.readDouble(offsets[27]);
-  object.blurMusicBar = reader.readBool(offsets[28]);
+  object.blurMusicBarPref = reader.readBoolOrNull(offsets[28]);
   object.blurredArtworkForLyrics = reader.readBool(offsets[29]);
   object.cardAccentBackground = reader.readBool(offsets[30]);
   object.cardAccentColors = reader.readBool(offsets[31]);
@@ -11039,7 +11039,7 @@ P _appSettingsDeserializeProp<P>(
     case 27:
       return (reader.readDouble(offset)) as P;
     case 28:
-      return (reader.readBool(offset)) as P;
+      return (reader.readBoolOrNull(offset)) as P;
     case 29:
       return (reader.readBool(offset)) as P;
     case 30:
@@ -12603,10 +12603,28 @@ extension AppSettingsQueryFilter
   }
 
   QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
-  blurMusicBarEqualTo(bool value) {
+  blurMusicBarPrefIsNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
-        FilterCondition.equalTo(property: r'blurMusicBar', value: value),
+        const FilterCondition.isNull(property: r'blurMusicBarPref'),
+      );
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+  blurMusicBarPrefIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'blurMusicBarPref'),
+      );
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+  blurMusicBarPrefEqualTo(bool? value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'blurMusicBarPref', value: value),
       );
     });
   }
@@ -21230,16 +21248,17 @@ extension AppSettingsQuerySortBy
     });
   }
 
-  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> sortByBlurMusicBar() {
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy>
+  sortByBlurMusicBarPref() {
     return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'blurMusicBar', Sort.asc);
+      return query.addSortBy(r'blurMusicBarPref', Sort.asc);
     });
   }
 
   QueryBuilder<AppSettings, AppSettings, QAfterSortBy>
-  sortByBlurMusicBarDesc() {
+  sortByBlurMusicBarPrefDesc() {
     return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'blurMusicBar', Sort.desc);
+      return query.addSortBy(r'blurMusicBarPref', Sort.desc);
     });
   }
 
@@ -23555,16 +23574,17 @@ extension AppSettingsQuerySortThenBy
     });
   }
 
-  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> thenByBlurMusicBar() {
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy>
+  thenByBlurMusicBarPref() {
     return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'blurMusicBar', Sort.asc);
+      return query.addSortBy(r'blurMusicBarPref', Sort.asc);
     });
   }
 
   QueryBuilder<AppSettings, AppSettings, QAfterSortBy>
-  thenByBlurMusicBarDesc() {
+  thenByBlurMusicBarPrefDesc() {
     return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'blurMusicBar', Sort.desc);
+      return query.addSortBy(r'blurMusicBarPref', Sort.desc);
     });
   }
 
@@ -25696,9 +25716,10 @@ extension AppSettingsQueryWhereDistinct
     });
   }
 
-  QueryBuilder<AppSettings, AppSettings, QDistinct> distinctByBlurMusicBar() {
+  QueryBuilder<AppSettings, AppSettings, QDistinct>
+  distinctByBlurMusicBarPref() {
     return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'blurMusicBar');
+      return query.addDistinctBy(r'blurMusicBarPref');
     });
   }
 
@@ -26959,9 +26980,10 @@ extension AppSettingsQueryProperty
     });
   }
 
-  QueryBuilder<AppSettings, bool, QQueryOperations> blurMusicBarProperty() {
+  QueryBuilder<AppSettings, bool?, QQueryOperations>
+  blurMusicBarPrefProperty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'blurMusicBar');
+      return query.addPropertyName(r'blurMusicBarPref');
     });
   }
 

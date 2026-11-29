@@ -141,8 +141,10 @@ abstract final class AppDefaults {
   static const double defaultAccentVibrancy = 0.3;
   static const bool disableBlur = true;
   static const bool alwaysBlurSheets = false;
-  static const bool blurMusicBar = false;
-  static const bool frostedMusicBar = true;
+  // Dark glass with a strong blur, as Looper Music's bar shows by default
+  // here; Frosted (2.7's light frost) is the opt-in look.
+  static const bool blurMusicBar = true;
+  static const bool frostedMusicBar = false;
   static const bool frostedNavbar = false;
   static const bool statusBarBlur = false;
   static const bool playerDynamicBackground = false;
