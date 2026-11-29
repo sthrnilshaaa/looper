@@ -40,7 +40,7 @@
   "lyricsFollowPlayerBackground": "재생 중 화면 배경 따르기",
   "lyricsFollowPlayerBackgroundDesc": "재생 중 화면과 같은 배경을 사용합니다",
   "frostedMusicBar": "반투명 음악 바",
-  "frostedMusicBarDesc": "음악 바 뒤만 흐리게 합니다",
+  "frostedMusicBarDesc": "음악 바 배경을 더 밝은 반투명 유리로 표시합니다",
   "frostedNavbar": "반투명 내비게이션 바",
   "frostedNavbarDesc": "내비게이션 바 뒤만 흐리게 합니다",
   "allSongsEyebrow": "전체",

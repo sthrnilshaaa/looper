@@ -158,6 +158,13 @@ extension _SettingsSearch on _SettingsViewState {
           widget: const FrostedMusicBarTile(),
         ),
         SettingsSearchItem(
+          title: l10n.blurMusicBar,
+          subtitle: l10n.blurMusicBarDesc,
+          category:
+              '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
+          widget: const BlurMusicBarTile(),
+        ),
+        SettingsSearchItem(
           title: l10n.frostedNavbar,
           subtitle: l10n.frostedNavbarDesc,
           category:

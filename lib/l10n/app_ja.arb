@@ -40,7 +40,7 @@
   "lyricsFollowPlayerBackground": "再生中の背景に合わせる",
   "lyricsFollowPlayerBackgroundDesc": "再生中画面と同じ背景を使用します",
   "frostedMusicBar": "すりガラスの音楽バー",
-  "frostedMusicBarDesc": "音楽バーの背後だけをぼかします",
+  "frostedMusicBarDesc": "音楽バーの背景を明るめのすりガラスにします",
   "frostedNavbar": "すりガラスのナビバー",
   "frostedNavbarDesc": "ナビゲーションバーの背後だけをぼかします",
   "allSongsEyebrow": "すべての",

@@ -40,7 +40,7 @@
   "lyricsFollowPlayerBackground": "Wiedergabe-Hintergrund übernehmen",
   "lyricsFollowPlayerBackgroundDesc": "Denselben Hintergrund wie der Wiedergabe-Bildschirm verwenden",
   "frostedMusicBar": "Mattierte Musikleiste",
-  "frostedMusicBarDesc": "Unschärfe nur hinter der Musikleiste",
+  "frostedMusicBarDesc": "Hellerer Milchglas-Hintergrund für die Musikleiste",
   "frostedNavbar": "Mattierte Navigationsleiste",
   "frostedNavbarDesc": "Unschärfe nur hinter der Navigationsleiste",
   "allSongsEyebrow": "Alle",

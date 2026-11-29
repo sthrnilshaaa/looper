@@ -86,7 +86,26 @@ class AlwaysBlurSheetsTile extends ConsumerWidget {
   }
 }
 
-/// Blur on the music bar only, while Dynamic Theming is off.
+class BlurMusicBarTile extends ConsumerWidget {
+  const BlurMusicBarTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    final l10n = AppLocalizations.of(context)!;
+    return SwitchListTile(
+      secondary: const Icon(LucideIcons.panelBottom),
+      title: Text(l10n.blurMusicBar, style: _tileTitleStyle()),
+      subtitle: Text(l10n.blurMusicBarDesc, style: _tileSubtitleStyle()),
+      value: settings.blurMusicBar,
+      onChanged: (value) {
+        ref.read(settingsProvider.notifier).updateBlurMusicBar(value);
+      },
+    );
+  }
+}
+
+/// Light frosted music bar background, as in 2.7.
 class FrostedMusicBarTile extends ConsumerWidget {
   const FrostedMusicBarTile({super.key});
 
@@ -95,7 +114,7 @@ class FrostedMusicBarTile extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
     return SwitchListTile(
-      secondary: const Icon(LucideIcons.music),
+      secondary: const Icon(LucideIcons.snowflake),
       title: Text(l10n.frostedMusicBar, style: _tileTitleStyle()),
       subtitle: Text(l10n.frostedMusicBarDesc, style: _tileSubtitleStyle()),
       value: settings.frostedMusicBar,

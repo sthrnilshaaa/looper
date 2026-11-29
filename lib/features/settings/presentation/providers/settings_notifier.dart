@@ -62,6 +62,10 @@ extension SheetBlur on AppSettings {
   bool get sheetShouldBlur =>
       enableDynamicTheming ? !disableBlur : alwaysBlurSheets;
 
+  /// Whether the music bar blurs what's behind it.
+  bool get musicBarShouldBlur =>
+      enableDynamicTheming ? !disableBlur : blurMusicBar;
+
   double get statusBarBlurSigma => _validBlur(
     statusBarBlurIntensity,
     AppDefaults.statusBarBlurIntensity,
@@ -436,7 +440,8 @@ class Settings extends _$Settings {
       ..artworkVisualizerSyncMs = s.artworkVisualizerSyncMs
       ..disableBlur = s.disableBlur
       ..alwaysBlurSheets = s.alwaysBlurSheets
-      ..frostedMusicBar = s.frostedMusicBar
+      ..blurMusicBar = s.blurMusicBar
+      ..frostedMusicBarPref = s.frostedMusicBarPref
       ..frostedNavbar = s.frostedNavbar
       ..musicBarStylePref = s.musicBarStylePref
       ..navbarStylePref = s.navbarStylePref
@@ -857,7 +862,10 @@ class Settings extends _$Settings {
       _update((s) => s..alwaysBlurSheets = value);
 
   Future<void> updateFrostedMusicBar(bool value) =>
-      _update((s) => s..frostedMusicBar = value);
+      _update((s) => s..frostedMusicBarPref = value);
+
+  Future<void> updateBlurMusicBar(bool value) =>
+      _update((s) => s..blurMusicBar = value);
 
   Future<void> updateNewNavbar(bool value) =>
       _update((s) => s..newNavbar = value);

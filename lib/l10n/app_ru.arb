@@ -40,7 +40,7 @@
   "lyricsFollowPlayerBackground": "Фон как в «Сейчас играет»",
   "lyricsFollowPlayerBackgroundDesc": "Использовать тот же фон, что и на экране «Сейчас играет»",
   "frostedMusicBar": "Матовая панель музыки",
-  "frostedMusicBarDesc": "Размытие только за панелью музыки",
+  "frostedMusicBarDesc": "Более светлый матовый фон панели музыки",
   "frostedNavbar": "Матовая панель навигации",
   "frostedNavbarDesc": "Размытие только за панелью навигации",
   "allSongsEyebrow": "Все",

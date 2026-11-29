@@ -67,6 +67,10 @@ class MainActivity : FlutterActivity() {
     // freezes the whole UI for as long as the file takes to open.
     private val metadataExecutor: java.util.concurrent.ExecutorService =
         java.util.concurrent.Executors.newFixedThreadPool(2)
+    // Lyrics reads parse the whole tag; on their own thread, a slow file
+    // can't hold up the picture reads behind it until they time out.
+    private val lyricsExecutor: java.util.concurrent.ExecutorService =
+        java.util.concurrent.Executors.newSingleThreadExecutor()
 
 
     companion object {
@@ -313,7 +317,7 @@ class MainActivity : FlutterActivity() {
                 } else {
                     // Tag parsing does real file I/O - keep it off the
                     // platform/UI thread, same as the SAF folder listing above.
-                    metadataExecutor.execute {
+                    lyricsExecutor.execute {
                         val lyrics = try {
                             readEmbeddedLyrics(path)
                         } catch (e: Exception) {
@@ -773,8 +777,19 @@ class MainActivity : FlutterActivity() {
     /// risk when a mature library already does this correctly.
     private fun readEmbeddedLyrics(path: String): String? {
         return try {
-            val audioFile = org.jaudiotagger.audio.AudioFileIO.read(java.io.File(path))
-            val tag = audioFile.tag ?: return null
+            val file = java.io.File(path)
+            // MP3: load only the ID3 tags. AudioFileIO.read also reads the
+            // audio header, walking frames to find it, slow on big files.
+            val tag = if (path.endsWith(".mp3", ignoreCase = true)) {
+                org.jaudiotagger.audio.mp3.MP3File(
+                    file,
+                    org.jaudiotagger.audio.mp3.MP3File.LOAD_IDV2TAG or
+                        org.jaudiotagger.audio.mp3.MP3File.LOAD_IDV1TAG,
+                    true,
+                ).tag
+            } else {
+                org.jaudiotagger.audio.AudioFileIO.read(file).tag
+            } ?: return null
             if (!tag.hasField(org.jaudiotagger.tag.FieldKey.LYRICS)) return null
             val lyrics = tag.getFirst(org.jaudiotagger.tag.FieldKey.LYRICS)
             if (lyrics.isNullOrBlank()) null else lyrics

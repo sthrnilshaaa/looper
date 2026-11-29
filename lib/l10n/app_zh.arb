@@ -40,7 +40,7 @@
   "lyricsFollowPlayerBackground": "跟随正在播放背景",
   "lyricsFollowPlayerBackgroundDesc": "使用与正在播放页面相同的背景",
   "frostedMusicBar": "磨砂音乐栏",
-  "frostedMusicBarDesc": "仅模糊音乐栏背后",
+  "frostedMusicBarDesc": "音乐栏使用更浅的磨砂玻璃背景",
   "frostedNavbar": "磨砂导航栏",
   "frostedNavbarDesc": "仅模糊导航栏背后",
   "allSongsEyebrow": "全部",

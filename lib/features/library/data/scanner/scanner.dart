@@ -787,7 +787,10 @@ class LibraryScanner {
       // Genre had no fallback at all, unlike every other field above: when
       // MetadataGod couldn't read the file (or timed out) every song ended
       // up genre-less, so the Genres tab showed a single "Unknown" entry.
-      if (genre == null && Platform.isAndroid) {
+      // Only when metadata_god failed: when it read the tag, "no genre" is
+      // the file's real answer, and a second open of every such file is
+      // what made enriching a big library take hours.
+      if (genre == null && metadata == null && Platform.isAndroid) {
         genre = await _fetchNativeGenre(file.path, timeout: tagTimeout);
       }
 
@@ -795,7 +798,8 @@ class LibraryScanner {
         return null;
       }
 
-      if (pictureData == null && Platform.isAndroid) {
+      // Same rule: metadata_god already looked for a picture in the tag.
+      if (pictureData == null && metadata == null && Platform.isAndroid) {
         try {
           pictureData = await _fetchNativeEmbeddedPicture(
             file.path,

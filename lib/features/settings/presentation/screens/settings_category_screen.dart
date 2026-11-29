@@ -89,12 +89,13 @@ class SettingsCategoryScreen extends ConsumerWidget {
               const DisableBlurTile()
             else ...[
               const AlwaysBlurSheetsTile(),
-              if (settings.musicBarStyle == 'pill' ||
-                  settings.musicBarStyle == 'sections')
-                const FrostedMusicBarTile(),
+              const BlurMusicBarTile(),
               const FrostedNavbarTile(),
             ],
             const MusicBarStyleTile(),
+            if (settings.musicBarStyle == 'pill' ||
+                settings.musicBarStyle == 'sections')
+              const FrostedMusicBarTile(),
             const NavbarStyleTile(),
             const StatusBarBlurTile(),
             // Dynamic theming paints its own background.
@@ -643,6 +644,7 @@ class SettingsCategoryScreen extends ConsumerWidget {
 const _androidOnlyTiles = <Type>{
   AlwaysBlurSheetsTile,
   FrostedMusicBarTile,
+  BlurMusicBarTile,
   FrostedNavbarTile,
   MusicBarStyleTile,
   NavbarStyleTile,

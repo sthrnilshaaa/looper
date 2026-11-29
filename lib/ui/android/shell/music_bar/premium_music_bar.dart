@@ -66,6 +66,17 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
   Offset _dragOffset = Offset.zero;
   late final AnimationController _barX;
   late final AnimationController _barY;
+
+  /// The mini bar's dark glass (#262626 at 50%, over a backdrop blur).
+  static const Color barColor = Color(0x80262626);
+
+  /// Lighter tint for the Blur Music Bar setting (Dynamic Theming off).
+  static const Color translucentBarColor = Color(0x40262626);
+
+  /// Frosted Music Bar: 2.7's light white frost over a soft blur.
+  static const Color frostBarColor = Color(0x0DFFFFFF);
+  static const double frostBlurSigma = 3.0;
+
   static const double _barStretchX = 120.0;
   static const double _barStretchY = 60.0;
   static final SpringDescription _barBounceSpring =
@@ -354,13 +365,16 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
     final settings = ref.watch(settingsProvider);
     final useBlur = settings.enableDynamicTheming;
-    // The bar's own blur: Dynamic Theming's, or Frosted Music Bar without it.
-    final barBlur = useBlur || settings.frostedMusicBar;
-    // Left at its default, the bar keeps its light 3px frost; moved, the
-    // Blur Intensity slider sets it.
+    // The bar's own blur: Frosted Music Bar, Dynamic Theming's, or Blur
+    // Music Bar without it.
+    final bool frosted = settings.frostedMusicBar;
+    final barBlur = frosted || settings.musicBarShouldBlur;
+    // Frosted at the default intensity keeps its light 3px frost; otherwise
+    // the Blur Intensity slider sets it.
     final double barBlurSigma =
-        settings.musicBarBlurIntensity == AppDefaults.musicBarBlurIntensity
-        ? 3.0
+        frosted &&
+            settings.musicBarBlurIntensity == AppDefaults.musicBarBlurIntensity
+        ? frostBlurSigma
         : settings.musicBarBlurSigma;
     // The expanded panel's background; playerDynamicBackground gives it the
     // art without app-wide Dynamic Theming.
@@ -487,7 +501,11 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                   song,
                   isPlaying,
                   barBlur,
-                  null,
+                  frosted
+                      ? frostBarColor
+                      : settings.blurMusicBar && !settings.enableDynamicTheming
+                      ? translucentBarColor
+                      : null,
                   barBlurSigma,
                   settings,
                   compact: isCompact,
@@ -525,13 +543,19 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     // the panel's top edge ~500dp up the screen. The clip also limits hit
     // testing to the panel, so the transparent rest of the layer never
     // swallows touches meant for the screen behind it.
-    final bool isBlurActive =
-        (useBlur ? !settings.disableBlur : settings.frostedMusicBar) &&
+    final bool isBlurActive = barBlur;
+    // Blur over the page with no Dynamic Theming background: it hands over
+    // to the opaque player background early in the open (FluidBarBlur).
+    final bool barGlass =
+        isBlurActive &&
+        !settings.enableDynamicTheming &&
         barStyle == MusicBarStyle.pill;
     final Color minimizedBgColor = barStyle != MusicBarStyle.pill
         ? Colors.transparent
+        : frosted
+        ? frostBarColor
         : isBlurActive
-        ? Colors.white.withValues(alpha: 0.05)
+        ? (settings.enableDynamicTheming ? barColor : translucentBarColor)
         : Theme.of(context).colorScheme.surfaceContainer;
     final Size windowSize = MediaQuery.sizeOf(context);
     final double musicDarkness = settings.musicDarkness.isNaN
@@ -978,16 +1002,21 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                   Positioned.fill(
                                     key: const ValueKey('fluid_bg_minimized'),
                                     child: () {
+                                      final double rest = barGlass
+                                          ? FluidBarBlur.amount(p)
+                                          : 1.0 - p;
                                       final Widget fill = ColoredBox(
                                         color: minimizedBgColor.withValues(
-                                          alpha: minimizedBgColor.a * (1.0 - p),
+                                          alpha: minimizedBgColor.a * rest,
                                         ),
                                       );
-                                      if (!isBlurActive) return fill;
+                                      if (!barGlass || rest <= 0) {
+                                        return fill;
+                                      }
                                       return BackdropFilter(
                                         filter: ImageFilter.blur(
-                                          sigmaX: barBlurSigma * (1.0 - p),
-                                          sigmaY: barBlurSigma * (1.0 - p),
+                                          sigmaX: barBlurSigma * rest,
+                                          sigmaY: barBlurSigma * rest,
                                         ),
                                         child: fill,
                                       );
@@ -1009,7 +1038,9 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                       visible: p > 0.01,
                                       tickers: p > 0.01,
                                       child: Opacity(
-                                        opacity: p,
+                                        opacity: barGlass
+                                            ? FluidBarBlur.backgroundOpacity(p)
+                                            : p,
                                         child: expandedBackground,
                                       ),
                                     ),

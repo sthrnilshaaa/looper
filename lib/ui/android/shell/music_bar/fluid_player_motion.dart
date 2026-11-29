@@ -194,6 +194,20 @@ class FluidSectionMotion {
   double offsetY(double p) => slide ? (1.0 - _t(p)) * distance : 0.0;
 }
 
+/// Blur Music Bar during the open/close: a full-screen backdrop blur halves
+/// the frame rate, so it hands over to the opaque player background within
+/// the first [end] of the motion and the rest runs without it.
+abstract final class FluidBarBlur {
+  static const double end = 0.15;
+
+  static double _t(double p) =>
+      Curves.easeInOut.transform((p / end).clamp(0.0, 1.0).toDouble());
+
+  static double amount(double p) => 1.0 - _t(p);
+
+  static double backgroundOpacity(double p) => _t(p);
+}
+
 /// Soft spring for every open: the sheet glides up and lands with no visible
 /// carry past the top on a tap. A hard flick can still lift it a little,
 /// which the rubber band caps.
