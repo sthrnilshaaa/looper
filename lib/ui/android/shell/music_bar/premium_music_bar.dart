@@ -1010,7 +1010,7 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                           alpha: minimizedBgColor.a * rest,
                                         ),
                                       );
-                                      if (!barGlass || rest <= 0) {
+                                      if (!isBlurActive || rest <= 0) {
                                         return fill;
                                       }
                                       return BackdropFilter(
