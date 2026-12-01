@@ -18,3 +18,8 @@ abstract final class YoutubeVideoArtwork {
   static YoutubeArtworkVideo? infoFor(String url) => null;
   static Future<AnimatedArtwork?> resolve(Song song) async => null;
 }
+
+/// Offline stand-in: never used, since [YoutubeVideoArtwork.infoFor] is null.
+abstract final class YoutubeVideoProxy {
+  static Future<String> urlFor(String url, String userAgent) async => url;
+}

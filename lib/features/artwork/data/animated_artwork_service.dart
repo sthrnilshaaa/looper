@@ -434,13 +434,17 @@ class AnimatedArtworkService {
     // 1. Apple Catalog API with editorialVideo
     try {
       final token = await AppleWebToken.getToken();
-      if (token != null) {
-        final storefront =
-            'us';
-        final q =
-            '$cleanArtist ${cleanAlbum.isNotEmpty ? cleanAlbum : cleanTitle}'
-                .trim();
-        final type = cleanAlbum.isNotEmpty ? 'albums' : 'songs';
+      // The album first, then the song title: a wrong album tag (Android
+      // names untagged files' album after their folder, e.g. "Looper")
+      // otherwise never matched anything.
+      for (final type in [
+        if (cleanAlbum.isNotEmpty) 'albums',
+        if (cleanTitle.isNotEmpty) 'songs',
+      ]) {
+        if (token == null) break;
+        const storefront = 'us';
+        final q = '$cleanArtist ${type == 'albums' ? cleanAlbum : cleanTitle}'
+            .trim();
         final uri =
             Uri.parse(
               'https://amp-api.music.apple.com/v1/catalog/$storefront/search',
@@ -484,7 +488,7 @@ class AnimatedArtworkService {
             if (!strictMatch(
               wantArtist: cleanArtist,
               resultArtist: rArtist,
-              wantAlbum: cleanAlbum.isNotEmpty ? cleanAlbum : null,
+              wantAlbum: type == 'albums' ? cleanAlbum : null,
               resultAlbum: type == 'albums' ? rAlbum : null,
               wantTitle: cleanTitle.isNotEmpty ? cleanTitle : null,
               resultTitle: rTitle,
@@ -495,7 +499,7 @@ class AnimatedArtworkService {
             }
             final sc = scoreMatch(
               wantArtist: cleanArtist,
-              wantAlbum: cleanAlbum.isNotEmpty ? cleanAlbum : cleanTitle,
+              wantAlbum: type == 'albums' ? cleanAlbum : cleanTitle,
               wantTitle: cleanTitle.isNotEmpty ? cleanTitle : null,
               resultArtist: rArtist,
               resultAlbum: rAlbum,
@@ -509,7 +513,15 @@ class AnimatedArtworkService {
 
           if (bestItem != null) {
             final attr = bestItem['attributes'] as Map? ?? const {};
-            final ev = attr['editorialVideo'] as Map?;
+            // A song's motion cover is its album's (include=albums).
+            final ev =
+                attr['editorialVideo'] as Map? ??
+                (((bestItem['relationships'] as Map?)?['albums']
+                                as Map?)?['data']
+                            as List?)
+                        ?.whereType<Map>()
+                        .firstOrNull?['attributes']?['editorialVideo']
+                    as Map?;
             if (ev != null) {
               final sq =
                   ev['motionDetailSquare']?['video']?.toString() ??
@@ -540,20 +552,21 @@ class AnimatedArtworkService {
       LoggerHelper.write('Apple catalog API motion lookup error: $e');
     }
 
-    // 2. Apple Music page scrape fallback
-    String? appleMusicUrl = cleanAlbum.isNotEmpty
-        ? await _searchAppleMusicUrl(artist: cleanArtist, album: cleanAlbum)
-        : null;
-
-    if (appleMusicUrl == null && cleanTitle.isNotEmpty) {
-      appleMusicUrl = await _searchAppleMusicSongUrl(
-        artist: cleanArtist,
-        title: cleanTitle,
-        duration: duration,
-      );
-    }
-
-    if (appleMusicUrl != null) {
+    // 2. Apple Music page scrape fallback: the album's page, then the
+    // song's (a wrong album tag can find a page without motion).
+    final pages = <Future<String?> Function()>[
+      if (cleanAlbum.isNotEmpty)
+        () => _searchAppleMusicUrl(artist: cleanArtist, album: cleanAlbum),
+      if (cleanTitle.isNotEmpty)
+        () => _searchAppleMusicSongUrl(
+          artist: cleanArtist,
+          title: cleanTitle,
+          duration: duration,
+        ),
+    ];
+    for (final page in pages) {
+      final appleMusicUrl = await page();
+      if (appleMusicUrl == null) continue;
       try {
         final (square, tall) = await _scrapeAppleMusicPage(appleMusicUrl);
         if (square != null || tall != null) {
@@ -579,8 +592,7 @@ class AnimatedArtworkService {
     // album matches only.
     if (cleanAlbum.isNotEmpty) {
       try {
-        final cc =
-            'US';
+        final cc = 'US';
         final q =
             '$cleanArtist ${cleanAlbum.isNotEmpty ? cleanAlbum : cleanTitle}'
                 .trim();
@@ -672,8 +684,7 @@ class AnimatedArtworkService {
     final token = await AppleWebToken.getToken();
     if (token == null) return null; // an error, not a miss
 
-    final storefront =
-        'us';
+    final storefront = 'us';
     final base = 'https://amp-api.music.apple.com/v1/catalog/$storefront';
     final headers = {
       'Authorization': 'Bearer $token',
@@ -926,6 +937,15 @@ class AnimatedArtworkService {
     }
   }
 
+  final _directMp4 = <String, Future<String?>>{};
+
+  /// [resolveDirectMp4Url], looked up once per URL (a failure is retried).
+  Future<String?> directMp4For(String url) =>
+      _directMp4[url] ??= resolveDirectMp4Url(url).then((mp4) {
+        if (mp4 == null) _directMp4.remove(url);
+        return mp4;
+      });
+
   /// Extracts the direct MP4 URL from an Apple Music master `.m3u8` manifest.
   /// ponytail: Parse standard HLS stream tags with minimal allocations.
   Future<String?> resolveDirectMp4Url(String m3u8Url) async {
@@ -1134,9 +1154,7 @@ class AnimatedArtworkService {
   Future<String?> localFileFor(String url) {
     return _localFiles[url] ??=
         () async {
-          final mp4 = url.endsWith('.mp4')
-              ? url
-              : await resolveDirectMp4Url(url);
+          final mp4 = url.endsWith('.mp4') ? url : await directMp4For(url);
           if (mp4 == null) return null;
           final dir = await _getCacheDir();
           final file = File(

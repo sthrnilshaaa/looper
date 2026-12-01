@@ -2760,24 +2760,24 @@ class _FigmaBackground extends StatelessWidget {
         // the same picture the live ImageFiltered drew: that re-blurred the
         // whole screen on every open/close frame (Impeller has no raster
         // cache).
-        PlayerBackgroundSwitcher(
-          child: blur && art != null
-              ? ColoredBox(
-                  key: const ValueKey('art'),
-                  color: Colors.black,
-                  child: BlurredBackgroundArt(
-                    song: song,
-                    motion: false,
-                    sigma: 50,
-                    tileMode: TileMode.decal,
-                    resolution: MediaQuery.devicePixelRatioOf(context),
-                    artZoom: 1.04,
-                    placeholder: false,
-                    crossfade: true,
-                  ),
-                )
-              : const ColoredBox(key: ValueKey('none'), color: Colors.black),
-        ),
+        // Kept baked while the blur is off and only faded: building it on
+        // the switch showed black until the bake finished.
+        if (art != null)
+          AnimatedOpacity(
+            opacity: blur ? 1 : 0,
+            duration: kPlayerBackgroundFade,
+            curve: kPlayerBackgroundCurve,
+            child: BlurredBackgroundArt(
+              song: song,
+              motion: false,
+              sigma: 50,
+              tileMode: TileMode.decal,
+              resolution: MediaQuery.devicePixelRatioOf(context),
+              artZoom: 1.04,
+              placeholder: false,
+              crossfade: true,
+            ),
+          ),
         ColoredBox(color: Colors.black.withValues(alpha: blur ? 0.18 : 0.35)),
         AnimatedOpacity(
           opacity: blur ? 1 : 0,

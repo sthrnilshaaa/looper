@@ -45,11 +45,18 @@ class SettingsCategoryScreen extends ConsumerWidget {
   /// False when shown beside the settings list, where no Back is needed.
   final bool showBack;
 
+  /// Only the sections, scrolled by [scrollController] (the bottom sheet of
+  /// [showSettingsCategorySheet]).
+  final bool sheet;
+  final ScrollController? scrollController;
+
   const SettingsCategoryScreen({
     super.key,
     required this.categoryId,
     required this.title,
     this.showBack = true,
+    this.sheet = false,
+    this.scrollController,
   });
 
   @override
@@ -543,6 +550,37 @@ class SettingsCategoryScreen extends ConsumerWidget {
         if (section.tiles.isNotEmpty) section,
     ];
 
+    if (sheet) {
+      return Theme(
+        data: settingsTheme(Theme.of(context)),
+        child: ListView(
+          controller: scrollController,
+          padding: const EdgeInsets.fromLTRB(22, 4, 22, 40),
+          physics: const LooperScrollPhysics(),
+          children: [
+            for (final section in sections)
+              _Section(
+                key: ValueKey(section.title),
+                title: section.title,
+                collapsible: collapsed.contains(section.title),
+                children: [
+                  for (final (i, tile) in section.tiles.indexed) ...[
+                    if (i > 0 && tile is! _SubGroup)
+                      const Divider(
+                        height: 1,
+                        indent: 20,
+                        endIndent: 20,
+                        color: kSettingsDivider,
+                      ),
+                    tile,
+                  ],
+                ],
+              ),
+          ],
+        ),
+      );
+    }
+
     return Theme(
       data: settingsTheme(Theme.of(context)),
       child: Scaffold(
@@ -883,3 +921,63 @@ class _SubGroup extends StatelessWidget {
 /// About wears the setup flow's animated logo backdrop.
 Widget _aboutBackground(bool about, Widget child) =>
     about && !UiUtils.isDesktop ? SetupBackground(child: child) : child;
+
+/// A settings category's options in a draggable bottom sheet, for screens
+/// that preview what they change (the Now Playing / Lyrics style pickers).
+Future<void> showSettingsCategorySheet(
+  BuildContext context, {
+  required String categoryId,
+  required String title,
+}) => showModalBottomSheet<void>(
+  context: context,
+  useRootNavigator: true,
+  isScrollControlled: true,
+  backgroundColor: Colors.transparent,
+  builder: (context) => DraggableScrollableSheet(
+    expand: false,
+    initialChildSize: 0.7,
+    minChildSize: 0.4,
+    maxChildSize: 0.95,
+    builder: (context, controller) => Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: Column(
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 14, 22, 6),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                title,
+                style: AppFonts.settingsStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: SettingsCategoryScreen(
+              categoryId: categoryId,
+              title: title,
+              sheet: true,
+              scrollController: controller,
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+);

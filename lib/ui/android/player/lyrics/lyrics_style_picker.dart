@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:looper_player/features/settings/presentation/screens/settings_category_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
@@ -147,6 +148,17 @@ class _LyricsStylePickerScreenState
                     ),
                     const SizedBox(width: 8),
                   ],
+                  // Every lyrics option, in a sheet over the preview.
+                  _CircleButton(
+                    icon: Icons.more_vert_rounded,
+                    label: l10n.settings,
+                    onTap: () => showSettingsCategorySheet(
+                      context,
+                      categoryId: 'lyrics',
+                      title: l10n.lyrics,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   _CircleButton(
                     icon: Icons.check_rounded,
                     label: l10n.save,
@@ -247,8 +259,6 @@ class _LyricsStylePickerScreenState
                   ),
               ],
             ),
-            SizedBox(height: isLandscape ? 8 : 16),
-            _LyricsPickerQuickToggles(l10n: l10n),
             SizedBox(height: isLandscape ? 8 : 20),
           ],
         ),
@@ -257,94 +267,6 @@ class _LyricsStylePickerScreenState
   }
 }
 
-class _LyricsPickerQuickToggles extends ConsumerWidget {
-  final AppLocalizations l10n;
-  const _LyricsPickerQuickToggles({required this.l10n});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final dynamicColor = ref.watch(
-      settingsProvider.select((s) => s.dynamicColorActiveLyrics),
-    );
-    final transOn = ref.watch(
-      settingsProvider.select((s) => s.showLyricsTranslation),
-    );
-    final ownBg = ref.watch(
-      settingsProvider.select((s) => s.lyricsOwnBackground),
-    );
-    final notifier = ref.read(settingsProvider.notifier);
-
-    Widget pill({
-      required IconData icon,
-      required String label,
-      required bool active,
-      required VoidCallback onTap,
-    }) => Material(
-      color: active
-          ? Colors.white.withValues(alpha: 0.18)
-          : Colors.white.withValues(alpha: 0.06),
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          AppHaptics.selection();
-          onTap();
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 16,
-                color: active ? Colors.white : Colors.white54,
-              ),
-              const SizedBox(width: 7),
-              Text(
-                label,
-                style: AppFonts.jostStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: active ? Colors.white : Colors.white54,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        children: [
-          pill(
-            icon: Icons.palette_outlined,
-            label: l10n.dynamicColorActiveLyrics,
-            active: dynamicColor,
-            onTap: () => notifier.updateDynamicColorActiveLyrics(!dynamicColor),
-          ),
-          const SizedBox(width: 8),
-          pill(
-            icon: Icons.translate_rounded,
-            label: l10n.showLyricsTranslation,
-            active: transOn,
-            onTap: () => notifier.updateShowLyricsTranslation(!transOn),
-          ),
-          const SizedBox(width: 8),
-          pill(
-            icon: Icons.layers_outlined,
-            label: l10n.lyricsFollowPlayerBackground,
-            active: !ownBg,
-            onTap: () => notifier.updateLyricsFollowPlayerBackground(ownBg),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 class _CircleButton extends StatelessWidget {
   final IconData icon;

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:looper_player/features/settings/presentation/screens/settings_category_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/providers/player_expand_provider.dart';
@@ -195,6 +196,17 @@ class _PlayerStylePickerScreenState
                       ),
                     ),
                   ),
+                  // Every nowPlaying option, in a sheet over the preview.
+                  _CircleButton(
+                    icon: Icons.more_vert_rounded,
+                    label: l10n.settings,
+                    onTap: () => showSettingsCategorySheet(
+                      context,
+                      categoryId: 'now_playing',
+                      title: l10n.nowPlaying,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   _CircleButton(
                     icon: Icons.check_rounded,
                     label: l10n.save,
@@ -295,8 +307,6 @@ class _PlayerStylePickerScreenState
                   ),
               ],
             ),
-            SizedBox(height: isLandscape ? 8 : 16),
-            _PickerQuickToggles(l10n: l10n),
             SizedBox(height: isLandscape ? 8 : 20),
           ],
         ),
@@ -305,108 +315,6 @@ class _PlayerStylePickerScreenState
   }
 }
 
-class _PickerQuickToggles extends ConsumerWidget {
-  final AppLocalizations l10n;
-  const _PickerQuickToggles({required this.l10n});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final lyricsOn = ref.watch(
-      settingsProvider.select((s) => s.playerLyricLine),
-    );
-    final accentOn = ref.watch(
-      settingsProvider.select((s) => s.cardAccentColors || s.playerStyleAccent),
-    );
-    final blurOn = ref.watch(settingsProvider.select((s) => s.playerStyleBlur));
-    // Only offered while an M3 style is the one in use.
-    final m3InUse = ref.watch(
-      settingsProvider.select(
-        (s) => PlayerLayoutStyle.fromSetting(s.playerStyle).isM3Expressive,
-      ),
-    );
-    final styledIconsOn = ref.watch(
-      settingsProvider.select((s) => s.m3StyledIcons),
-    );
-    final notifier = ref.read(settingsProvider.notifier);
-
-    Widget pill({
-      required IconData icon,
-      required String label,
-      required bool active,
-      required VoidCallback onTap,
-    }) => Material(
-      color: active
-          ? Colors.white.withValues(alpha: 0.16)
-          : Colors.white.withValues(alpha: 0.06),
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          AppHaptics.selection();
-          onTap();
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 14,
-                color: active ? Colors.white : Colors.white54,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: AppFonts.jostStyle(
-                  color: active ? Colors.white : Colors.white60,
-                  fontSize: 12,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          pill(
-            icon: Icons.lyrics_outlined,
-            label: l10n.lyrics,
-            active: lyricsOn,
-            onTap: () => notifier.updatePlayerLyricLine(!lyricsOn),
-          ),
-          pill(
-            icon: Icons.palette_outlined,
-            label: l10n.playerStyleAccent,
-            active: accentOn,
-            onTap: () => notifier.updateCardAccentColors(!accentOn),
-          ),
-          pill(
-            icon: Icons.blur_on_rounded,
-            label: l10n.playerStyleBlurBackground,
-            active: blurOn,
-            onTap: () => notifier.updatePlayerStyleBlur(!blurOn),
-          ),
-          if (m3InUse)
-            pill(
-              icon: Icons.play_circle_outline_rounded,
-              label: l10n.m3StyledIcons,
-              active: styledIconsOn,
-              onTap: () => notifier.updateM3StyledIcons(!styledIconsOn),
-            ),
-        ],
-      ),
-    );
-  }
-}
 
 class _CircleButton extends StatelessWidget {
   final IconData icon;

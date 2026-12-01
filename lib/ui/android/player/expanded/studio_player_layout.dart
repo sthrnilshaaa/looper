@@ -1013,9 +1013,10 @@ class _StudioBackground extends ConsumerWidget {
       _buildStyledBackground(context, ref, song, PlayerLayoutStyle.studio);
 }
 
-/// Vista (Figma 660), immersive or not: the lower part of the cover,
-/// stretched over the screen, colour-adjusted and blurred (Gaussian 50).
-/// Baked once per song like _FigmaBackground.
+/// Vista (Figma 654/656), immersive or not: the bottom 30% of the cover,
+/// stretched over the screen and blurred (Gaussian 50); the design shows
+/// only the middle 55% of its width. Baked once per song like
+/// _FigmaBackground.
 class _VistaBackground extends ConsumerWidget {
   final Song song;
   const _VistaBackground({required this.song});
@@ -1023,32 +1024,25 @@ class _VistaBackground extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final blur = ref.watch(settingsProvider.select((s) => s.playerStyleBlur));
-    return PlayerBackgroundSwitcher(
-      child: blur && song.artPath != null
-          ? ColoredBox(
-              key: const ValueKey('vista'),
-              color: Colors.black,
-              child: BlurredBackgroundArt(
-                song: song,
-                motion: false,
-                sigma: 50,
-                resolution: MediaQuery.devicePixelRatioOf(context),
-                // Figma "iPhone 17 - 660": the part of the cover its blurred
-                // fill shows on screen, measured against the embedded art.
-                artCrop: const Rect.fromLTRB(0.268, 0.623, 0.734, 0.871),
-                placeholder: false,
-                crossfade: true,
-                // Fitted to the design's adjusted fill (mean error 6.6/255).
-                adjust: const (
-                  exposure: -0.25,
-                  contrast: 0.25,
-                  saturation: 0.0,
-                  highlights: -1.0,
-                  shadows: -1.0,
-                ),
-              ),
-            )
-          : const ColoredBox(key: ValueKey('none'), color: Colors.black),
+    if (song.artPath == null) return const ColoredBox(color: Colors.black);
+    // Kept baked while the blur is off and only faded: building it on the
+    // switch showed black until the bake finished.
+    return ColoredBox(
+      color: Colors.black,
+      child: AnimatedOpacity(
+        opacity: blur ? 1 : 0,
+        duration: kPlayerBackgroundFade,
+        curve: kPlayerBackgroundCurve,
+        child: BlurredBackgroundArt(
+          song: song,
+          motion: false,
+          sigma: 50,
+          resolution: MediaQuery.devicePixelRatioOf(context),
+          artCrop: const Rect.fromLTRB(0.225, 0.7, 0.775, 1),
+          placeholder: false,
+          crossfade: true,
+        ),
+      ),
     );
   }
 }

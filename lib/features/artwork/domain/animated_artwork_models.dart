@@ -168,11 +168,23 @@ class AnimatedArtwork {
     this.logoAspect,
   });
 
+  /// Misses saved before the song-title fallback lookup (2026-12-01) are
+  /// asked again: a wrong album tag made them miss.
+  // shortcut: one-off cutoff, drop once those caches have aged out (2027).
+  static final _missesValidFrom = DateTime.utc(
+    2026,
+    12,
+    1,
+    7,
+  ).millisecondsSinceEpoch;
+
   bool get isExpired {
-    // Songs/albums: hit 90 days, miss 30 days. Artists: hit 24 h, miss 10 min.
+    if (!hasMotion && fetchedAt < _missesValidFrom) return true;
+    // Songs/albums: hit 90 days, miss 2 days (a lookup fix, or a cover Apple
+    // adds later, shows up soon). Artists: hit 24 h, miss 10 min.
     final ttl = key.startsWith('artist:')
         ? (hasMotion ? const Duration(hours: 24) : const Duration(minutes: 10))
-        : Duration(days: hasMotion ? 90 : 30);
+        : Duration(days: hasMotion ? 90 : 2);
     return DateTime.now().millisecondsSinceEpoch >
         fetchedAt + ttl.inMilliseconds;
   }

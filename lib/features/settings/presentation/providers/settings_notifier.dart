@@ -693,8 +693,16 @@ class Settings extends _$Settings {
       ..playerStyleAccent = value,
   );
 
-  Future<void> updatePlayerStyleBlur(bool value) =>
-      _update((s) => s..playerStyleBlur = value);
+  // Black and accent backgrounds win over the blur, so turning the blur on
+  // turns them off: otherwise the switch visibly did nothing.
+  Future<void> updatePlayerStyleBlur(bool value) => _update((s) {
+    s.playerStyleBlur = value;
+    if (value) {
+      s.cardBlackBackground = false;
+      s.cardAccentBackground = false;
+    }
+    return s;
+  });
 
   Future<void> updateShowAlbumNextToArtist(bool value) =>
       _update((s) => s..showAlbumNextToArtist = value);
