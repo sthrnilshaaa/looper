@@ -40,6 +40,12 @@ extension _CollectionSortSheet on CollectionDetailView {
                 LucideIcons.listOrdered,
                 CollectionSortOption.defaultOrder,
               ),
+              if (album != null)
+                item(
+                  l10n.sortTrackNumber,
+                  LucideIcons.hash,
+                  CollectionSortOption.trackNumber,
+                ),
               item(
                 l10n.sortAlphabeticalAZ,
                 LucideIcons.arrowDownAZ,

@@ -2160,5 +2160,6 @@
   "playerStyleStudio": "Studio",
   "playerStyleVista": "Vista",
   "m3StyledIcons": "Styled control icons",
-  "m3StyledIconsDesc": "Use the designed previous, play/pause and next icons of the other player styles"
+  "m3StyledIconsDesc": "Use the designed previous, play/pause and next icons of the other player styles",
+  "sortTrackNumber": "Track number"
 }

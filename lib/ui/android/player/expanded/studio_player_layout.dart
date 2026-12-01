@@ -232,7 +232,8 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout> {
         final double bottomY = v ? 783 : 791;
         // Lyrics / queue panels end 17 above the seek bar.
         final double panelBottomY = seekY - 17;
-        final double artR = v ? 0 : 5 * s;
+        // Vista rounds its artwork like Studio.
+        final double artR = 5 * s;
         final songRowContent = v
             ? Row(
                 children: [
