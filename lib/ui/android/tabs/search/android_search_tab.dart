@@ -1,6 +1,7 @@
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'package:looper_player/features/library/data/services/artist_catalog.dart';
 import 'package:looper_player/core/providers/collection_navigation.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -24,8 +25,15 @@ import 'package:looper_player/features/playlists/presentation/screens/playlist_v
 import 'package:looper_player/features/search/domain/artist_credits.dart';
 import 'package:looper_player/features/search/domain/lyric_snippet.dart';
 import 'package:looper_player/features/search/presentation/screens/search_view.dart';
+import 'package:looper_player/features/analyze/presentation/widgets/analyze_common.dart'
+    show AnalyzeCard;
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/ui/widgets/common/app_loading_indicator.dart';
+import 'package:looper_player/ui/widgets/common/home_design_kit.dart'
+    show HomeSectionHeader;
+import 'package:looper_player/ui/android/widgets/large_tab_header.dart';
+import 'package:looper_player/features/library/presentation/providers/library/library_notifier.dart'
+    show libraryProvider, topSongsProvider;
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -170,9 +178,8 @@ class _AndroidSearchTabState extends ConsumerState<AndroidSearchTab> {
 
     if (query.isEmpty) {
       _shown = null;
-    } else if (resultsAsync case AsyncData(
-      :final value,
-    ) when !resultsAsync.isLoading) {
+    } else if (resultsAsync case AsyncData(:final value)
+        when !resultsAsync.isLoading) {
       _shown = value;
     }
     final results = _shown;

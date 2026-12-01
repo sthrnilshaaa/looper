@@ -1,4 +1,5 @@
 import 'package:looper_player/core/motion/app_routes.dart';
+
 import 'dart:io';
 
 import 'package:looper_player/core/utils/song_metadata.dart';
@@ -29,6 +30,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'lyrics_gestures_tutorial_sheet.dart';
 import '../lyrics_screen_style.dart';
 import '../lyrics_style_picker.dart';
+
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/services/haptics/haptic_snack_bar.dart';
 

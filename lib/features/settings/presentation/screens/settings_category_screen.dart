@@ -1,5 +1,7 @@
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
+
 import 'dart:io';
+
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/core/utils/motion.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +17,7 @@ import 'package:looper_player/features/settings/presentation/providers/settings_
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/ui/android/widgets/premium_section.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../widgets/settings_widgets.dart';
 import '../widgets/settings_previews.dart';
 import '../widgets/tiles/theme/theme_settings_tiles.dart';
@@ -24,8 +27,11 @@ import '../widgets/tiles/audio_playback_settings_tiles.dart';
 import '../widgets/tiles/library_settings_tiles.dart';
 import '../widgets/tiles/about_settings_tiles.dart';
 import '../widgets/tiles/backup_logs_settings_tiles.dart';
+
 import 'package:looper_player/core/theme/app_assets.dart';
+
 import 'account_view.dart';
+
 import 'package:looper_player/ui/widgets/common/setup_kit.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/features/playback/data/crossmix/crossmix_settings.dart';
@@ -243,9 +249,9 @@ class SettingsCategoryScreen extends ConsumerWidget {
                               '$pct%',
                               style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   ),
                             ),
                           ],

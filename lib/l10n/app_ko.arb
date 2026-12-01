@@ -2103,5 +2103,18 @@
   "blurIntensityPlayer": "플레이어 배경 흐림",
   "blurIntensityPlayerDesc": "플레이어 화면의 흐린 앨범 아트 강도",
   "blurIntensityLyrics": "가사 배경 흐림",
-  "blurIntensityLyricsDesc": "가사 화면의 흐린 앨범 아트 강도"
+  "blurIntensityLyricsDesc": "가사 화면의 흐린 앨범 아트 강도",
+  "playerStyleStudio": "Studio",
+  "playerStyleVista": "Vista",
+  "searchEyebrow": "검색",
+  "searchHeaderTitle": "모든 것",
+  "searchTopEyebrow": "최고",
+  "searchResultTitle": "결과",
+  "searchMatchingEyebrow": "일치하는",
+  "recentEyebrow": "최근",
+  "searchesTitle": "검색어",
+  "goodMorning": "좋은 아침",
+  "goodAfternoon": "좋은 오후",
+  "goodEvening": "좋은 저녁",
+  "lateNight": "늦은 밤"
 }

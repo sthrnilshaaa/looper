@@ -468,6 +468,7 @@ class Settings extends _$Settings {
       ..playerLyricLineTransition = s.playerLyricLineTransition
       ..playerStyle = s.playerStyle
       ..playerStyleAccent = s.playerStyleAccent
+      ..m3StyledIcons = s.m3StyledIcons
       ..cardBlackBackground = s.cardBlackBackground
       ..cardAccentBackground = s.cardAccentBackground
       ..cardAccentColors = s.cardAccentColors
@@ -670,6 +671,9 @@ class Settings extends _$Settings {
 
   Future<void> updatePlayerStyle(String value) =>
       _update((s) => s..playerStyle = value);
+
+  Future<void> updateM3StyledIcons(bool value) =>
+      _update((s) => s..m3StyledIcons = value);
 
   Future<void> updatePlayerStyleAccent(bool value) => _update(
     (s) => s

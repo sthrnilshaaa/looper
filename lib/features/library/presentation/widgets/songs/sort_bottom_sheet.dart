@@ -16,7 +16,6 @@ void showSongSortSheet(
       return Consumer(
         builder: (context, ref, child) {
           final state = ref.watch(libraryProvider);
-          final accentColor = ref.watch(settingsProvider).accent;
           final notifier = ref.read(libraryProvider.notifier);
           SortMenuItem item(
             String label,
@@ -44,13 +43,20 @@ void showSongSortSheet(
               ),
               label: Text(state.isAscending ? l10n.ascending : l10n.descending),
               style: TextButton.styleFrom(
-                foregroundColor: accentColor,
+                // The song menu's 5%-white tile look.
+                foregroundColor: Colors.white,
+                backgroundColor: Colors.white.withValues(alpha: 0.05),
+                textStyle: const TextStyle(
+                  fontFamily: 'Stack Sans Text',
+                  fontWeight: FontWeight.w500,
+                  fontSize: 13,
+                ),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
+                  horizontal: 14,
                   vertical: 8,
                 ),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                 ),
               ),
             ),

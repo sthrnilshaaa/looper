@@ -2103,5 +2103,18 @@
   "blurIntensityPlayer": "Vervaging spelerachtergrond",
   "blurIntensityPlayerDesc": "Sterkte van de vervaagde albumhoes in de speler",
   "blurIntensityLyrics": "Vervaging songtekstachtergrond",
-  "blurIntensityLyricsDesc": "Sterkte van de vervaagde albumhoes op het songtekstscherm"
+  "blurIntensityLyricsDesc": "Sterkte van de vervaagde albumhoes op het songtekstscherm",
+  "playerStyleStudio": "Studio",
+  "playerStyleVista": "Vista",
+  "searchEyebrow": "Zoeken",
+  "searchHeaderTitle": "Alles",
+  "searchTopEyebrow": "Beste",
+  "searchResultTitle": "Resultaat",
+  "searchMatchingEyebrow": "Overeenkomende",
+  "recentEyebrow": "Recente",
+  "searchesTitle": "Zoekopdrachten",
+  "goodMorning": "Goedemorgen",
+  "goodAfternoon": "Goedemiddag",
+  "goodEvening": "Goedenavond",
+  "lateNight": "Late avond"
 }

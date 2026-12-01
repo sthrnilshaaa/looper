@@ -2103,5 +2103,18 @@
   "blurIntensityPlayer": "Oynatıcı Arka Plan Bulanıklığı",
   "blurIntensityPlayerDesc": "Oynatıcı ekranındaki bulanık albüm kapağının yoğunluğu",
   "blurIntensityLyrics": "Şarkı Sözü Arka Plan Bulanıklığı",
-  "blurIntensityLyricsDesc": "Şarkı sözü ekranındaki bulanık albüm kapağının yoğunluğu"
+  "blurIntensityLyricsDesc": "Şarkı sözü ekranındaki bulanık albüm kapağının yoğunluğu",
+  "playerStyleStudio": "Studio",
+  "playerStyleVista": "Vista",
+  "searchEyebrow": "Ara",
+  "searchHeaderTitle": "Her Şey",
+  "searchTopEyebrow": "En İyi",
+  "searchResultTitle": "Sonuç",
+  "searchMatchingEyebrow": "Eşleşen",
+  "recentEyebrow": "Son",
+  "searchesTitle": "Aramalar",
+  "goodMorning": "Günaydın",
+  "goodAfternoon": "Tünaydın",
+  "goodEvening": "İyi Akşamlar",
+  "lateNight": "Gece Yarısı"
 }

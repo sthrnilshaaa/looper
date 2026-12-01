@@ -2103,5 +2103,18 @@
   "blurIntensityPlayer": "تمويه خلفية المشغل",
   "blurIntensityPlayerDesc": "شدة غلاف الألبوم المموه في شاشة المشغل",
   "blurIntensityLyrics": "تمويه خلفية الكلمات",
-  "blurIntensityLyricsDesc": "شدة غلاف الألبوم المموه في شاشة الكلمات"
+  "blurIntensityLyricsDesc": "شدة غلاف الألبوم المموه في شاشة الكلمات",
+  "playerStyleStudio": "Studio",
+  "playerStyleVista": "Vista",
+  "searchEyebrow": "بحث",
+  "searchHeaderTitle": "كل شيء",
+  "searchTopEyebrow": "أفضل",
+  "searchResultTitle": "نتيجة",
+  "searchMatchingEyebrow": "مطابقة",
+  "recentEyebrow": "الأخيرة",
+  "searchesTitle": "عمليات البحث",
+  "goodMorning": "صباح الخير",
+  "goodAfternoon": "مساء الخير",
+  "goodEvening": "مساء الخير",
+  "lateNight": "وقت متأخر"
 }

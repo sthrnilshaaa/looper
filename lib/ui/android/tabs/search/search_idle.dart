@@ -22,11 +22,14 @@ class _SearchIdle extends ConsumerWidget {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(16, 4, 8, 180),
       children: [
-        _SectionHeader(
-          title: l10n.recentSearches,
-          actionLabel: l10n.clear,
-          onAction: () => ref.read(recentSearchesProvider.notifier).clear(),
-          padding: EdgeInsets.zero,
+        HomeSectionHeader(
+          label: l10n.recentEyebrow,
+          title: l10n.searchesTitle,
+          padding: const EdgeInsets.fromLTRB(4, 8, 0, 14),
+          trailing: _Pill(
+            label: l10n.clear,
+            onTap: () => ref.read(recentSearchesProvider.notifier).clear(),
+          ),
         ),
         const SizedBox(height: 8),
         Padding(

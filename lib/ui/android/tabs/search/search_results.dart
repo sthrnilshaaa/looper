@@ -110,6 +110,7 @@ class _SearchResultsBody extends ConsumerWidget {
     return [
       SliverToBoxAdapter(
         child: _SectionHeader(
+          label: l10n.searchMatchingEyebrow,
           title: title,
           actionLabel: items.length > _previewRows ? l10n.viewAll : null,
           onAction: () => onShowKind(kind),
@@ -126,7 +127,12 @@ class _SearchResultsBody extends ConsumerWidget {
     final moreSongs = songs.skip(1).take(_previewSongs).toList();
     return [
       if (songs.isNotEmpty) ...[
-        SliverToBoxAdapter(child: _SectionHeader(title: l10n.topResult)),
+        SliverToBoxAdapter(
+          child: _SectionHeader(
+            label: l10n.searchTopEyebrow,
+            title: l10n.searchResultTitle,
+          ),
+        ),
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -141,6 +147,7 @@ class _SearchResultsBody extends ConsumerWidget {
       if (moreSongs.isNotEmpty) ...[
         SliverToBoxAdapter(
           child: _SectionHeader(
+            label: l10n.searchMatchingEyebrow,
             title: l10n.songs,
             actionLabel: songs.length > _previewSongs + 1 ? l10n.viewAll : null,
             onAction: () => onShowKind(_SearchKind.songs),
@@ -153,6 +160,7 @@ class _SearchResultsBody extends ConsumerWidget {
       if (results.artists.isNotEmpty) ...[
         SliverToBoxAdapter(
           child: _SectionHeader(
+            label: l10n.searchMatchingEyebrow,
             title: l10n.artists,
             actionLabel: results.artists.length > 4 ? l10n.viewAll : null,
             onAction: () => onShowKind(_SearchKind.artists),
@@ -182,6 +190,7 @@ class _SearchResultsBody extends ConsumerWidget {
       if (results.albums.isNotEmpty) ...[
         SliverToBoxAdapter(
           child: _SectionHeader(
+            label: l10n.searchMatchingEyebrow,
             title: l10n.albums,
             actionLabel: results.albums.length > 3 ? l10n.viewAll : null,
             onAction: () => onShowKind(_SearchKind.albums),

@@ -2103,5 +2103,18 @@
   "blurIntensityPlayer": "プレーヤー背景のぼかし",
   "blurIntensityPlayerDesc": "プレーヤー画面のぼかしたアルバムアートの強さ",
   "blurIntensityLyrics": "歌詞背景のぼかし",
-  "blurIntensityLyricsDesc": "歌詞画面のぼかしたアルバムアートの強さ"
+  "blurIntensityLyricsDesc": "歌詞画面のぼかしたアルバムアートの強さ",
+  "playerStyleStudio": "Studio",
+  "playerStyleVista": "Vista",
+  "searchEyebrow": "検索",
+  "searchHeaderTitle": "すべて",
+  "searchTopEyebrow": "トップ",
+  "searchResultTitle": "結果",
+  "searchMatchingEyebrow": "一致する",
+  "recentEyebrow": "最近の",
+  "searchesTitle": "検索",
+  "goodMorning": "おはよう",
+  "goodAfternoon": "こんにちは",
+  "goodEvening": "こんばんは",
+  "lateNight": "深夜"
 }

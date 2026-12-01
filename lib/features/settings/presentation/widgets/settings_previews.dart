@@ -225,8 +225,20 @@ class _PlayerStylePainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 3
           ..strokeCap = StrokeCap.round;
-        canvas.drawArc(arc, math.pi * 0.2, math.pi * 0.6, false, track..color = _skeleton);
-        canvas.drawArc(arc, math.pi * 0.8, -math.pi * 0.6 * t, false, track..color = accent);
+        canvas.drawArc(
+          arc,
+          math.pi * 0.2,
+          math.pi * 0.6,
+          false,
+          track..color = _skeleton,
+        );
+        canvas.drawArc(
+          arc,
+          math.pi * 0.8,
+          -math.pi * 0.6 * t,
+          false,
+          track..color = accent,
+        );
         canvas.drawRRect(r(18, 108, w * 0.45, 9, 2), fill);
         canvas.drawRRect(r(18, 121, w * 0.32, 6, 2), dim);
         final ctrlX = w - 22;
@@ -609,11 +621,7 @@ class _MusicBarSkeletonPainter extends CustomPainter {
         canvas.drawRRect(rr, fill);
         canvas.drawRRect(rr, border);
         final artR = barH * 0.34;
-        canvas.drawCircle(
-          Offset(padX + 6 + artR, h / 2),
-          artR,
-          fillBright,
-        );
+        canvas.drawCircle(Offset(padX + 6 + artR, h / 2), artR, fillBright);
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             Rect.fromLTWH(padX + 12 + artR * 2, h / 2 - 6, barW * 0.36, 5),
@@ -729,11 +737,7 @@ class _MusicBarSkeletonPainter extends CustomPainter {
           dim,
         );
         canvas.drawCircle(Offset(padX + barW - 26, artY + artSz / 2), 4.5, hi);
-        canvas.drawCircle(
-          Offset(padX + barW - 10, artY + artSz / 2),
-          4.0,
-          dim,
-        );
+        canvas.drawCircle(Offset(padX + barW - 10, artY + artSz / 2), 4.0, dim);
         final lineY = top + barH - 3;
         canvas.drawRRect(
           RRect.fromRectAndRadius(
@@ -791,7 +795,11 @@ class _NavbarSkeletonPainter extends CustomPainter {
           canvas.drawCircle(Offset(cx, h * 0.40), 5.5, sel ? hi : dim);
           canvas.drawRRect(
             RRect.fromRectAndRadius(
-              Rect.fromCenter(center: Offset(cx, h * 0.68), width: 18, height: 3),
+              Rect.fromCenter(
+                center: Offset(cx, h * 0.68),
+                width: 18,
+                height: 3,
+              ),
               const Radius.circular(1.5),
             ),
             sel ? hi : dim,
@@ -940,9 +948,19 @@ class _LyricsSkeletonPainter extends CustomPainter {
     final acc = Paint()..color = accent;
     final pad = 7.0;
 
-    void bar(double x, double y, double bw, double bh, Paint p, {double r = 2}) {
+    void bar(
+      double x,
+      double y,
+      double bw,
+      double bh,
+      Paint p, {
+      double r = 2,
+    }) {
       canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(x, y, bw, bh), Radius.circular(r)),
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, y, bw, bh),
+          Radius.circular(r),
+        ),
         p,
       );
     }
@@ -983,7 +1001,14 @@ class _LyricsSkeletonPainter extends CustomPainter {
         bar(pad, 51, w * 0.52, 5, dim);
         bar(pad, h - 18, w - pad * 2, 2.5, mid);
         bar(pad, h - 12, (w - pad * 2) * 0.45, 7, acc, r: 4);
-        bar(pad + (w - pad * 2) * 0.52, h - 12, (w - pad * 2) * 0.48, 7, dim, r: 4);
+        bar(
+          pad + (w - pad * 2) * 0.52,
+          h - 12,
+          (w - pad * 2) * 0.48,
+          7,
+          dim,
+          r: 4,
+        );
 
       case LyricsScreenStyle.spatial:
         bar(w * 0.16, 8, w * 0.68, 9, dim, r: 5);
@@ -995,13 +1020,33 @@ class _LyricsSkeletonPainter extends CustomPainter {
 
       case LyricsScreenStyle.vinyl:
         canvas.drawCircle(Offset(pad + 6, 14), 6, dim);
-        canvas.drawCircle(Offset(pad + 6, 14), 2.5, Paint()..color = const Color(0xFFD9B97F));
-        bar(pad + 16, 11, w * 0.52, 4, Paint()..color = const Color(0xFFF1D9AE));
+        canvas.drawCircle(
+          Offset(pad + 6, 14),
+          2.5,
+          Paint()..color = const Color(0xFFD9B97F),
+        );
+        bar(
+          pad + 16,
+          11,
+          w * 0.52,
+          4,
+          Paint()..color = const Color(0xFFF1D9AE),
+        );
         bar(pad, 28, w * 0.6, 5, dim);
         bar(pad, 38, w * 0.7, 6, Paint()..color = const Color(0xFFF1D9AE));
         bar(pad, 48, w * 0.5, 5, dim);
-        bar(pad, h - 14, w - pad * 2, 1.5, Paint()..color = const Color(0xFFD9B97F));
-        canvas.drawCircle(Offset(w / 2, h - 7), 3, Paint()..color = const Color(0xFFF1D9AE));
+        bar(
+          pad,
+          h - 14,
+          w - pad * 2,
+          1.5,
+          Paint()..color = const Color(0xFFD9B97F),
+        );
+        canvas.drawCircle(
+          Offset(w / 2, h - 7),
+          3,
+          Paint()..color = const Color(0xFFF1D9AE),
+        );
 
       case LyricsScreenStyle.editorial:
         bar(pad, 8, w * 0.35, 3, dim);
@@ -1023,7 +1068,14 @@ class _LyricsSkeletonPainter extends CustomPainter {
         canvas.drawCircle(Offset(w / 2, h - 12), 7, acc);
 
       case LyricsScreenStyle.poster:
-        bar(0, 0, w, h * 0.42, Paint()..color = Colors.white.withValues(alpha: 0.10), r: 0);
+        bar(
+          0,
+          0,
+          w,
+          h * 0.42,
+          Paint()..color = Colors.white.withValues(alpha: 0.10),
+          r: 0,
+        );
         bar(pad, h * 0.28, w * 0.55, 6, hi);
         canvas.drawCircle(Offset(w - pad - 5, h * 0.31), 5, acc);
         bar(pad, h * 0.50, w * 0.65, 5, hi);
@@ -1071,7 +1123,11 @@ class _LyricsSkeletonPainter extends CustomPainter {
         bar(pad, 54, w - pad * 2, 1, dim);
         bar(pad, 58, w * 0.5, 4, dim);
         bar(0, h - 18, w, 18, acc, r: 0);
-        canvas.drawCircle(Offset(w / 2, h - 9), 5, Paint()..color = Colors.black);
+        canvas.drawCircle(
+          Offset(w / 2, h - 9),
+          5,
+          Paint()..color = Colors.black,
+        );
     }
   }
 
@@ -1079,4 +1135,3 @@ class _LyricsSkeletonPainter extends CustomPainter {
   bool shouldRepaint(_LyricsSkeletonPainter old) =>
       old.style != style || old.accent != accent || old.selected != selected;
 }
-

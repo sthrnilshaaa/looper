@@ -2103,5 +2103,18 @@
   "blurIntensityPlayer": "播放器背景模糊",
   "blurIntensityPlayerDesc": "播放器界面模糊专辑封面的强度",
   "blurIntensityLyrics": "歌词背景模糊",
-  "blurIntensityLyricsDesc": "歌词界面模糊专辑封面的强度"
+  "blurIntensityLyricsDesc": "歌词界面模糊专辑封面的强度",
+  "playerStyleStudio": "Studio",
+  "playerStyleVista": "Vista",
+  "searchEyebrow": "搜索",
+  "searchHeaderTitle": "一切",
+  "searchTopEyebrow": "最佳",
+  "searchResultTitle": "结果",
+  "searchMatchingEyebrow": "匹配的",
+  "recentEyebrow": "最近",
+  "searchesTitle": "搜索记录",
+  "goodMorning": "早上好",
+  "goodAfternoon": "下午好",
+  "goodEvening": "晚上好",
+  "lateNight": "深夜"
 }

@@ -450,12 +450,45 @@ class LibraryScanner {
 
     if (songsToPut.isEmpty) return;
     await DbService.isar.writeTxn(() async {
-      await DbService.isar.songs.putAll(songsToPut);
-      if (albumsToPut.isNotEmpty) {
-        await DbService.isar.albums.putAll(albumsToPut.toList());
+      // The maps above are snapshots: enrichment, ArtistCatalog.sync or a
+      // download may have inserted the same path/name since, so take over
+      // that row's id instead of violating the unique index.
+      final isar = DbService.isar;
+      final newSongs = [
+        for (final s in songsToPut)
+          if (s.id == Isar.autoIncrement) s,
+      ];
+      final songRows = await isar.songs.getAllByPath([
+        for (final s in newSongs) s.path,
+      ]);
+      for (var i = 0; i < newSongs.length; i++) {
+        if (songRows[i] != null) newSongs[i].id = songRows[i]!.id;
       }
+      final newAlbums = [
+        for (final a in albumsToPut)
+          if (a.id == Isar.autoIncrement) a,
+      ];
+      final albumRows = await isar.albums.getAllByName([
+        for (final a in newAlbums) a.name,
+      ]);
+      for (var i = 0; i < newAlbums.length; i++) {
+        if (albumRows[i] != null) newAlbums[i].id = albumRows[i]!.id;
+      }
+      final newArtists = [
+        for (final a in artistsToPut)
+          if (a.id == Isar.autoIncrement) a,
+      ];
+      final artistRows = await isar.artists.getAllByName([
+        for (final a in newArtists) a.name,
+      ]);
+      for (var i = 0; i < newArtists.length; i++) {
+        if (artistRows[i] != null) newArtists[i].id = artistRows[i]!.id;
+      }
+
+      await isar.songs.putAll(songsToPut);
+      if (albumsToPut.isNotEmpty) await isar.albums.putAll(albumsToPut.toList());
       if (artistsToPut.isNotEmpty) {
-        await DbService.isar.artists.putAll(artistsToPut.toList());
+        await isar.artists.putAll(artistsToPut.toList());
       }
     });
   }

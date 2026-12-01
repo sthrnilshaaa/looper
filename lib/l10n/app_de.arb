@@ -2103,5 +2103,18 @@
   "blurIntensityPlayer": "Unschärfe des Player-Hintergrunds",
   "blurIntensityPlayerDesc": "Stärke des unscharfen Albumcovers im Player",
   "blurIntensityLyrics": "Unschärfe des Songtext-Hintergrunds",
-  "blurIntensityLyricsDesc": "Stärke des unscharfen Albumcovers im Songtext-Bildschirm"
+  "blurIntensityLyricsDesc": "Stärke des unscharfen Albumcovers im Songtext-Bildschirm",
+  "playerStyleStudio": "Studio",
+  "playerStyleVista": "Vista",
+  "searchEyebrow": "Suche",
+  "searchHeaderTitle": "Alles",
+  "searchTopEyebrow": "Top",
+  "searchResultTitle": "Treffer",
+  "searchMatchingEyebrow": "Passende",
+  "recentEyebrow": "Letzte",
+  "searchesTitle": "Suchen",
+  "goodMorning": "Guten Morgen",
+  "goodAfternoon": "Guten Tag",
+  "goodEvening": "Guten Abend",
+  "lateNight": "Späte Nacht"
 }

@@ -157,6 +157,7 @@ abstract final class AppDefaults {
   static const String playerLyricLineTransition = 'cube';
   static const String playerStyle = 'arc';
   static const bool playerStyleAccent = false;
+  static const bool m3StyledIcons = false;
   static const bool cardBlackBackground = false;
   static const bool cardAccentBackground = false;
   static const bool cardAccentColors = false;

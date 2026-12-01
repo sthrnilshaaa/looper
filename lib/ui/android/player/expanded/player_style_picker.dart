@@ -138,7 +138,6 @@ class _PlayerStylePickerScreenState
   String _name(AppLocalizations l10n, PlayerLayoutStyle s) => switch (s) {
     PlayerLayoutStyle.classic => l10n.playerStyleClassic,
     PlayerLayoutStyle.arc => l10n.playerStyleArc,
-    PlayerLayoutStyle.linear => l10n.playerStyleLinear,
     PlayerLayoutStyle.card => l10n.playerStyleCard,
     PlayerLayoutStyle.disc => l10n.playerStyleDisc,
     PlayerLayoutStyle.asymmetric => l10n.playerStyleAsymmetric,
@@ -148,6 +147,8 @@ class _PlayerStylePickerScreenState
     PlayerLayoutStyle.m3scallop => l10n.playerStyleM3Scallop,
     PlayerLayoutStyle.m3clover => l10n.playerStyleM3Clover,
     PlayerLayoutStyle.m3burst => l10n.playerStyleM3Burst,
+    PlayerLayoutStyle.studio => l10n.playerStyleStudio,
+    PlayerLayoutStyle.vista => l10n.playerStyleVista,
   };
 
   void _save() {
@@ -317,6 +318,15 @@ class _PickerQuickToggles extends ConsumerWidget {
       settingsProvider.select((s) => s.cardAccentColors || s.playerStyleAccent),
     );
     final blurOn = ref.watch(settingsProvider.select((s) => s.playerStyleBlur));
+    // Only offered while an M3 style is the one in use.
+    final m3InUse = ref.watch(
+      settingsProvider.select(
+        (s) => PlayerLayoutStyle.fromSetting(s.playerStyle).isM3Expressive,
+      ),
+    );
+    final styledIconsOn = ref.watch(
+      settingsProvider.select((s) => s.m3StyledIcons),
+    );
     final notifier = ref.read(settingsProvider.notifier);
 
     Widget pill({
@@ -385,6 +395,13 @@ class _PickerQuickToggles extends ConsumerWidget {
             active: blurOn,
             onTap: () => notifier.updatePlayerStyleBlur(!blurOn),
           ),
+          if (m3InUse)
+            pill(
+              icon: Icons.play_circle_outline_rounded,
+              label: l10n.m3StyledIcons,
+              active: styledIconsOn,
+              onTap: () => notifier.updateM3StyledIcons(!styledIconsOn),
+            ),
         ],
       ),
     );

@@ -332,9 +332,9 @@ class PlayerStyleTile extends ConsumerWidget {
         ? 'classic'
         : settings.playerStyle;
     final options = [
-      ('classic', l10n.playerStyleClassic),
+      ('studio', l10n.playerStyleStudio),
+      ('vista', l10n.playerStyleVista),
       ('arc', l10n.playerStyleArc),
-      ('linear', l10n.playerStyleLinear),
       ('card', l10n.playerStyleCard),
       ('disc', l10n.playerStyleDisc),
       ('asymmetric', l10n.playerStyleAsymmetric),
@@ -344,6 +344,7 @@ class PlayerStyleTile extends ConsumerWidget {
       ('m3scallop', l10n.playerStyleM3Scallop),
       ('m3clover', l10n.playerStyleM3Clover),
       ('m3burst', l10n.playerStyleM3Burst),
+      ('classic', l10n.playerStyleClassic),
     ];
     final styleTile = _PlayerStylesCard(
       current: current,
@@ -354,6 +355,10 @@ class PlayerStyleTile extends ConsumerWidget {
       },
     );
     if (current == 'classic') return styleTile;
+    // Studio: only its own background blur (the design's dark blur).
+    // Studio / Vista: the same backgrounds, but always white controls.
+    final studioLike =
+        current == 'studio' || current == 'vista' || current == 'linear';
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -415,19 +420,32 @@ class PlayerStyleTile extends ConsumerWidget {
           ],
         ],
         // Separate toggle: accent color for lyrics line + progress bar.
-        SwitchListTile(
-          secondary: const Icon(LucideIcons.palette),
-          title: Text(l10n.cardAccentColors, style: _tileTitleStyle()),
-          subtitle: Text(
-            l10n.cardAccentColorsDesc,
-            style: _tileSubtitleStyle(),
+        if (!studioLike)
+          SwitchListTile(
+            secondary: const Icon(LucideIcons.palette),
+            title: Text(l10n.cardAccentColors, style: _tileTitleStyle()),
+            subtitle: Text(
+              l10n.cardAccentColorsDesc,
+              style: _tileSubtitleStyle(),
+            ),
+            value: settings.cardAccentColors || settings.playerStyleAccent,
+            onChanged: (value) {
+              AppHaptics.selection();
+              ref.read(settingsProvider.notifier).updateCardAccentColors(value);
+            },
           ),
-          value: settings.cardAccentColors || settings.playerStyleAccent,
-          onChanged: (value) {
-            AppHaptics.selection();
-            ref.read(settingsProvider.notifier).updateCardAccentColors(value);
-          },
-        ),
+        // Only while an M3 style (m3wavy / m3scallop / m3clover / m3burst) is in use.
+        if (settings.playerStyle.startsWith('m3'))
+          SwitchListTile(
+            secondary: const Icon(LucideIcons.circlePlay),
+            title: Text(l10n.m3StyledIcons, style: _tileTitleStyle()),
+            subtitle: Text(l10n.m3StyledIconsDesc, style: _tileSubtitleStyle()),
+            value: settings.m3StyledIcons,
+            onChanged: (value) {
+              AppHaptics.selection();
+              ref.read(settingsProvider.notifier).updateM3StyledIcons(value);
+            },
+          ),
       ],
     );
   }

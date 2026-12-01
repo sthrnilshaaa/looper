@@ -158,7 +158,9 @@ class ArtworkDownloaderService {
         // Sanitize file name
         final safeAlbumName = albumName.replaceAll(RegExp(r'[^\w\s]+'), '');
         final fileName =
-            '${safeAlbumName.isEmpty ? 'album' : safeAlbumName}_${url.hashCode}.jpg';
+            // itunes_ marks a downloaded cover for the options sheet's
+            // Artwork card (embedded ones are saved here too).
+            'itunes_${safeAlbumName.isEmpty ? 'album' : safeAlbumName}_${url.hashCode}.jpg';
         final file = File(p.join(artDir.path, fileName));
         await file.writeAsBytes(response.bodyBytes);
         return file.path;

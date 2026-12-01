@@ -609,6 +609,17 @@ class AdvancedLyricLine extends ConsumerWidget {
   List<String> _visibleExtraLines({
     required bool showTranslation,
     required bool showRomanization,
+  }) => visibleExtraLines(
+    line,
+    showTranslation: showTranslation,
+    showRomanization: showRomanization,
+  );
+
+  /// The translation / romanization lines of [line] the user has turned on.
+  static List<String> visibleExtraLines(
+    LyricLine line, {
+    required bool showTranslation,
+    required bool showRomanization,
   }) {
     if (line.extraLines.isEmpty || (!showTranslation && !showRomanization)) {
       return const [];

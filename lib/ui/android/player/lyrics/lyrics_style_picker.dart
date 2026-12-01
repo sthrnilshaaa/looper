@@ -134,6 +134,19 @@ class _LyricsStylePickerScreenState
                       ),
                     ),
                   ),
+                  if (isLandscape) ...[
+                    _CircleButton(
+                      icon: Icons.shuffle_rounded,
+                      label: l10n.shuffleTitle,
+                      onTap: () {
+                        AppHaptics.selection();
+                        ref
+                            .read(lyricsLandscapeLayoutProvider.notifier)
+                            .cycle();
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   _CircleButton(
                     icon: Icons.check_rounded,
                     label: l10n.save,

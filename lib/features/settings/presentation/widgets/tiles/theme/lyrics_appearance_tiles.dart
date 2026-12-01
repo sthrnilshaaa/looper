@@ -620,7 +620,9 @@ class LyricsTextPanelTile extends ConsumerWidget {
           : const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: compact ? Colors.white.withValues(alpha: 0.04) : const Color(0xFF101010),
+        color: compact
+            ? Colors.white.withValues(alpha: 0.04)
+            : const Color(0xFF101010),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
       ),

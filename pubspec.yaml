@@ -29,7 +29,7 @@ dependencies:
   riverpod_annotation: ^4.0.2
 
   # Audio Playback
-  mpv_audio_kit: ^0.8.0
+  mpv_audio_kit: ^0.8.1
 
   # Database
   isar_community: ^3.3.2
@@ -92,9 +92,6 @@ dependency_overrides:
   # newer one and tag reading silently stops working. Drop this pin only
   # together with a metadata_god release built on a newer bridge.
   flutter_rust_bridge: 2.11.1
-  # Patched copy: audio-focus fixes (see third_party/mpv_audio_kit/LOOPER_PATCH.md).
-  mpv_audio_kit:
-    path: third_party/mpv_audio_kit
 
 flutter_launcher_icons:
   android: true
@@ -266,6 +263,9 @@ flutter:
           weight: 600
         - asset: assets/fonts/stack_sans_text/StackSansText-Bold.ttf
           weight: 700
+    - family: Stack Sans Headline
+      fonts:
+        - asset: assets/fonts/stack_sans_headline/StackSansHeadline-Variable.ttf
     - family: Playfair Display
       fonts:
         - asset: assets/fonts/playfair_display/PlayfairDisplay-Medium.ttf

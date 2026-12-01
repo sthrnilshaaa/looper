@@ -102,6 +102,7 @@ Widget buildLyricsStyledHeader({
   required VoidCallback onOpenMenu,
   required VoidCallback onInteract,
   bool isLandscape = false,
+  bool compactTopOnly = false,
 }) {
   final l10n = AppLocalizations.of(context)!;
   final artist = artistAlbumLabel(song, l10n, showAlbum: showAlbum);
@@ -115,6 +116,7 @@ Widget buildLyricsStyledHeader({
       accent: accent,
       topPad: MediaQuery.paddingOf(context).top,
       isLandscape: isLandscape,
+      compactTopOnly: compactTopOnly,
       onClose: onClose,
       onOpenMenu: onOpenMenu,
       onInteract: onInteract,
@@ -122,7 +124,7 @@ Widget buildLyricsStyledHeader({
   }
 
   return Padding(
-    padding: isLandscape && style.isSideLandscape
+    padding: isLandscape && style.isSideLandscape && !compactTopOnly
         ? EdgeInsets.zero
         : EdgeInsets.fromLTRB(20.s, topPad + 22.s, 20.s, 14.s),
     child: switch (style) {
@@ -197,7 +199,7 @@ Widget buildLyricsStyledHeader({
       ),
       LyricsScreenStyle.vinyl => GestureDetector(
         onLongPress: onOpenMenu,
-        child: isLandscape
+        child: isLandscape && !compactTopOnly
             ? Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -266,8 +268,9 @@ Widget buildLyricsStyledHeader({
                             overflow: TextOverflow.ellipsis,
                             style: AppFonts.familyStyle(
                               AppFonts.stackSansText,
-                              color: const Color(0xFFF1D9AE)
-                                  .withValues(alpha: 0.55),
+                              color: const Color(
+                                0xFFF1D9AE,
+                              ).withValues(alpha: 0.55),
                               fontSize: 12,
                             ),
                           ),
@@ -1453,6 +1456,7 @@ class _PosterHeroHeader extends ConsumerWidget {
   final Color accent;
   final double topPad;
   final bool isLandscape;
+  final bool compactTopOnly;
   final VoidCallback onClose;
   final VoidCallback onOpenMenu;
   final VoidCallback onInteract;
@@ -1463,6 +1467,7 @@ class _PosterHeroHeader extends ConsumerWidget {
     required this.accent,
     required this.topPad,
     this.isLandscape = false,
+    this.compactTopOnly = false,
     required this.onClose,
     required this.onOpenMenu,
     required this.onInteract,
@@ -1470,6 +1475,53 @@ class _PosterHeroHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (compactTopOnly) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(18.s, topPad + 10.s, 18.s, 10.s),
+        child: Row(
+          children: [
+            _FrostedRoundBtn(
+              icon: Icons.keyboard_arrow_down_rounded,
+              onTap: onClose,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    song.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: AppFonts.familyStyle(
+                      AppFonts.spaceGrotesk,
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: AppFonts.familyStyle(
+                      AppFonts.stackSansText,
+                      color: Colors.white.withValues(alpha: 0.65),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            _FrostedRoundBtn(icon: Icons.more_vert_rounded, onTap: onOpenMenu),
+          ],
+        ),
+      );
+    }
+
     final pos = ref.watch(playbackProvider.select((s) => s.position));
     final dur = ref.watch(playbackProvider.select((s) => s.duration));
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
@@ -1717,10 +1769,7 @@ class _KaraokeSpotlightBg extends StatelessWidget {
                     ? const Alignment(0.32, -1.08)
                     : const Alignment(0, -1.08),
                 radius: 0.9,
-                colors: [
-                  accent.withValues(alpha: 0.38),
-                  Colors.transparent,
-                ],
+                colors: [accent.withValues(alpha: 0.38), Colors.transparent],
                 stops: const [0.0, 0.70],
               ),
             ),
@@ -1730,10 +1779,7 @@ class _KaraokeSpotlightBg extends StatelessWidget {
               gradient: RadialGradient(
                 center: const Alignment(0, 1.05),
                 radius: 0.75,
-                colors: [
-                  accent.withValues(alpha: 0.12),
-                  Colors.transparent,
-                ],
+                colors: [accent.withValues(alpha: 0.12), Colors.transparent],
               ),
             ),
           ),

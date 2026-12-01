@@ -2103,5 +2103,18 @@
   "blurIntensityPlayer": "प्लेयर बैकग्राउंड ब्लर",
   "blurIntensityPlayerDesc": "प्लेयर स्क्रीन पर ब्लर एल्बम आर्टवर्क की तीव्रता",
   "blurIntensityLyrics": "लिरिक्स बैकग्राउंड ब्लर",
-  "blurIntensityLyricsDesc": "लिरिक्स स्क्रीन पर ब्लर एल्बम आर्टवर्क की तीव्रता"
+  "blurIntensityLyricsDesc": "लिरिक्स स्क्रीन पर ब्लर एल्बम आर्टवर्क की तीव्रता",
+  "playerStyleStudio": "Studio",
+  "playerStyleVista": "Vista",
+  "searchEyebrow": "खोजें",
+  "searchHeaderTitle": "सब कुछ",
+  "searchTopEyebrow": "शीर्ष",
+  "searchResultTitle": "परिणाम",
+  "searchMatchingEyebrow": "मिलते-जुलते",
+  "recentEyebrow": "हाल की",
+  "searchesTitle": "खोजें",
+  "goodMorning": "सुप्रभात",
+  "goodAfternoon": "नमस्कार",
+  "goodEvening": "शुभ संध्या",
+  "lateNight": "देर रात"
 }

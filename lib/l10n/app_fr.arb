@@ -2103,5 +2103,18 @@
   "blurIntensityPlayer": "Flou du fond du lecteur",
   "blurIntensityPlayerDesc": "Intensité de la pochette floutée dans le lecteur",
   "blurIntensityLyrics": "Flou du fond des paroles",
-  "blurIntensityLyricsDesc": "Intensité de la pochette floutée sur l'écran des paroles"
+  "blurIntensityLyricsDesc": "Intensité de la pochette floutée sur l'écran des paroles",
+  "playerStyleStudio": "Studio",
+  "playerStyleVista": "Vista",
+  "searchEyebrow": "Rechercher",
+  "searchHeaderTitle": "Tout",
+  "searchTopEyebrow": "Meilleur",
+  "searchResultTitle": "Résultat",
+  "searchMatchingEyebrow": "Correspondances",
+  "recentEyebrow": "Récentes",
+  "searchesTitle": "Recherches",
+  "goodMorning": "Bonjour",
+  "goodAfternoon": "Bon après-midi",
+  "goodEvening": "Bonsoir",
+  "lateNight": "Tard le soir"
 }

@@ -1,5 +1,6 @@
 import 'package:looper_player/core/utils/refresh_slot.dart';
 import 'package:looper_player/core/utils/desktop_paths.dart';
+
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -717,9 +718,8 @@ class Library extends _$Library {
 
     int sdkInt = 0;
     try {
-      final sdkMatch = RegExp(
-        r'API\s+(\d+)',
-      ).firstMatch(Platform.operatingSystemVersion);
+      final sdkMatch = RegExp(r'API\s+(\d+)')
+          .firstMatch(Platform.operatingSystemVersion);
       if (sdkMatch != null) {
         sdkInt = int.parse(sdkMatch.group(1)!);
       }
@@ -775,9 +775,8 @@ class Library extends _$Library {
       if (fullStorageDiscovery) {
         if (Platform.isAndroid) {
           try {
-            const MethodChannel(
-              'com.looper.player/broadcast',
-            ).invokeMethod('rescanMedia', {'path': '/storage/emulated/0'});
+            const MethodChannel('com.looper.player/broadcast')
+                .invokeMethod('rescanMedia', {'path': '/storage/emulated/0'});
           } catch (_) {}
 
           // With All Files Access (github flavor only - see

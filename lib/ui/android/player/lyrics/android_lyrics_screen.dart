@@ -1,7 +1,9 @@
+import 'package:looper_player/core/services/orientation_policy.dart';
 import 'package:looper_player/ui/widgets/common/player_scale.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_route.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_screen_style.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_styled_chrome.dart';
+
 import 'dart:io';
 import 'dart:async';
 import 'dart:math' as math;
@@ -96,6 +98,8 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
       _delayCompleted = true;
       return;
     }
+    _rotates = true;
+    OrientationPolicy.lyricsShown();
     WidgetsBinding.instance.addObserver(this);
     _enableWakelock();
 
@@ -183,8 +187,12 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) => _finishPendingClose());
   }
 
+  /// Counted in [OrientationPolicy] (not for a style picker preview).
+  bool _rotates = false;
+
   @override
   void dispose() {
+    if (_rotates) OrientationPolicy.lyricsHidden();
     WidgetsBinding.instance.removeObserver(this);
     _delayTimer?.cancel();
     _hideTimer?.cancel();
@@ -458,8 +466,9 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
     // The cover's corners echo the Now Playing style's artwork.
     final BorderRadius artRadius = switch (style) {
       PlayerLayoutStyle.arc => BorderRadius.circular(10.s),
-      PlayerLayoutStyle.linear => BorderRadius.circular(7.s),
-      PlayerLayoutStyle.card => BorderRadius.circular(5.s),
+      PlayerLayoutStyle.card ||
+      PlayerLayoutStyle.studio => BorderRadius.circular(5.s),
+      PlayerLayoutStyle.vista => BorderRadius.zero,
       PlayerLayoutStyle.disc => BorderRadius.circular(28.s),
       PlayerLayoutStyle.asymmetric => BorderRadius.circular(12.s),
       PlayerLayoutStyle.fullbleed => BorderRadius.circular(7.s),
@@ -599,9 +608,19 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
         lyricsStyle != LyricsScreenStyle.classic &&
         lyricsStyle != LyricsScreenStyle.arc;
     final bool isCompactHeight = Responsive.isShort(MediaQuery.sizeOf(context));
-    final bool isSideLandscape = isCompactHeight && lyricsStyle.isSideLandscape;
+    final landscapeLayout = ref.watch(lyricsLandscapeLayoutProvider);
+    final bool hideLandscapeControls =
+        isCompactHeight && landscapeLayout == LyricsLandscapeLayout.lyricsOnly;
+    final bool isSideLandscape =
+        isCompactHeight &&
+        lyricsStyle.isSideLandscape &&
+        !hideLandscapeControls;
+    final bool isRightControls =
+        isSideLandscape &&
+        landscapeLayout == LyricsLandscapeLayout.rightControls;
     final bool isBottomLandscape =
-        isCompactHeight && !lyricsStyle.isSideLandscape;
+        isCompactHeight &&
+        (!lyricsStyle.isSideLandscape || hideLandscapeControls);
     final double screenW = MediaQuery.sizeOf(context).width;
     final double bottomControllerHeight = isCompactHeight ? 220.s : 350.s;
     final Widget? customBg = buildLyricsStyledBackground(
@@ -619,10 +638,15 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
             valueListenable: _exiting,
             builder: (context, exiting, child) =>
                 TickerMode(enabled: !exiting, child: child!),
-            child: isSideLandscape
+            child: isSideLandscape || hideLandscapeControls
                 ? LyricsEntrance(
                     child: RepaintBoundary(
-                      child: LyricsView(previewStyle: widget.previewStyle),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: horizontalPadding ?? 0,
+                        ),
+                        child: LyricsView(previewStyle: widget.previewStyle),
+                      ),
                     ),
                   )
                 : _fadeUnderControls(
@@ -649,11 +673,77 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
       ],
     );
 
+    final Widget sideColumn = SizedBox(
+      width: 290,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (lyricsStyle == LyricsScreenStyle.poster)
+            Expanded(
+              child: buildLyricsStyledHeader(
+                context: context,
+                ref: ref,
+                style: lyricsStyle,
+                song: song,
+                showAlbum: showAlbum,
+                onClose: _close,
+                onOpenMenu: () {
+                  _resetHideTimer();
+                  showLyricsMenuBottomSheet(context, ref, song);
+                },
+                onInteract: _resetHideTimer,
+                isLandscape: true,
+              ),
+            )
+          else ...[
+            if (isCustomLyricsStyle)
+              buildLyricsStyledHeader(
+                context: context,
+                ref: ref,
+                style: lyricsStyle,
+                song: song,
+                showAlbum: showAlbum,
+                onClose: _close,
+                onOpenMenu: () {
+                  _resetHideTimer();
+                  showLyricsMenuBottomSheet(context, ref, song);
+                },
+                onInteract: _resetHideTimer,
+                isLandscape: true,
+              )
+            else
+              _buildHeader(context, song, showAlbum, style),
+            const Spacer(),
+            if (isCustomLyricsStyle)
+              buildLyricsStyledControls(
+                context: context,
+                ref: ref,
+                style: lyricsStyle,
+                song: song,
+                bottomPadding: 0,
+                onInteract: _resetHideTimer,
+                onOpenMenu: () {
+                  _resetHideTimer();
+                  showLyricsMenuBottomSheet(context, ref, song);
+                },
+                isLandscape: true,
+              )
+            else
+              LyricsLinearSeekRow(),
+          ],
+        ],
+      ),
+    );
+
     final mainContent = isSideLandscape
         ? Padding(
             padding: lyricsStyle == LyricsScreenStyle.poster
-                ? const EdgeInsets.fromLTRB(0, 0, 24, 16)
-                : const EdgeInsets.fromLTRB(44, 18, 24, 16),
+                ? (isRightControls
+                      ? const EdgeInsets.fromLTRB(24, 0, 0, 16)
+                      : const EdgeInsets.fromLTRB(0, 0, 24, 16))
+                : (isRightControls
+                      ? const EdgeInsets.fromLTRB(24, 18, 44, 16)
+                      : const EdgeInsets.fromLTRB(44, 18, 24, 16)),
             child: NotificationListener<ScrollNotification>(
               onNotification: (notification) {
                 if (notification is ScrollUpdateNotification &&
@@ -670,71 +760,17 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
               },
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: 290,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (lyricsStyle == LyricsScreenStyle.poster)
-                          Expanded(
-                            child: buildLyricsStyledHeader(
-                              context: context,
-                              ref: ref,
-                              style: lyricsStyle,
-                              song: song,
-                              showAlbum: showAlbum,
-                              onClose: _close,
-                              onOpenMenu: () {
-                                _resetHideTimer();
-                                showLyricsMenuBottomSheet(context, ref, song);
-                              },
-                              onInteract: _resetHideTimer,
-                              isLandscape: true,
-                            ),
-                          )
-                        else ...[
-                          if (isCustomLyricsStyle)
-                            buildLyricsStyledHeader(
-                              context: context,
-                              ref: ref,
-                              style: lyricsStyle,
-                              song: song,
-                              showAlbum: showAlbum,
-                              onClose: _close,
-                              onOpenMenu: () {
-                                _resetHideTimer();
-                                showLyricsMenuBottomSheet(context, ref, song);
-                              },
-                              onInteract: _resetHideTimer,
-                              isLandscape: true,
-                            )
-                          else
-                            _buildHeader(context, song, showAlbum, style),
-                          const Spacer(),
-                          if (isCustomLyricsStyle)
-                            buildLyricsStyledControls(
-                              context: context,
-                              ref: ref,
-                              style: lyricsStyle,
-                              song: song,
-                              bottomPadding: 0,
-                              onInteract: _resetHideTimer,
-                              onOpenMenu: () {
-                                _resetHideTimer();
-                                showLyricsMenuBottomSheet(context, ref, song);
-                              },
-                              isLandscape: true,
-                            )
-                          else
-                            LyricsLinearSeekRow(),
-                        ],
+                children: isRightControls
+                    ? [
+                        Expanded(child: buildLyricsBody()),
+                        const SizedBox(width: 28),
+                        sideColumn,
+                      ]
+                    : [
+                        sideColumn,
+                        const SizedBox(width: 28),
+                        Expanded(child: buildLyricsBody()),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 28),
-                  Expanded(child: buildLyricsBody()),
-                ],
               ),
             ),
           )
@@ -776,6 +812,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                         },
                         onInteract: _resetHideTimer,
                         isLandscape: isCompactHeight,
+                        compactTopOnly: hideLandscapeControls,
                       ),
                     )
                   else
@@ -960,9 +997,9 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                                 ? cardAccentBackgroundColor(
                                                     settings.accent,
                                                   )
-                                                : Theme.of(
-                                                    context,
-                                                  ).colorScheme.surface,
+                                                : Theme.of(context)
+                                                      .colorScheme
+                                                      .surface,
                                           ))),
                       );
                     },
@@ -986,7 +1023,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
               // Re-sync Pill Button
 
               // Bottom Controller Layer (Includes gradient dark shadow + controls)
-              if (!isSideLandscape)
+              if (!isSideLandscape && !hideLandscapeControls)
                 Theme(
                   data: foregroundTheme,
                   child: Positioned(
@@ -1230,31 +1267,23 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                                       child: ValueListenableBuilder<int>(
                                                         valueListenable:
                                                             _prevTapPulse,
-                                                        builder:
-                                                            (
-                                                              context,
-                                                              tick,
-                                                              child,
-                                                            ) {
-                                                              return AnimatedTransportIcon(
-                                                                asset: AppIcons
-                                                                    .prev,
-                                                                color: Colors
-                                                                    .white,
-                                                                size: AppIcons
-                                                                    .expandedPlayerMainControl
-                                                                    .s,
-                                                                triggerKey:
-                                                                    tick,
-                                                              );
-                                                            },
+                                                        builder: (context, tick, child) {
+                                                          return AnimatedTransportIcon(
+                                                            asset:
+                                                                AppIcons.prev,
+                                                            color: Colors.white,
+                                                            size: AppIcons
+                                                                .expandedPlayerMainControl
+                                                                .s,
+                                                            triggerKey: tick,
+                                                          );
+                                                        },
                                                       ),
                                                     ),
                                                     const SizedBox(width: 6),
                                                     // Play/Pause
                                                     PremiumSection(
-                                                      heroTag:
-                                                          'player_play_pause_btn',
+                                                      heroTag: 'player_play_pause_btn',
                                                       borderRadius:
                                                           BorderRadius.circular(
                                                             12,
@@ -1365,24 +1394,17 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                                       child: ValueListenableBuilder<int>(
                                                         valueListenable:
                                                             _nextTapPulse,
-                                                        builder:
-                                                            (
-                                                              context,
-                                                              tick,
-                                                              child,
-                                                            ) {
-                                                              return AnimatedTransportIcon(
-                                                                asset: AppIcons
-                                                                    .next,
-                                                                color: Colors
-                                                                    .white,
-                                                                size: AppIcons
-                                                                    .expandedPlayerMainControl
-                                                                    .s,
-                                                                triggerKey:
-                                                                    tick,
-                                                              );
-                                                            },
+                                                        builder: (context, tick, child) {
+                                                          return AnimatedTransportIcon(
+                                                            asset:
+                                                                AppIcons.next,
+                                                            color: Colors.white,
+                                                            size: AppIcons
+                                                                .expandedPlayerMainControl
+                                                                .s,
+                                                            triggerKey: tick,
+                                                          );
+                                                        },
                                                       ),
                                                     ),
                                                   ],
@@ -1401,16 +1423,18 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                 ),
 
               AnimatedPositioned(
-                bottom: isSideLandscape
+                bottom: isSideLandscape || hideLandscapeControls
                     ? 20.0
                     : (_showController ? bottomControllerHeight - 50.s : 50.s),
-                left: isSideLandscape ? null : 0,
-                right: isSideLandscape ? 24.0 : 0,
+                left: isSideLandscape ? (isRightControls ? 24.0 : null) : 0,
+                right: isSideLandscape ? (isRightControls ? null : 24.0) : 0,
                 duration: const Duration(milliseconds: 350),
                 curve: Curves.easeInOutCubic,
                 child: Align(
                   alignment: isSideLandscape
-                      ? Alignment.centerRight
+                      ? (isRightControls
+                            ? Alignment.centerLeft
+                            : Alignment.centerRight)
                       : Alignment.center,
                   child: AnimatedOpacity(
                     opacity: showResync ? 1.0 : 0.0,

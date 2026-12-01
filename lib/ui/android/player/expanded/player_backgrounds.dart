@@ -1,11 +1,14 @@
 import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
+
 import 'dart:io';
+
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:looper_player/core/services/storage/db_service.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/core/utils/responsive.dart';
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 import 'package:looper_player/ui/widgets/player/player_gradient/animated_player_gradient.dart';
+
 import 'player_landscape_layout.dart';
 
 export 'package:looper_player/ui/android/shell/blurred_background_art.dart'

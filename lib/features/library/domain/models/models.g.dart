@@ -10153,353 +10153,358 @@ const AppSettingsSchema = CollectionSchema(
       name: r'lyricsWeightOverride',
       type: IsarType.long,
     ),
-    r'musicBarBlurIntensity': PropertySchema(
+    r'm3StyledIcons': PropertySchema(
       id: 107,
+      name: r'm3StyledIcons',
+      type: IsarType.bool,
+    ),
+    r'musicBarBlurIntensity': PropertySchema(
+      id: 108,
       name: r'musicBarBlurIntensity',
       type: IsarType.double,
     ),
     r'musicBarStylePref': PropertySchema(
-      id: 108,
+      id: 109,
       name: r'musicBarStylePref',
       type: IsarType.string,
     ),
     r'musicDarkness': PropertySchema(
-      id: 109,
+      id: 110,
       name: r'musicDarkness',
       type: IsarType.double,
     ),
     r'navbarStylePref': PropertySchema(
-      id: 110,
+      id: 111,
       name: r'navbarStylePref',
       type: IsarType.string,
     ),
     r'newNavbar': PropertySchema(
-      id: 111,
+      id: 112,
       name: r'newNavbar',
       type: IsarType.bool,
     ),
     r'pauseOnDuck': PropertySchema(
-      id: 112,
+      id: 113,
       name: r'pauseOnDuck',
       type: IsarType.bool,
     ),
     r'permanentAudioFocusChange': PropertySchema(
-      id: 113,
+      id: 114,
       name: r'permanentAudioFocusChange',
       type: IsarType.bool,
     ),
     r'persistQueue': PropertySchema(
-      id: 114,
+      id: 115,
       name: r'persistQueue',
       type: IsarType.bool,
     ),
     r'playPauseStopFadeLength': PropertySchema(
-      id: 115,
+      id: 116,
       name: r'playPauseStopFadeLength',
       type: IsarType.long,
     ),
     r'playerBlurIntensity': PropertySchema(
-      id: 116,
+      id: 117,
       name: r'playerBlurIntensity',
       type: IsarType.double,
     ),
     r'playerDynamicBackground': PropertySchema(
-      id: 117,
+      id: 118,
       name: r'playerDynamicBackground',
       type: IsarType.bool,
     ),
     r'playerLyricLine': PropertySchema(
-      id: 118,
+      id: 119,
       name: r'playerLyricLine',
       type: IsarType.bool,
     ),
     r'playerLyricLineTransition': PropertySchema(
-      id: 119,
+      id: 120,
       name: r'playerLyricLineTransition',
       type: IsarType.string,
     ),
     r'playerStyle': PropertySchema(
-      id: 120,
+      id: 121,
       name: r'playerStyle',
       type: IsarType.string,
     ),
     r'playerStyleAccent': PropertySchema(
-      id: 121,
+      id: 122,
       name: r'playerStyleAccent',
       type: IsarType.bool,
     ),
     r'playerStyleBlur': PropertySchema(
-      id: 122,
+      id: 123,
       name: r'playerStyleBlur',
       type: IsarType.bool,
     ),
     r'progressBarThickness': PropertySchema(
-      id: 123,
+      id: 124,
       name: r'progressBarThickness',
       type: IsarType.double,
     ),
     r'progressFreezeWhenPaused': PropertySchema(
-      id: 124,
+      id: 125,
       name: r'progressFreezeWhenPaused',
       type: IsarType.bool,
     ),
     r'progressGrowThumbOnDrag': PropertySchema(
-      id: 125,
+      id: 126,
       name: r'progressGrowThumbOnDrag',
       type: IsarType.bool,
     ),
     r'progressInactiveOpacity': PropertySchema(
-      id: 126,
+      id: 127,
       name: r'progressInactiveOpacity',
       type: IsarType.double,
     ),
     r'progressThumbGap': PropertySchema(
-      id: 127,
+      id: 128,
       name: r'progressThumbGap',
       type: IsarType.double,
     ),
     r'progressThumbHeight': PropertySchema(
-      id: 128,
+      id: 129,
       name: r'progressThumbHeight',
       type: IsarType.double,
     ),
     r'progressThumbStyle': PropertySchema(
-      id: 129,
+      id: 130,
       name: r'progressThumbStyle',
       type: IsarType.long,
     ),
     r'progressThumbWidth': PropertySchema(
-      id: 130,
+      id: 131,
       name: r'progressThumbWidth',
       type: IsarType.double,
     ),
     r'progressWaveFromStart': PropertySchema(
-      id: 131,
+      id: 132,
       name: r'progressWaveFromStart',
       type: IsarType.bool,
     ),
     r'progressWaveHeight': PropertySchema(
-      id: 132,
+      id: 133,
       name: r'progressWaveHeight',
       type: IsarType.double,
     ),
     r'progressWaveLength': PropertySchema(
-      id: 133,
+      id: 134,
       name: r'progressWaveLength',
       type: IsarType.double,
     ),
     r'progressWaveSpeed': PropertySchema(
-      id: 134,
+      id: 135,
       name: r'progressWaveSpeed',
       type: IsarType.double,
     ),
     r'qualityBadgeColors': PropertySchema(
-      id: 135,
+      id: 136,
       name: r'qualityBadgeColors',
       type: IsarType.long,
     ),
     r'qualityBadgeFields': PropertySchema(
-      id: 136,
+      id: 137,
       name: r'qualityBadgeFields',
       type: IsarType.long,
     ),
     r'qualityBadgeIcon': PropertySchema(
-      id: 137,
+      id: 138,
       name: r'qualityBadgeIcon',
       type: IsarType.long,
     ),
     r'qualityBadgeLayout': PropertySchema(
-      id: 138,
+      id: 139,
       name: r'qualityBadgeLayout',
       type: IsarType.long,
     ),
     r'qualityBadgeLook': PropertySchema(
-      id: 139,
+      id: 140,
       name: r'qualityBadgeLook',
       type: IsarType.long,
     ),
     r'qualityBadgeSeparator': PropertySchema(
-      id: 140,
+      id: 141,
       name: r'qualityBadgeSeparator',
       type: IsarType.long,
     ),
     r'qualityBadgeShape': PropertySchema(
-      id: 141,
+      id: 142,
       name: r'qualityBadgeShape',
       type: IsarType.long,
     ),
     r'repeatMode': PropertySchema(
-      id: 142,
+      id: 143,
       name: r'repeatMode',
       type: IsarType.long,
     ),
     r'resumeAfterCall': PropertySchema(
-      id: 143,
+      id: 144,
       name: r'resumeAfterCall',
       type: IsarType.bool,
     ),
     r'resumeOnBluetoothConnect': PropertySchema(
-      id: 144,
+      id: 145,
       name: r'resumeOnBluetoothConnect',
       type: IsarType.bool,
     ),
     r'resumeOnStart': PropertySchema(
-      id: 145,
+      id: 146,
       name: r'resumeOnStart',
       type: IsarType.bool,
     ),
     r'saveDynamicColor': PropertySchema(
-      id: 146,
+      id: 147,
       name: r'saveDynamicColor',
       type: IsarType.bool,
     ),
     r'searchPlaysOnlySong': PropertySchema(
-      id: 147,
+      id: 148,
       name: r'searchPlaysOnlySong',
       type: IsarType.bool,
     ),
     r'segmentedUtilityButtons': PropertySchema(
-      id: 148,
+      id: 149,
       name: r'segmentedUtilityButtons',
       type: IsarType.bool,
     ),
     r'selectedAvatarAsset': PropertySchema(
-      id: 149,
+      id: 150,
       name: r'selectedAvatarAsset',
       type: IsarType.string,
     ),
     r'settingsV2': PropertySchema(
-      id: 150,
+      id: 151,
       name: r'settingsV2',
       type: IsarType.bool,
     ),
     r'settingsV3': PropertySchema(
-      id: 151,
+      id: 152,
       name: r'settingsV3',
       type: IsarType.bool,
     ),
     r'sheetBlurIntensity': PropertySchema(
-      id: 152,
+      id: 153,
       name: r'sheetBlurIntensity',
       type: IsarType.double,
     ),
     r'showAlbumInQuickPicks': PropertySchema(
-      id: 153,
+      id: 154,
       name: r'showAlbumInQuickPicks',
       type: IsarType.bool,
     ),
     r'showAlbumNextToArtist': PropertySchema(
-      id: 154,
+      id: 155,
       name: r'showAlbumNextToArtist',
       type: IsarType.bool,
     ),
     r'showHeaderProfilePhoto': PropertySchema(
-      id: 155,
+      id: 156,
       name: r'showHeaderProfilePhoto',
       type: IsarType.bool,
     ),
     r'showHomeAlbums': PropertySchema(
-      id: 156,
+      id: 157,
       name: r'showHomeAlbums',
       type: IsarType.bool,
     ),
     r'showHomeArtists': PropertySchema(
-      id: 157,
+      id: 158,
       name: r'showHomeArtists',
       type: IsarType.bool,
     ),
     r'showHomeGenres': PropertySchema(
-      id: 158,
+      id: 159,
       name: r'showHomeGenres',
       type: IsarType.bool,
     ),
     r'showHomePlaylists': PropertySchema(
-      id: 159,
+      id: 160,
       name: r'showHomePlaylists',
       type: IsarType.bool,
     ),
     r'showHomeRecent': PropertySchema(
-      id: 160,
+      id: 161,
       name: r'showHomeRecent',
       type: IsarType.bool,
     ),
     r'showLyricsRomanization': PropertySchema(
-      id: 161,
+      id: 162,
       name: r'showLyricsRomanization',
       type: IsarType.bool,
     ),
     r'showLyricsTranslation': PropertySchema(
-      id: 162,
+      id: 163,
       name: r'showLyricsTranslation',
       type: IsarType.bool,
     ),
     r'showPerformanceOptimizer': PropertySchema(
-      id: 163,
+      id: 164,
       name: r'showPerformanceOptimizer',
       type: IsarType.bool,
     ),
     r'showQualityBadge': PropertySchema(
-      id: 164,
+      id: 165,
       name: r'showQualityBadge',
       type: IsarType.bool,
     ),
-    r'shuffle': PropertySchema(id: 165, name: r'shuffle', type: IsarType.bool),
+    r'shuffle': PropertySchema(id: 166, name: r'shuffle', type: IsarType.bool),
     r'songsDarkness': PropertySchema(
-      id: 166,
+      id: 167,
       name: r'songsDarkness',
       type: IsarType.double,
     ),
     r'sortAscending': PropertySchema(
-      id: 167,
+      id: 168,
       name: r'sortAscending',
       type: IsarType.bool,
     ),
     r'sortStrategyIndex': PropertySchema(
-      id: 168,
+      id: 169,
       name: r'sortStrategyIndex',
       type: IsarType.long,
     ),
     r'stackSansDefaultMigrated': PropertySchema(
-      id: 169,
+      id: 170,
       name: r'stackSansDefaultMigrated',
       type: IsarType.bool,
     ),
     r'statusBarBlur': PropertySchema(
-      id: 170,
+      id: 171,
       name: r'statusBarBlur',
       type: IsarType.bool,
     ),
     r'statusBarBlurIntensity': PropertySchema(
-      id: 171,
+      id: 172,
       name: r'statusBarBlurIntensity',
       type: IsarType.double,
     ),
     r'stopOnTaskRemoved': PropertySchema(
-      id: 172,
+      id: 173,
       name: r'stopOnTaskRemoved',
       type: IsarType.bool,
     ),
     r'useNewFont': PropertySchema(
-      id: 173,
+      id: 174,
       name: r'useNewFont',
       type: IsarType.bool,
     ),
     r'useNewFontLyrics': PropertySchema(
-      id: 174,
+      id: 175,
       name: r'useNewFontLyrics',
       type: IsarType.bool,
     ),
     r'userName': PropertySchema(
-      id: 175,
+      id: 176,
       name: r'userName',
       type: IsarType.string,
     ),
     r'userPhotoPath': PropertySchema(
-      id: 176,
+      id: 177,
       name: r'userPhotoPath',
       type: IsarType.string,
     ),
-    r'volume': PropertySchema(id: 177, name: r'volume', type: IsarType.double),
+    r'volume': PropertySchema(id: 178, name: r'volume', type: IsarType.double),
   },
 
   estimateSize: _appSettingsEstimateSize,
@@ -10713,77 +10718,78 @@ void _appSettingsSerialize(
   writer.writeString(offsets[104], object.lyricsSyncStyle);
   writer.writeString(offsets[105], object.lyricsTextCase);
   writer.writeLong(offsets[106], object.lyricsWeightOverride);
-  writer.writeDouble(offsets[107], object.musicBarBlurIntensity);
-  writer.writeString(offsets[108], object.musicBarStylePref);
-  writer.writeDouble(offsets[109], object.musicDarkness);
-  writer.writeString(offsets[110], object.navbarStylePref);
-  writer.writeBool(offsets[111], object.newNavbar);
-  writer.writeBool(offsets[112], object.pauseOnDuck);
-  writer.writeBool(offsets[113], object.permanentAudioFocusChange);
-  writer.writeBool(offsets[114], object.persistQueue);
-  writer.writeLong(offsets[115], object.playPauseStopFadeLength);
-  writer.writeDouble(offsets[116], object.playerBlurIntensity);
-  writer.writeBool(offsets[117], object.playerDynamicBackground);
-  writer.writeBool(offsets[118], object.playerLyricLine);
-  writer.writeString(offsets[119], object.playerLyricLineTransition);
-  writer.writeString(offsets[120], object.playerStyle);
-  writer.writeBool(offsets[121], object.playerStyleAccent);
-  writer.writeBool(offsets[122], object.playerStyleBlur);
-  writer.writeDouble(offsets[123], object.progressBarThickness);
-  writer.writeBool(offsets[124], object.progressFreezeWhenPaused);
-  writer.writeBool(offsets[125], object.progressGrowThumbOnDrag);
-  writer.writeDouble(offsets[126], object.progressInactiveOpacity);
-  writer.writeDouble(offsets[127], object.progressThumbGap);
-  writer.writeDouble(offsets[128], object.progressThumbHeight);
-  writer.writeLong(offsets[129], object.progressThumbStyle);
-  writer.writeDouble(offsets[130], object.progressThumbWidth);
-  writer.writeBool(offsets[131], object.progressWaveFromStart);
-  writer.writeDouble(offsets[132], object.progressWaveHeight);
-  writer.writeDouble(offsets[133], object.progressWaveLength);
-  writer.writeDouble(offsets[134], object.progressWaveSpeed);
-  writer.writeLong(offsets[135], object.qualityBadgeColors);
-  writer.writeLong(offsets[136], object.qualityBadgeFields);
-  writer.writeLong(offsets[137], object.qualityBadgeIcon);
-  writer.writeLong(offsets[138], object.qualityBadgeLayout);
-  writer.writeLong(offsets[139], object.qualityBadgeLook);
-  writer.writeLong(offsets[140], object.qualityBadgeSeparator);
-  writer.writeLong(offsets[141], object.qualityBadgeShape);
-  writer.writeLong(offsets[142], object.repeatMode);
-  writer.writeBool(offsets[143], object.resumeAfterCall);
-  writer.writeBool(offsets[144], object.resumeOnBluetoothConnect);
-  writer.writeBool(offsets[145], object.resumeOnStart);
-  writer.writeBool(offsets[146], object.saveDynamicColor);
-  writer.writeBool(offsets[147], object.searchPlaysOnlySong);
-  writer.writeBool(offsets[148], object.segmentedUtilityButtons);
-  writer.writeString(offsets[149], object.selectedAvatarAsset);
-  writer.writeBool(offsets[150], object.settingsV2);
-  writer.writeBool(offsets[151], object.settingsV3);
-  writer.writeDouble(offsets[152], object.sheetBlurIntensity);
-  writer.writeBool(offsets[153], object.showAlbumInQuickPicks);
-  writer.writeBool(offsets[154], object.showAlbumNextToArtist);
-  writer.writeBool(offsets[155], object.showHeaderProfilePhoto);
-  writer.writeBool(offsets[156], object.showHomeAlbums);
-  writer.writeBool(offsets[157], object.showHomeArtists);
-  writer.writeBool(offsets[158], object.showHomeGenres);
-  writer.writeBool(offsets[159], object.showHomePlaylists);
-  writer.writeBool(offsets[160], object.showHomeRecent);
-  writer.writeBool(offsets[161], object.showLyricsRomanization);
-  writer.writeBool(offsets[162], object.showLyricsTranslation);
-  writer.writeBool(offsets[163], object.showPerformanceOptimizer);
-  writer.writeBool(offsets[164], object.showQualityBadge);
-  writer.writeBool(offsets[165], object.shuffle);
-  writer.writeDouble(offsets[166], object.songsDarkness);
-  writer.writeBool(offsets[167], object.sortAscending);
-  writer.writeLong(offsets[168], object.sortStrategyIndex);
-  writer.writeBool(offsets[169], object.stackSansDefaultMigrated);
-  writer.writeBool(offsets[170], object.statusBarBlur);
-  writer.writeDouble(offsets[171], object.statusBarBlurIntensity);
-  writer.writeBool(offsets[172], object.stopOnTaskRemoved);
-  writer.writeBool(offsets[173], object.useNewFont);
-  writer.writeBool(offsets[174], object.useNewFontLyrics);
-  writer.writeString(offsets[175], object.userName);
-  writer.writeString(offsets[176], object.userPhotoPath);
-  writer.writeDouble(offsets[177], object.volume);
+  writer.writeBool(offsets[107], object.m3StyledIcons);
+  writer.writeDouble(offsets[108], object.musicBarBlurIntensity);
+  writer.writeString(offsets[109], object.musicBarStylePref);
+  writer.writeDouble(offsets[110], object.musicDarkness);
+  writer.writeString(offsets[111], object.navbarStylePref);
+  writer.writeBool(offsets[112], object.newNavbar);
+  writer.writeBool(offsets[113], object.pauseOnDuck);
+  writer.writeBool(offsets[114], object.permanentAudioFocusChange);
+  writer.writeBool(offsets[115], object.persistQueue);
+  writer.writeLong(offsets[116], object.playPauseStopFadeLength);
+  writer.writeDouble(offsets[117], object.playerBlurIntensity);
+  writer.writeBool(offsets[118], object.playerDynamicBackground);
+  writer.writeBool(offsets[119], object.playerLyricLine);
+  writer.writeString(offsets[120], object.playerLyricLineTransition);
+  writer.writeString(offsets[121], object.playerStyle);
+  writer.writeBool(offsets[122], object.playerStyleAccent);
+  writer.writeBool(offsets[123], object.playerStyleBlur);
+  writer.writeDouble(offsets[124], object.progressBarThickness);
+  writer.writeBool(offsets[125], object.progressFreezeWhenPaused);
+  writer.writeBool(offsets[126], object.progressGrowThumbOnDrag);
+  writer.writeDouble(offsets[127], object.progressInactiveOpacity);
+  writer.writeDouble(offsets[128], object.progressThumbGap);
+  writer.writeDouble(offsets[129], object.progressThumbHeight);
+  writer.writeLong(offsets[130], object.progressThumbStyle);
+  writer.writeDouble(offsets[131], object.progressThumbWidth);
+  writer.writeBool(offsets[132], object.progressWaveFromStart);
+  writer.writeDouble(offsets[133], object.progressWaveHeight);
+  writer.writeDouble(offsets[134], object.progressWaveLength);
+  writer.writeDouble(offsets[135], object.progressWaveSpeed);
+  writer.writeLong(offsets[136], object.qualityBadgeColors);
+  writer.writeLong(offsets[137], object.qualityBadgeFields);
+  writer.writeLong(offsets[138], object.qualityBadgeIcon);
+  writer.writeLong(offsets[139], object.qualityBadgeLayout);
+  writer.writeLong(offsets[140], object.qualityBadgeLook);
+  writer.writeLong(offsets[141], object.qualityBadgeSeparator);
+  writer.writeLong(offsets[142], object.qualityBadgeShape);
+  writer.writeLong(offsets[143], object.repeatMode);
+  writer.writeBool(offsets[144], object.resumeAfterCall);
+  writer.writeBool(offsets[145], object.resumeOnBluetoothConnect);
+  writer.writeBool(offsets[146], object.resumeOnStart);
+  writer.writeBool(offsets[147], object.saveDynamicColor);
+  writer.writeBool(offsets[148], object.searchPlaysOnlySong);
+  writer.writeBool(offsets[149], object.segmentedUtilityButtons);
+  writer.writeString(offsets[150], object.selectedAvatarAsset);
+  writer.writeBool(offsets[151], object.settingsV2);
+  writer.writeBool(offsets[152], object.settingsV3);
+  writer.writeDouble(offsets[153], object.sheetBlurIntensity);
+  writer.writeBool(offsets[154], object.showAlbumInQuickPicks);
+  writer.writeBool(offsets[155], object.showAlbumNextToArtist);
+  writer.writeBool(offsets[156], object.showHeaderProfilePhoto);
+  writer.writeBool(offsets[157], object.showHomeAlbums);
+  writer.writeBool(offsets[158], object.showHomeArtists);
+  writer.writeBool(offsets[159], object.showHomeGenres);
+  writer.writeBool(offsets[160], object.showHomePlaylists);
+  writer.writeBool(offsets[161], object.showHomeRecent);
+  writer.writeBool(offsets[162], object.showLyricsRomanization);
+  writer.writeBool(offsets[163], object.showLyricsTranslation);
+  writer.writeBool(offsets[164], object.showPerformanceOptimizer);
+  writer.writeBool(offsets[165], object.showQualityBadge);
+  writer.writeBool(offsets[166], object.shuffle);
+  writer.writeDouble(offsets[167], object.songsDarkness);
+  writer.writeBool(offsets[168], object.sortAscending);
+  writer.writeLong(offsets[169], object.sortStrategyIndex);
+  writer.writeBool(offsets[170], object.stackSansDefaultMigrated);
+  writer.writeBool(offsets[171], object.statusBarBlur);
+  writer.writeDouble(offsets[172], object.statusBarBlurIntensity);
+  writer.writeBool(offsets[173], object.stopOnTaskRemoved);
+  writer.writeBool(offsets[174], object.useNewFont);
+  writer.writeBool(offsets[175], object.useNewFontLyrics);
+  writer.writeString(offsets[176], object.userName);
+  writer.writeString(offsets[177], object.userPhotoPath);
+  writer.writeDouble(offsets[178], object.volume);
 }
 
 AppSettings _appSettingsDeserialize(
@@ -10901,77 +10907,78 @@ AppSettings _appSettingsDeserialize(
   object.lyricsSyncStyle = reader.readString(offsets[104]);
   object.lyricsTextCase = reader.readString(offsets[105]);
   object.lyricsWeightOverride = reader.readLong(offsets[106]);
-  object.musicBarBlurIntensity = reader.readDouble(offsets[107]);
-  object.musicBarStylePref = reader.readStringOrNull(offsets[108]);
-  object.musicDarkness = reader.readDouble(offsets[109]);
-  object.navbarStylePref = reader.readStringOrNull(offsets[110]);
-  object.newNavbar = reader.readBool(offsets[111]);
-  object.pauseOnDuck = reader.readBool(offsets[112]);
-  object.permanentAudioFocusChange = reader.readBool(offsets[113]);
-  object.persistQueue = reader.readBool(offsets[114]);
-  object.playPauseStopFadeLength = reader.readLong(offsets[115]);
-  object.playerBlurIntensity = reader.readDouble(offsets[116]);
-  object.playerDynamicBackground = reader.readBool(offsets[117]);
-  object.playerLyricLine = reader.readBool(offsets[118]);
-  object.playerLyricLineTransition = reader.readString(offsets[119]);
-  object.playerStyle = reader.readString(offsets[120]);
-  object.playerStyleAccent = reader.readBool(offsets[121]);
-  object.playerStyleBlur = reader.readBool(offsets[122]);
-  object.progressBarThickness = reader.readDoubleOrNull(offsets[123]);
-  object.progressFreezeWhenPaused = reader.readBool(offsets[124]);
-  object.progressGrowThumbOnDrag = reader.readBool(offsets[125]);
-  object.progressInactiveOpacity = reader.readDoubleOrNull(offsets[126]);
-  object.progressThumbGap = reader.readDoubleOrNull(offsets[127]);
-  object.progressThumbHeight = reader.readDoubleOrNull(offsets[128]);
-  object.progressThumbStyle = reader.readLongOrNull(offsets[129]);
-  object.progressThumbWidth = reader.readDoubleOrNull(offsets[130]);
-  object.progressWaveFromStart = reader.readBool(offsets[131]);
-  object.progressWaveHeight = reader.readDoubleOrNull(offsets[132]);
-  object.progressWaveLength = reader.readDoubleOrNull(offsets[133]);
-  object.progressWaveSpeed = reader.readDoubleOrNull(offsets[134]);
-  object.qualityBadgeColors = reader.readLongOrNull(offsets[135]);
-  object.qualityBadgeFields = reader.readLongOrNull(offsets[136]);
-  object.qualityBadgeIcon = reader.readLongOrNull(offsets[137]);
-  object.qualityBadgeLayout = reader.readLongOrNull(offsets[138]);
-  object.qualityBadgeLook = reader.readLongOrNull(offsets[139]);
-  object.qualityBadgeSeparator = reader.readLongOrNull(offsets[140]);
-  object.qualityBadgeShape = reader.readLongOrNull(offsets[141]);
-  object.repeatMode = reader.readLong(offsets[142]);
-  object.resumeAfterCall = reader.readBool(offsets[143]);
-  object.resumeOnBluetoothConnect = reader.readBool(offsets[144]);
-  object.resumeOnStart = reader.readBool(offsets[145]);
-  object.saveDynamicColor = reader.readBool(offsets[146]);
-  object.searchPlaysOnlySong = reader.readBool(offsets[147]);
-  object.segmentedUtilityButtons = reader.readBool(offsets[148]);
-  object.selectedAvatarAsset = reader.readString(offsets[149]);
-  object.settingsV2 = reader.readBool(offsets[150]);
-  object.settingsV3 = reader.readBool(offsets[151]);
-  object.sheetBlurIntensity = reader.readDouble(offsets[152]);
-  object.showAlbumInQuickPicks = reader.readBool(offsets[153]);
-  object.showAlbumNextToArtist = reader.readBool(offsets[154]);
-  object.showHeaderProfilePhoto = reader.readBool(offsets[155]);
-  object.showHomeAlbums = reader.readBool(offsets[156]);
-  object.showHomeArtists = reader.readBool(offsets[157]);
-  object.showHomeGenres = reader.readBool(offsets[158]);
-  object.showHomePlaylists = reader.readBoolOrNull(offsets[159]);
-  object.showHomeRecent = reader.readBool(offsets[160]);
-  object.showLyricsRomanization = reader.readBool(offsets[161]);
-  object.showLyricsTranslation = reader.readBool(offsets[162]);
-  object.showPerformanceOptimizer = reader.readBool(offsets[163]);
-  object.showQualityBadge = reader.readBool(offsets[164]);
-  object.shuffle = reader.readBool(offsets[165]);
-  object.songsDarkness = reader.readDouble(offsets[166]);
-  object.sortAscending = reader.readBool(offsets[167]);
-  object.sortStrategyIndex = reader.readLong(offsets[168]);
-  object.stackSansDefaultMigrated = reader.readBool(offsets[169]);
-  object.statusBarBlur = reader.readBool(offsets[170]);
-  object.statusBarBlurIntensity = reader.readDouble(offsets[171]);
-  object.stopOnTaskRemoved = reader.readBool(offsets[172]);
-  object.useNewFont = reader.readBool(offsets[173]);
-  object.useNewFontLyrics = reader.readBool(offsets[174]);
-  object.userName = reader.readString(offsets[175]);
-  object.userPhotoPath = reader.readString(offsets[176]);
-  object.volume = reader.readDouble(offsets[177]);
+  object.m3StyledIcons = reader.readBool(offsets[107]);
+  object.musicBarBlurIntensity = reader.readDouble(offsets[108]);
+  object.musicBarStylePref = reader.readStringOrNull(offsets[109]);
+  object.musicDarkness = reader.readDouble(offsets[110]);
+  object.navbarStylePref = reader.readStringOrNull(offsets[111]);
+  object.newNavbar = reader.readBool(offsets[112]);
+  object.pauseOnDuck = reader.readBool(offsets[113]);
+  object.permanentAudioFocusChange = reader.readBool(offsets[114]);
+  object.persistQueue = reader.readBool(offsets[115]);
+  object.playPauseStopFadeLength = reader.readLong(offsets[116]);
+  object.playerBlurIntensity = reader.readDouble(offsets[117]);
+  object.playerDynamicBackground = reader.readBool(offsets[118]);
+  object.playerLyricLine = reader.readBool(offsets[119]);
+  object.playerLyricLineTransition = reader.readString(offsets[120]);
+  object.playerStyle = reader.readString(offsets[121]);
+  object.playerStyleAccent = reader.readBool(offsets[122]);
+  object.playerStyleBlur = reader.readBool(offsets[123]);
+  object.progressBarThickness = reader.readDoubleOrNull(offsets[124]);
+  object.progressFreezeWhenPaused = reader.readBool(offsets[125]);
+  object.progressGrowThumbOnDrag = reader.readBool(offsets[126]);
+  object.progressInactiveOpacity = reader.readDoubleOrNull(offsets[127]);
+  object.progressThumbGap = reader.readDoubleOrNull(offsets[128]);
+  object.progressThumbHeight = reader.readDoubleOrNull(offsets[129]);
+  object.progressThumbStyle = reader.readLongOrNull(offsets[130]);
+  object.progressThumbWidth = reader.readDoubleOrNull(offsets[131]);
+  object.progressWaveFromStart = reader.readBool(offsets[132]);
+  object.progressWaveHeight = reader.readDoubleOrNull(offsets[133]);
+  object.progressWaveLength = reader.readDoubleOrNull(offsets[134]);
+  object.progressWaveSpeed = reader.readDoubleOrNull(offsets[135]);
+  object.qualityBadgeColors = reader.readLongOrNull(offsets[136]);
+  object.qualityBadgeFields = reader.readLongOrNull(offsets[137]);
+  object.qualityBadgeIcon = reader.readLongOrNull(offsets[138]);
+  object.qualityBadgeLayout = reader.readLongOrNull(offsets[139]);
+  object.qualityBadgeLook = reader.readLongOrNull(offsets[140]);
+  object.qualityBadgeSeparator = reader.readLongOrNull(offsets[141]);
+  object.qualityBadgeShape = reader.readLongOrNull(offsets[142]);
+  object.repeatMode = reader.readLong(offsets[143]);
+  object.resumeAfterCall = reader.readBool(offsets[144]);
+  object.resumeOnBluetoothConnect = reader.readBool(offsets[145]);
+  object.resumeOnStart = reader.readBool(offsets[146]);
+  object.saveDynamicColor = reader.readBool(offsets[147]);
+  object.searchPlaysOnlySong = reader.readBool(offsets[148]);
+  object.segmentedUtilityButtons = reader.readBool(offsets[149]);
+  object.selectedAvatarAsset = reader.readString(offsets[150]);
+  object.settingsV2 = reader.readBool(offsets[151]);
+  object.settingsV3 = reader.readBool(offsets[152]);
+  object.sheetBlurIntensity = reader.readDouble(offsets[153]);
+  object.showAlbumInQuickPicks = reader.readBool(offsets[154]);
+  object.showAlbumNextToArtist = reader.readBool(offsets[155]);
+  object.showHeaderProfilePhoto = reader.readBool(offsets[156]);
+  object.showHomeAlbums = reader.readBool(offsets[157]);
+  object.showHomeArtists = reader.readBool(offsets[158]);
+  object.showHomeGenres = reader.readBool(offsets[159]);
+  object.showHomePlaylists = reader.readBoolOrNull(offsets[160]);
+  object.showHomeRecent = reader.readBool(offsets[161]);
+  object.showLyricsRomanization = reader.readBool(offsets[162]);
+  object.showLyricsTranslation = reader.readBool(offsets[163]);
+  object.showPerformanceOptimizer = reader.readBool(offsets[164]);
+  object.showQualityBadge = reader.readBool(offsets[165]);
+  object.shuffle = reader.readBool(offsets[166]);
+  object.songsDarkness = reader.readDouble(offsets[167]);
+  object.sortAscending = reader.readBool(offsets[168]);
+  object.sortStrategyIndex = reader.readLong(offsets[169]);
+  object.stackSansDefaultMigrated = reader.readBool(offsets[170]);
+  object.statusBarBlur = reader.readBool(offsets[171]);
+  object.statusBarBlurIntensity = reader.readDouble(offsets[172]);
+  object.stopOnTaskRemoved = reader.readBool(offsets[173]);
+  object.useNewFont = reader.readBool(offsets[174]);
+  object.useNewFontLyrics = reader.readBool(offsets[175]);
+  object.userName = reader.readString(offsets[176]);
+  object.userPhotoPath = reader.readString(offsets[177]);
+  object.volume = reader.readDouble(offsets[178]);
   return object;
 }
 
@@ -11197,15 +11204,15 @@ P _appSettingsDeserializeProp<P>(
     case 106:
       return (reader.readLong(offset)) as P;
     case 107:
-      return (reader.readDouble(offset)) as P;
-    case 108:
-      return (reader.readStringOrNull(offset)) as P;
-    case 109:
-      return (reader.readDouble(offset)) as P;
-    case 110:
-      return (reader.readStringOrNull(offset)) as P;
-    case 111:
       return (reader.readBool(offset)) as P;
+    case 108:
+      return (reader.readDouble(offset)) as P;
+    case 109:
+      return (reader.readStringOrNull(offset)) as P;
+    case 110:
+      return (reader.readDouble(offset)) as P;
+    case 111:
+      return (reader.readStringOrNull(offset)) as P;
     case 112:
       return (reader.readBool(offset)) as P;
     case 113:
@@ -11213,47 +11220,47 @@ P _appSettingsDeserializeProp<P>(
     case 114:
       return (reader.readBool(offset)) as P;
     case 115:
-      return (reader.readLong(offset)) as P;
-    case 116:
-      return (reader.readDouble(offset)) as P;
-    case 117:
       return (reader.readBool(offset)) as P;
+    case 116:
+      return (reader.readLong(offset)) as P;
+    case 117:
+      return (reader.readDouble(offset)) as P;
     case 118:
       return (reader.readBool(offset)) as P;
     case 119:
-      return (reader.readString(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 120:
       return (reader.readString(offset)) as P;
     case 121:
-      return (reader.readBool(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 122:
       return (reader.readBool(offset)) as P;
     case 123:
-      return (reader.readDoubleOrNull(offset)) as P;
-    case 124:
       return (reader.readBool(offset)) as P;
+    case 124:
+      return (reader.readDoubleOrNull(offset)) as P;
     case 125:
       return (reader.readBool(offset)) as P;
     case 126:
-      return (reader.readDoubleOrNull(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 127:
       return (reader.readDoubleOrNull(offset)) as P;
     case 128:
       return (reader.readDoubleOrNull(offset)) as P;
     case 129:
-      return (reader.readLongOrNull(offset)) as P;
+      return (reader.readDoubleOrNull(offset)) as P;
     case 130:
-      return (reader.readDoubleOrNull(offset)) as P;
+      return (reader.readLongOrNull(offset)) as P;
     case 131:
-      return (reader.readBool(offset)) as P;
-    case 132:
       return (reader.readDoubleOrNull(offset)) as P;
+    case 132:
+      return (reader.readBool(offset)) as P;
     case 133:
       return (reader.readDoubleOrNull(offset)) as P;
     case 134:
       return (reader.readDoubleOrNull(offset)) as P;
     case 135:
-      return (reader.readLongOrNull(offset)) as P;
+      return (reader.readDoubleOrNull(offset)) as P;
     case 136:
       return (reader.readLongOrNull(offset)) as P;
     case 137:
@@ -11267,9 +11274,9 @@ P _appSettingsDeserializeProp<P>(
     case 141:
       return (reader.readLongOrNull(offset)) as P;
     case 142:
-      return (reader.readLong(offset)) as P;
+      return (reader.readLongOrNull(offset)) as P;
     case 143:
-      return (reader.readBool(offset)) as P;
+      return (reader.readLong(offset)) as P;
     case 144:
       return (reader.readBool(offset)) as P;
     case 145:
@@ -11281,15 +11288,15 @@ P _appSettingsDeserializeProp<P>(
     case 148:
       return (reader.readBool(offset)) as P;
     case 149:
-      return (reader.readString(offset)) as P;
-    case 150:
       return (reader.readBool(offset)) as P;
+    case 150:
+      return (reader.readString(offset)) as P;
     case 151:
       return (reader.readBool(offset)) as P;
     case 152:
-      return (reader.readDouble(offset)) as P;
-    case 153:
       return (reader.readBool(offset)) as P;
+    case 153:
+      return (reader.readDouble(offset)) as P;
     case 154:
       return (reader.readBool(offset)) as P;
     case 155:
@@ -11301,9 +11308,9 @@ P _appSettingsDeserializeProp<P>(
     case 158:
       return (reader.readBool(offset)) as P;
     case 159:
-      return (reader.readBoolOrNull(offset)) as P;
-    case 160:
       return (reader.readBool(offset)) as P;
+    case 160:
+      return (reader.readBoolOrNull(offset)) as P;
     case 161:
       return (reader.readBool(offset)) as P;
     case 162:
@@ -11315,28 +11322,30 @@ P _appSettingsDeserializeProp<P>(
     case 165:
       return (reader.readBool(offset)) as P;
     case 166:
-      return (reader.readDouble(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 167:
-      return (reader.readBool(offset)) as P;
+      return (reader.readDouble(offset)) as P;
     case 168:
-      return (reader.readLong(offset)) as P;
-    case 169:
       return (reader.readBool(offset)) as P;
+    case 169:
+      return (reader.readLong(offset)) as P;
     case 170:
       return (reader.readBool(offset)) as P;
     case 171:
-      return (reader.readDouble(offset)) as P;
-    case 172:
       return (reader.readBool(offset)) as P;
+    case 172:
+      return (reader.readDouble(offset)) as P;
     case 173:
       return (reader.readBool(offset)) as P;
     case 174:
       return (reader.readBool(offset)) as P;
     case 175:
-      return (reader.readString(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 176:
       return (reader.readString(offset)) as P;
     case 177:
+      return (reader.readString(offset)) as P;
+    case 178:
       return (reader.readDouble(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -17380,6 +17389,15 @@ extension AppSettingsQueryFilter
   }
 
   QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
+  m3StyledIconsEqualTo(bool value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'm3StyledIcons', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterFilterCondition>
   musicBarBlurIntensityEqualTo(double value, {double epsilon = Query.epsilon}) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
@@ -22226,6 +22244,19 @@ extension AppSettingsQuerySortBy
     });
   }
 
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> sortByM3StyledIcons() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'm3StyledIcons', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy>
+  sortByM3StyledIconsDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'm3StyledIcons', Sort.desc);
+    });
+  }
+
   QueryBuilder<AppSettings, AppSettings, QAfterSortBy>
   sortByMusicBarBlurIntensity() {
     return QueryBuilder.apply(this, (query) {
@@ -24564,6 +24595,19 @@ extension AppSettingsQuerySortThenBy
     });
   }
 
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy> thenByM3StyledIcons() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'm3StyledIcons', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AppSettings, AppSettings, QAfterSortBy>
+  thenByM3StyledIconsDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'm3StyledIcons', Sort.desc);
+    });
+  }
+
   QueryBuilder<AppSettings, AppSettings, QAfterSortBy>
   thenByMusicBarBlurIntensity() {
     return QueryBuilder.apply(this, (query) {
@@ -26283,6 +26327,12 @@ extension AppSettingsQueryWhereDistinct
     });
   }
 
+  QueryBuilder<AppSettings, AppSettings, QDistinct> distinctByM3StyledIcons() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'm3StyledIcons');
+    });
+  }
+
   QueryBuilder<AppSettings, AppSettings, QDistinct>
   distinctByMusicBarBlurIntensity() {
     return QueryBuilder.apply(this, (query) {
@@ -27502,6 +27552,12 @@ extension AppSettingsQueryProperty
   lyricsWeightOverrideProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'lyricsWeightOverride');
+    });
+  }
+
+  QueryBuilder<AppSettings, bool, QQueryOperations> m3StyledIconsProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'm3StyledIcons');
     });
   }
 

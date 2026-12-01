@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:looper_player/features/settings/presentation/screens/account_view.dart'
     show headerProfilePhoto;
+
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 

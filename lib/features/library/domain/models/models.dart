@@ -272,6 +272,8 @@ class AppSettings {
   // Arc / linear players: paint the active lyric line and the seek bar in
   // the accent colour (classic always does).
   bool playerStyleAccent = AppDefaults.playerStyleAccent;
+  // M3 styles: draw previous / play-pause / next with the styled players' icons.
+  bool m3StyledIcons = AppDefaults.m3StyledIcons;
   // Card player only: plain black background (wins over the accent one).
   bool cardBlackBackground = AppDefaults.cardBlackBackground;
   // Card player only: darkened accent (or the gradient) as the background.

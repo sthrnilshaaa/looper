@@ -1,7 +1,12 @@
+import 'package:looper_player/core/providers/navigation_provider.dart';
+import 'package:looper_player/core/utils/activity_log.dart';
+import 'package:looper_player/core/services/orientation_policy.dart';
 import 'package:looper_player/features/settings/domain/app_defaults.dart';
 import 'package:looper_player/core/services/memory_manager.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
+
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/foundation.dart';
@@ -15,9 +20,12 @@ import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:looper_player/core/providers/providers.dart';
+
 import 'core/services/storage/db_service.dart';
 import 'core/services/storage/storage_access.dart';
+
 import 'package:looper_player/core/services/storage/local_json_store.dart';
+
 import 'core/theme/app_fonts.dart';
 import 'core/services/appambit_reporter.dart';
 import 'ui/home_screen/home_screen.dart';
@@ -26,10 +34,12 @@ import 'package:metadata_god/metadata_god.dart';
 import 'package:looper_player/core/theme/theme_provider.dart';
 import 'package:looper_player/ui/widgets/common/keyboard_handler.dart';
 import 'package:looper_player/ui/widgets/common/desktop_ui_scale.dart';
+
 import 'core/utils/logger_helper.dart';
 import 'core/services/window/window_geometry.dart';
 import 'core/services/window/window_geometry_listener.dart';
 import 'core/utils/ui_utils.dart';
+
 import 'package:looper_player/core/utils/l10n.dart';
 
 final dbInitializerProvider = FutureProvider<void>((ref) async {
@@ -203,9 +213,14 @@ void main(List<String> args) async {
     if (AppAmbitReporter.mustStartBeforeUi) reporterInit,
   ]);
   final beforeRunApp = startup.elapsedMilliseconds;
+  OrientationPolicy.init();
+  ActivityLog.install();
 
   runApp(
     ProviderScope(
+      observers: [
+        LogProviderObserver(watched: {appNavigationProvider}),
+      ],
       overrides: [
         startupFileProvider.overrideWithValue(initialFile),
         startupPermissionsGrantedProvider.overrideWithValue(permissionsGranted),
@@ -292,7 +307,10 @@ class MyApp extends ConsumerWidget {
 
     Widget buildMaterialApp(ColorScheme colorScheme) {
       return MaterialApp(
-        navigatorObservers: AppAmbitReporter.navigatorObservers,
+        navigatorObservers: [
+          ...AppAmbitReporter.navigatorObservers,
+          ActivityNavObserver('root'),
+        ],
         scaffoldMessengerKey: scaffoldMessengerKey,
         debugShowCheckedModeBanner: false,
         title: 'Looper Player',

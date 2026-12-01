@@ -162,9 +162,13 @@ void sortAlbumsList(
 ) {
   switch (sortOption) {
     case AlbumSortOption.nameAsc:
-      albums.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      albums.sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
     case AlbumSortOption.nameDesc:
-      albums.sort((a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()));
+      albums.sort(
+        (a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()),
+      );
     case AlbumSortOption.dateAddedNewest:
       albums.sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
     case AlbumSortOption.dateAddedOldest:
@@ -192,22 +196,24 @@ void sortAlbumsList(
         final sa = stats[a.name.trim().toLowerCase()];
         final sb = stats[b.name.trim().toLowerCase()];
         return switch (sortOption) {
-          AlbumSortOption.songCountDesc => (sb?.count ?? 0) != (sa?.count ?? 0)
-              ? (sb?.count ?? 0).compareTo(sa?.count ?? 0)
-              : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-          AlbumSortOption.songCountAsc => (sa?.count ?? 0) != (sb?.count ?? 0)
-              ? (sa?.count ?? 0).compareTo(sb?.count ?? 0)
-              : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-          AlbumSortOption.mostPlayed => (sb?.playCount ?? 0) !=
-                  (sa?.playCount ?? 0)
-              ? (sb?.playCount ?? 0).compareTo(sa?.playCount ?? 0)
-              : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          AlbumSortOption.songCountDesc =>
+            (sb?.count ?? 0) != (sa?.count ?? 0)
+                ? (sb?.count ?? 0).compareTo(sa?.count ?? 0)
+                : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          AlbumSortOption.songCountAsc =>
+            (sa?.count ?? 0) != (sb?.count ?? 0)
+                ? (sa?.count ?? 0).compareTo(sb?.count ?? 0)
+                : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          AlbumSortOption.mostPlayed =>
+            (sb?.playCount ?? 0) != (sa?.playCount ?? 0)
+                ? (sb?.playCount ?? 0).compareTo(sa?.playCount ?? 0)
+                : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
           AlbumSortOption.recentlyPlayed => _compareByDateDesc(
-              sa?.lastPlayed,
-              sb?.lastPlayed,
-              a.name,
-              b.name,
-            ),
+            sa?.lastPlayed,
+            sb?.lastPlayed,
+            a.name,
+            b.name,
+          ),
           _ => 0,
         };
       });
@@ -220,11 +226,15 @@ void sortArtistsList(
   ArtistSortOption sortOption,
 ) {
   if (sortOption == ArtistSortOption.nameAsc) {
-    artists.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    artists.sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
     return;
   }
   if (sortOption == ArtistSortOption.nameDesc) {
-    artists.sort((a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()));
+    artists.sort(
+      (a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()),
+    );
     return;
   }
   final stats = _aggregateSongStats(songs, (s) => s.artist);
@@ -232,34 +242,36 @@ void sortArtistsList(
     final sa = stats[a.name.trim().toLowerCase()];
     final sb = stats[b.name.trim().toLowerCase()];
     return switch (sortOption) {
-      ArtistSortOption.songCountDesc => (sb?.count ?? 0) != (sa?.count ?? 0)
-          ? (sb?.count ?? 0).compareTo(sa?.count ?? 0)
-          : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-      ArtistSortOption.songCountAsc => (sa?.count ?? 0) != (sb?.count ?? 0)
-          ? (sa?.count ?? 0).compareTo(sb?.count ?? 0)
-          : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      ArtistSortOption.songCountDesc =>
+        (sb?.count ?? 0) != (sa?.count ?? 0)
+            ? (sb?.count ?? 0).compareTo(sa?.count ?? 0)
+            : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      ArtistSortOption.songCountAsc =>
+        (sa?.count ?? 0) != (sb?.count ?? 0)
+            ? (sa?.count ?? 0).compareTo(sb?.count ?? 0)
+            : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
       ArtistSortOption.dateAddedNewest => _compareByDateDesc(
-          sa?.latestAdded,
-          sb?.latestAdded,
-          a.name,
-          b.name,
-        ),
+        sa?.latestAdded,
+        sb?.latestAdded,
+        a.name,
+        b.name,
+      ),
       ArtistSortOption.dateAddedOldest => _compareByDateAsc(
-          sa?.oldestAdded,
-          sb?.oldestAdded,
-          a.name,
-          b.name,
-        ),
-      ArtistSortOption.mostPlayed => (sb?.playCount ?? 0) !=
-              (sa?.playCount ?? 0)
-          ? (sb?.playCount ?? 0).compareTo(sa?.playCount ?? 0)
-          : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        sa?.oldestAdded,
+        sb?.oldestAdded,
+        a.name,
+        b.name,
+      ),
+      ArtistSortOption.mostPlayed =>
+        (sb?.playCount ?? 0) != (sa?.playCount ?? 0)
+            ? (sb?.playCount ?? 0).compareTo(sa?.playCount ?? 0)
+            : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
       ArtistSortOption.recentlyPlayed => _compareByDateDesc(
-          sa?.lastPlayed,
-          sb?.lastPlayed,
-          a.name,
-          b.name,
-        ),
+        sa?.lastPlayed,
+        sb?.lastPlayed,
+        a.name,
+        b.name,
+      ),
       _ => 0,
     };
   });

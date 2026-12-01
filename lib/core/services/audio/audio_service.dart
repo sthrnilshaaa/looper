@@ -1,12 +1,17 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+
 import 'dart:math' as math;
+
 import '../../utils/logger_helper.dart';
+
 import 'package:looper_player/core/utils/l10n.dart';
+
 import 'transition_director.dart';
 part 'audio_dsp.dart';
 part 'player_setup.dart';
@@ -231,6 +236,8 @@ class AudioService {
         autoApplyPlaylistNavigation: false,
         actions: _sessionActions,
         interruptionPolicy: _interruptionPolicy,
+        // "Manage Audio Focus" off: never take focus, play along with others.
+        mixWithOthers: _interruptionPolicy == InterruptionPolicy.keepPlaying,
       ),
     );
   }
@@ -457,6 +464,7 @@ class AudioService {
           // Read now, not before the artwork loaded: a policy change may
           // have landed meanwhile.
           interruptionPolicy: _interruptionPolicy,
+          mixWithOthers: _interruptionPolicy == InterruptionPolicy.keepPlaying,
         ),
       );
       if (generation == _mediaMetadataGeneration) {

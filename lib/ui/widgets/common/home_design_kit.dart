@@ -273,17 +273,20 @@ class HomeSectionHeader extends StatelessWidget {
 
 /// ← → buttons that page a horizontal row, as on "Discover New Artists".
 class HomeRowArrows extends StatelessWidget {
-  const HomeRowArrows({super.key, required this.controller});
+  const HomeRowArrows({super.key, required this.controller, this.extent});
 
   final ScrollController controller;
+
+  /// One card's width: pages land on a card edge, like the row's snap.
+  final double? extent;
 
   void _page(BuildContext context, int dir) {
     if (!controller.hasClients) return;
     final p = controller.position;
-    final target = (p.pixels + dir * p.viewportDimension * 0.8).clamp(
-      p.minScrollExtent,
-      p.maxScrollExtent,
-    );
+    var target = p.pixels + dir * p.viewportDimension * 0.8;
+    final e = extent;
+    if (e != null) target = (target / e).round() * e;
+    target = target.clamp(p.minScrollExtent, p.maxScrollExtent);
     controller.animateTo(
       target,
       duration: const Duration(milliseconds: 420),

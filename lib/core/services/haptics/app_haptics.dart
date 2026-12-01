@@ -94,6 +94,16 @@ class AppHaptics {
     _Pulse.click(55, ms: 14, amplitude: 115, gap: 85),
   ], _mediumImpact);
 
+  /// Pulling the open player past the top: a "ha-ha-ha-ha" giggle, five
+  /// quick taps that speed up a little and fade out.
+  static void giggle() => _play(const [
+    _Pulse.click(55, ms: 12, amplitude: 120),
+    _Pulse.click(50, ms: 12, amplitude: 110, gap: 85),
+    _Pulse.click(45, ms: 11, amplitude: 95, gap: 75),
+    _Pulse.click(40, ms: 10, amplitude: 80, gap: 70),
+    _Pulse.click(30, ms: 10, amplitude: 60, gap: 70),
+  ], _mediumImpact);
+
   static Future<void> _lightImpact() => HapticFeedback.lightImpact();
   static Future<void> _mediumImpact() => HapticFeedback.mediumImpact();
   static Future<void> _selectionClick() => HapticFeedback.selectionClick();

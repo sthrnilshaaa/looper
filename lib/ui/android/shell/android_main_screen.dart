@@ -1,3 +1,4 @@
+import 'package:looper_player/core/utils/activity_log.dart';
 import 'package:looper_player/core/utils/motion.dart';
 import 'package:looper_player/ui/welcome/setup_exit_transition.dart';
 
@@ -24,8 +25,10 @@ import 'package:looper_player/features/playlists/presentation/screens/playlist_v
 import 'package:looper_player/ui/android/tabs/library/categories/library_categories_views.dart';
 
 import '../tabs/home/android_home_tab.dart';
+
 import 'package:looper_player/features/settings/domain/home_order.dart'
     show homeReorderCancel;
+
 import '../tabs/search/android_search_tab.dart';
 import '../tabs/library/android_library_tab.dart';
 import '../tabs/songs/android_songs_tab.dart';
@@ -104,6 +107,7 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
 
   bool _navAtRoot = true;
   late final _NavDepthObserver _navDepthObserver;
+  final _activityObserver = ActivityNavObserver('tab');
 
   void _setNavAtRoot(bool atRoot) {
     if (_navAtRoot == atRoot) return;
@@ -141,14 +145,15 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
   static final CurveTween _tabFadeOutCurve = CurveTween(
     curve: const Cubic(0.4, 0.0, 1.0, 1.0),
   );
-  static final TweenSequence<double> _tabFadeOutOpacity =
-      TweenSequence<double>([
-        TweenSequenceItem(
-          tween: Tween(begin: 1.0, end: 0.0).chain(_tabFadeOutCurve),
-          weight: 6 / 20,
-        ),
-        TweenSequenceItem(tween: ConstantTween(0.0), weight: 14 / 20),
-      ]);
+  static final TweenSequence<double> _tabFadeOutOpacity = TweenSequence<double>(
+    [
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 0.0).chain(_tabFadeOutCurve),
+        weight: 6 / 20,
+      ),
+      TweenSequenceItem(tween: ConstantTween(0.0), weight: 14 / 20),
+    ],
+  );
 
   // Incoming tab: stays hidden/scaled-down for the first 30%, then fades
   // 0->1 and scales 0.92->1.0 over the remaining 70% with a decelerate
@@ -323,9 +328,8 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
     if (Platform.isAndroid) {
       int sdkInt = 0;
       try {
-        final sdkMatch = RegExp(
-          r'API\s+(\d+)',
-        ).firstMatch(Platform.operatingSystemVersion);
+        final sdkMatch = RegExp(r'API\s+(\d+)')
+            .firstMatch(Platform.operatingSystemVersion);
         if (sdkMatch != null) {
           sdkInt = int.parse(sdkMatch.group(1)!);
         }
@@ -698,9 +702,9 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
                                                 .colorScheme
                                                 .primary
                                                 .withValues(alpha: 0.18),
-                                            Theme.of(
-                                              context,
-                                            ).colorScheme.surface,
+                                            Theme.of(context)
+                                                .colorScheme
+                                                .surface,
                                           ],
                                           stops: const [0.0, 1.0],
                                         ),
@@ -731,7 +735,7 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
                       enabled: settings.enableSlideGesture,
                       child: Navigator(
                         key: navigatorKey,
-                        observers: [_navDepthObserver],
+                        observers: [_navDepthObserver, _activityObserver],
                         onGenerateRoute: (settings) {
                           return PageRouteBuilder(
                             pageBuilder:
@@ -756,16 +760,12 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
                             // The tab stack gets the same covered/uncovered parallax
                             // as pushed pages, so popping back to it eases it in
                             // instead of snapping it on in the last frame.
-                            transitionsBuilder:
-                                (
-                                  context,
-                                  animation,
-                                  secondaryAnimation,
-                                  child,
-                                ) => _coveredTransition(
-                                  secondaryAnimation,
-                                  child,
-                                ),
+                            transitionsBuilder: (
+                              context,
+                              animation,
+                              secondaryAnimation,
+                              child,
+                            ) => _coveredTransition(secondaryAnimation, child),
                           );
                         },
                       ),
@@ -841,9 +841,9 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
                               child: AnimatedOpacity(
                                 opacity: !_navAtRoot
                                     ? 0.0
-                                    : (MediaQuery.of(
-                                                context,
-                                              ).viewInsets.bottom >
+                                    : (MediaQuery.of(context)
+                                                  .viewInsets
+                                                  .bottom >
                                               0
                                           ? 0.0
                                           : 1.0),
@@ -907,9 +907,9 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
                                   restingBottom: _navAtRoot
                                       ? (navbarHeight + 4.0)
                                       : (16.0 +
-                                            MediaQuery.of(
-                                              context,
-                                            ).padding.bottom),
+                                            MediaQuery.of(context)
+                                                .padding
+                                                .bottom),
                                 ),
                               ),
                             ),

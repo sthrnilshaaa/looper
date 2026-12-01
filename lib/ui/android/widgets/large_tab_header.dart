@@ -14,7 +14,28 @@ class LargeTabHeader extends ConsumerWidget {
   final String eyebrow;
   final String title;
 
-  const LargeTabHeader({super.key, required this.eyebrow, required this.title});
+  /// Off on the Search tab itself, where the classic navbar's search
+  /// button would lead nowhere.
+  final bool showSearch;
+
+  /// Drawn instead of [title] (Search's typing line); give it [titleStyle].
+  final Widget? titleChild;
+
+  const LargeTabHeader({
+    super.key,
+    required this.eyebrow,
+    required this.title,
+    this.showSearch = true,
+    this.titleChild,
+  });
+
+  /// The big second line's style.
+  static TextStyle get titleStyle => AppFonts.jostStyle(
+    color: Colors.white,
+    fontSize: 32,
+    fontWeight: FontWeight.w700,
+    height: 1.05,
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,27 +62,25 @@ class LargeTabHeader extends ConsumerWidget {
                     height: 1.05,
                   ),
                 ),
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppFonts.jostStyle(
-                    color: Colors.white,
-                    fontSize: 32,
-                    fontWeight: FontWeight.w700,
-                    height: 1.05,
-                  ),
-                ),
+                titleChild ??
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: titleStyle,
+                    ),
               ],
             ),
           ),
-          // The Classic Navbar has no Search tab: Search opens from here.
-          if (ref.watch(
-            settingsProvider.select(
-              (s) =>
-                  NavbarStyle.fromSetting(s.navbarStyle) == NavbarStyle.classic,
-            ),
-          )) ...[
+          // The classic navbar has no Search tab: Search opens from here.
+          if (showSearch &&
+              ref.watch(
+                settingsProvider.select(
+                  (s) =>
+                      NavbarStyle.fromSetting(s.navbarStyle) ==
+                      NavbarStyle.classic,
+                ),
+              )) ...[
             RoundIconButton(
               icon: Icons.search_rounded,
               tooltip: MaterialLocalizations.of(context).searchFieldLabel,

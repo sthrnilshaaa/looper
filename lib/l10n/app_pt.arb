@@ -2103,5 +2103,18 @@
   "blurIntensityPlayer": "Desfoque do fundo do player",
   "blurIntensityPlayerDesc": "Intensidade da capa desfocada no player",
   "blurIntensityLyrics": "Desfoque do fundo da letra",
-  "blurIntensityLyricsDesc": "Intensidade da capa desfocada na tela de letra"
+  "blurIntensityLyricsDesc": "Intensidade da capa desfocada na tela de letra",
+  "playerStyleStudio": "Studio",
+  "playerStyleVista": "Vista",
+  "searchEyebrow": "Pesquisar",
+  "searchHeaderTitle": "Tudo",
+  "searchTopEyebrow": "Melhor",
+  "searchResultTitle": "Resultado",
+  "searchMatchingEyebrow": "Correspondentes",
+  "recentEyebrow": "Recentes",
+  "searchesTitle": "Pesquisas",
+  "goodMorning": "Bom dia",
+  "goodAfternoon": "Boa tarde",
+  "goodEvening": "Boa noite",
+  "lateNight": "Madrugada"
 }

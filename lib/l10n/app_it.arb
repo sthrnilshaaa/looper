@@ -2103,5 +2103,18 @@
   "blurIntensityPlayer": "Sfocatura sfondo player",
   "blurIntensityPlayerDesc": "Intensità della copertina sfocata nel player",
   "blurIntensityLyrics": "Sfocatura sfondo testi",
-  "blurIntensityLyricsDesc": "Intensità della copertina sfocata nella schermata dei testi"
+  "blurIntensityLyricsDesc": "Intensità della copertina sfocata nella schermata dei testi",
+  "playerStyleStudio": "Studio",
+  "playerStyleVista": "Vista",
+  "searchEyebrow": "Cerca",
+  "searchHeaderTitle": "Tutto",
+  "searchTopEyebrow": "Miglior",
+  "searchResultTitle": "Risultato",
+  "searchMatchingEyebrow": "Corrispondenti",
+  "recentEyebrow": "Recenti",
+  "searchesTitle": "Ricerche",
+  "goodMorning": "Buongiorno",
+  "goodAfternoon": "Buon pomeriggio",
+  "goodEvening": "Buonasera",
+  "lateNight": "Notte fonda"
 }

@@ -2,11 +2,72 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/svg.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/services/storage/local_json_store.dart';
 import 'package:looper_player/core/utils/motion.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
+import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
+
+/// An [Icon] that, on the M3 styles with "Styled control icons" on, draws
+/// previous / play / pause / next with the other player styles' designed
+/// icons instead. Any other icon or style renders as a plain [Icon].
+class PlayerControlIcon extends ConsumerWidget {
+  final IconData? icon;
+  final double? size;
+  final Color? color;
+  final String? semanticLabel;
+  const PlayerControlIcon(
+    this.icon, {
+    super.key,
+    this.size,
+    this.color,
+    this.semanticLabel,
+  });
+
+  static const _dir = 'assets/icons/player_styles';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = ref.watch(
+      settingsProvider.select(
+        (s) => s.m3StyledIcons && s.playerStyle.startsWith('m3'),
+      ),
+    );
+    final String? asset = !on
+        ? null
+        : icon == Icons.skip_next_rounded || icon == Icons.skip_previous_rounded
+        ? 'next'
+        : icon == Icons.play_arrow_rounded
+        ? 'play'
+        : icon == Icons.pause_rounded
+        ? 'pause'
+        : null;
+    if (asset == null) {
+      return Icon(icon, size: size, color: color, semanticLabel: semanticLabel);
+    }
+    final double box = size ?? IconTheme.of(context).size ?? 24;
+    final Widget svg = SvgPicture.asset(
+      '$_dir/$asset.svg',
+      // The designed glyphs are drawn smaller than Material's 24 grid.
+      height: box * (asset == 'next' ? 0.62 : 0.7),
+      colorFilter: ColorFilter.mode(
+        color ?? IconTheme.of(context).color ?? Colors.white,
+        BlendMode.srcIn,
+      ),
+      semanticsLabel: semanticLabel,
+    );
+    return SizedBox.square(
+      dimension: box,
+      child: Center(
+        child: icon == Icons.skip_previous_rounded
+            ? Transform.flip(flipX: true, child: svg)
+            : svg,
+      ),
+    );
+  }
+}
 
 /// Material 3 Expressive color roles matching the `.dc.html` spec.
 class M3StylePalette {
@@ -86,33 +147,32 @@ class ExpressiveShapeClipper extends CustomClipper<Path> {
     final maxR = math.min(cx, cy);
 
     if (shape == ExpressiveArtShape.squircle) {
-      return Path()
-        ..addRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(0, 0, w, h),
-            Radius.circular(math.min(w, h) * 0.22),
-          ),
-        );
+      return Path()..addRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(0, 0, w, h),
+          Radius.circular(math.min(w, h) * 0.22),
+        ),
+      );
     }
 
     if (shape == ExpressiveArtShape.arch) {
-      return Path()
-        ..addRRect(
-          RRect.fromRectAndCorners(
-            Rect.fromLTWH(0, 0, w, h),
-            topLeft: Radius.circular(maxR),
-            topRight: Radius.circular(maxR),
-            bottomLeft: Radius.circular(w * 0.12),
-            bottomRight: Radius.circular(w * 0.12),
-          ),
-        );
+      return Path()..addRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTWH(0, 0, w, h),
+          topLeft: Radius.circular(maxR),
+          topRight: Radius.circular(maxR),
+          bottomLeft: Radius.circular(w * 0.12),
+          bottomRight: Radius.circular(w * 0.12),
+        ),
+      );
     }
 
     final (int lobes, double base, double amp, double phase) = switch (shape) {
       ExpressiveArtShape.scallop => (12, 0.92, 0.06, 0.0),
       ExpressiveArtShape.clover => (4, 0.80, 0.18, math.pi / 4),
       ExpressiveArtShape.burst => (8, 0.89, 0.09, 0.0),
-      ExpressiveArtShape.squircle || ExpressiveArtShape.arch => (4, 1.0, 0.0, 0.0),
+      ExpressiveArtShape.squircle ||
+      ExpressiveArtShape.arch => (4, 1.0, 0.0, 0.0),
     };
 
     const steps = 144;
@@ -341,7 +401,7 @@ class _SpinningBurstPlayButtonState extends State<SpinningBurstPlayButton>
               ),
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 180),
-                child: Icon(
+                child: PlayerControlIcon(
                   widget.playing
                       ? Icons.pause_rounded
                       : Icons.play_arrow_rounded,
@@ -834,7 +894,6 @@ class PlayerArtScaleNotifier extends Notifier<double> {
   }
 }
 
-final playerArtScaleProvider =
-    NotifierProvider<PlayerArtScaleNotifier, double>(
-      PlayerArtScaleNotifier.new,
-    );
+final playerArtScaleProvider = NotifierProvider<PlayerArtScaleNotifier, double>(
+  PlayerArtScaleNotifier.new,
+);

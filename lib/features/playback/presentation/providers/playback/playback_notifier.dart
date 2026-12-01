@@ -3,8 +3,10 @@ import 'package:looper_player/features/library/data/scanner/linux_tag_reader.dar
 import 'package:looper_player/core/utils/desktop_paths.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:looper_player/core/utils/logger_helper.dart';
@@ -28,7 +30,9 @@ import 'package:looper_player/features/playback/presentation/providers/equalizer
 import 'package:looper_player/core/services/audio/audio_normalization.dart';
 import 'package:metadata_god/metadata_god.dart';
 import 'package:isar_community/isar.dart';
+
 import 'dart:io';
+
 import 'package:looper_player/core/services/storage/storage_access.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
@@ -2127,6 +2131,21 @@ class Playback extends _$Playback {
       }
       await _ensureDynamicQueue();
     }
+  }
+
+  /// Drops every song but the current one, which keeps playing. The open
+  /// player still has a song to show (clearQueue left it black), and the
+  /// queue isn't auto-filled again until the next play.
+  Future<void> clearUpNext() async {
+    final current = state.currentSong;
+    if (current == null) return clearQueue();
+    _soloQueue = true;
+    _playlist = [current];
+    _originalPlaylist = [current];
+    _currentIndex = 0;
+    _manualQueueCount = 0;
+    state = state.copyWith(queue: List.from(_playlist));
+    await _saveQueueState();
   }
 
   Future<void> clearQueue() async {

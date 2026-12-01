@@ -50,6 +50,10 @@ class _Highlighted extends StatelessWidget {
 
 class _SectionHeader extends StatelessWidget {
   final String title;
+
+  /// Grey line over [title] in the Home sections' two-line style
+  /// ("Matching / Songs").
+  final String? label;
   final String? actionLabel;
   final VoidCallback? onAction;
   // A count line ("12 songs") rather than a section title.
@@ -58,6 +62,7 @@ class _SectionHeader extends StatelessWidget {
 
   const _SectionHeader({
     required this.title,
+    this.label,
     this.actionLabel,
     this.onAction,
     this.quiet = false,
@@ -66,6 +71,21 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final action = actionLabel == null
+        ? null
+        : _Pill(
+            label: actionLabel!,
+            icon: quiet ? null : LucideIcons.arrowRight,
+            onTap: onAction,
+          );
+    if (!quiet) {
+      return HomeSectionHeader(
+        label: label,
+        title: title,
+        trailing: action,
+        padding: const EdgeInsets.fromLTRB(20, 28, 16, 14),
+      );
+    }
     return Padding(
       padding: padding,
       child: ConstrainedBox(

@@ -14,6 +14,8 @@ import 'package:looper_player/ui/widgets/common/song_artist_picker.dart';
 import 'package:looper_player/ui/widgets/common/song_artwork.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'now_playing_gestures_tutorial_sheet.dart';
+
 /// Opens the small song sheet from the now playing title or artist.
 Future<void> showNowPlayingSongSheet({
   required BuildContext context,
@@ -250,6 +252,14 @@ class NowPlayingSongSheet extends StatelessWidget {
                     leading: _iconTile(LucideIcons.audioLines),
                     label: l10n.streamInfo,
                     onTap: onStreamInfo,
+                  ),
+                  _action(
+                    leading: _iconTile(LucideIcons.info),
+                    label: l10n.gestureTips,
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      showNowPlayingGesturesTutorial(context);
+                    },
                   ),
                   const SizedBox(height: 12),
                   SizedBox(

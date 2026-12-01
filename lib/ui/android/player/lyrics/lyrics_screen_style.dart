@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:looper_player/core/services/storage/local_json_store.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 
 /// Layout and visual styles for [AndroidLyricsScreen].
@@ -217,3 +219,65 @@ class ResolvedLyricsTextConfig {
     _ => input,
   };
 }
+
+/// Landscape layout arrangement for the Android lyrics screen.
+enum LyricsLandscapeLayout {
+  /// Default: controls on the left, lyrics on the right.
+  leftControls,
+
+  /// Swapped: lyrics on the left, controls on the right.
+  rightControls,
+
+  /// Full-width lyrics only: playback control buttons hidden, top area kept.
+  lyricsOnly;
+
+  LyricsLandscapeLayout get next => switch (this) {
+    leftControls => rightControls,
+    rightControls => lyricsOnly,
+    lyricsOnly => leftControls,
+  };
+
+  static LyricsLandscapeLayout fromSetting(String? value) => switch (value) {
+    'rightControls' => rightControls,
+    'lyricsOnly' => lyricsOnly,
+    _ => leftControls,
+  };
+}
+
+class LyricsLandscapeLayoutNotifier extends Notifier<LyricsLandscapeLayout> {
+  static const _storeKey = 'lyrics_landscape_layout_v1';
+
+  @override
+  LyricsLandscapeLayout build() {
+    final cached = LocalJsonStore.readSync(_storeKey);
+    if (cached is String) {
+      return LyricsLandscapeLayout.fromSetting(cached);
+    }
+    var disposed = false;
+    ref.onDispose(() => disposed = true);
+    LocalJsonStore.read(_storeKey).then((raw) {
+      if (!disposed && raw is String) {
+        final parsed = LyricsLandscapeLayout.fromSetting(raw);
+        if (parsed != state) state = parsed;
+      }
+    });
+    return LyricsLandscapeLayout.leftControls;
+  }
+
+  void cycle() {
+    final next = state.next;
+    state = next;
+    LocalJsonStore.write(_storeKey, next.name);
+  }
+
+  void setLayout(LyricsLandscapeLayout layout) {
+    if (state == layout) return;
+    state = layout;
+    LocalJsonStore.write(_storeKey, layout.name);
+  }
+}
+
+final lyricsLandscapeLayoutProvider =
+    NotifierProvider<LyricsLandscapeLayoutNotifier, LyricsLandscapeLayout>(
+      LyricsLandscapeLayoutNotifier.new,
+    );

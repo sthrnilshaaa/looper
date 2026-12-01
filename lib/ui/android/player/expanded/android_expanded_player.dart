@@ -1,8 +1,11 @@
+import 'package:looper_player/ui/android/player/expanded/now_playing_gestures_tutorial_sheet.dart';
 import 'package:looper_player/ui/android/player/expanded/now_playing_song_sheet.dart';
 import 'package:looper_player/core/utils/ui_scale_steps.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_route.dart';
 import 'package:looper_player/core/providers/collection_navigation.dart';
 import 'package:looper_player/ui/widgets/common/song_artist_picker.dart';
+
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:looper_player/core/utils/song_metadata.dart';
@@ -26,21 +29,26 @@ import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'package:looper_player/ui/android/widgets/queue_bottom_sheet.dart';
 import 'package:looper_player/ui/widgets/player/premium_progress_bar.dart';
+
 import '../../widgets/premium_section.dart';
 import '../lyrics/android_lyrics_screen.dart';
 import 'player_lyric_line.dart';
 import 'player_portrait_metrics.dart';
 import 'segmented_utility_row.dart';
 import 'quality_details_sheet.dart';
+
 import 'package:looper_player/features/settings/domain/quality_badge_style.dart';
 import 'package:looper_player/features/playback/data/quality_check_service.dart';
 import 'package:looper_player/ui/widgets/player/quality_badge.dart';
+
 import '../../shell/music_bar/fluid_player_motion.dart';
+
 import 'package:looper_player/ui/widgets/common/scrolling_text.dart';
 import 'package:looper_player/features/playback/data/audio_analyzer.dart';
 import 'package:looper_player/features/playback/data/device_audio_info.dart';
 import 'package:looper_player/core/providers/player_expand_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+
 import 'position_reporter.dart';
 import 'gesture_artwork.dart';
 import 'player_backgrounds.dart';
@@ -48,9 +56,11 @@ import 'sleep_timer_clock.dart';
 import 'styled_player_layout.dart';
 import 'favorite_button.dart';
 import 'player_style_picker.dart';
+
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/services/screen_awake.dart';
+
 export 'position_reporter.dart';
 export 'player_backgrounds.dart';
 
@@ -90,6 +100,8 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
   // never replays the other's "pop" animation (each button owns its own key).
   final ValueNotifier<int> _prevTapPulse = ValueNotifier<int>(0);
   final ValueNotifier<int> _nextTapPulse = ValueNotifier<int>(0);
+  Timer? _tutorialTimer;
+  bool _tutorialChecked = false;
 
   @override
   void initState() {
@@ -141,11 +153,33 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
   @override
   void dispose() {
     ScreenAwake.set(this, false);
+    _tutorialTimer?.cancel();
     _routeAnimation?.removeListener(_onRouteAnimationTick);
     _dismissController.dispose();
     _prevTapPulse.dispose();
     _nextTapPulse.dispose();
     super.dispose();
+  }
+
+  void _maybeScheduleGesturesTutorial(bool active) {
+    if (!active) {
+      _tutorialTimer?.cancel();
+      _tutorialTimer = null;
+      return;
+    }
+    if (_tutorialChecked || _tutorialTimer != null) return;
+    if (hasSeenNowPlayingGesturesTutorialSync()) {
+      _tutorialChecked = true;
+      return;
+    }
+    _tutorialTimer = Timer(const Duration(seconds: 1), () async {
+      _tutorialTimer = null;
+      _tutorialChecked = true;
+      if (!mounted || !TickerMode.valuesOf(context).enabled) return;
+      if (await hasSeenNowPlayingGesturesTutorial()) return;
+      if (!mounted || !TickerMode.valuesOf(context).enabled) return;
+      showNowPlayingGesturesTutorial(context);
+    });
   }
 
   // Runs [action] once the current frame has been drawn. Used for track
@@ -204,6 +238,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
     final isExpandedOpen =
         widget.previewStyle == null && TickerMode.valuesOf(context).enabled;
     ScreenAwake.set(this, isExpandedOpen && isPlaying && song != null);
+    _maybeScheduleGesturesTutorial(isExpandedOpen && song != null);
 
     if (song == null) {
       return Scaffold(
