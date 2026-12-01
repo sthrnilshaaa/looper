@@ -15,6 +15,10 @@
          Play build updates through Play and must never declare this. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Animated artwork (github only): "Wi-Fi only" needs to know whether
+         the network is metered. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- Android 10 (API 29) has no All Files Access; legacy storage lets
          READ_EXTERNAL_STORAGE walk the whole storage root there instead. -->
     <application android:requestLegacyExternalStorage="true" />

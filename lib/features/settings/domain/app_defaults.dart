@@ -289,4 +289,13 @@ abstract final class AppDefaults {
   static const double crossmixDurationSeconds = 6.0;
   static const bool crossmixSmartTransitions = true;
   static const bool crossmixBeatMixing = true;
+
+  // ===========================================================================
+  // ANIMATED ARTWORK DEFAULTS (LocalJsonStore)
+  // ===========================================================================
+  static const String animatedArtworkMode = 'always';
+  static const bool animatedArtworkImmersiveBackground = false;
+  static const bool animatedArtworkAnimateAlbumCover = true;
+  static const bool animatedArtworkAmbientGlow = false;
+  static const int animatedArtworkCacheLimitMB = 300;
 }

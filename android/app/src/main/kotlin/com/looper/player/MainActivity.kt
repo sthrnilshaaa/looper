@@ -509,6 +509,16 @@ class MainActivity : FlutterActivity() {
                 } catch (e: Exception) {
                     result.error("AUDIO_INFO_ERROR", e.message, null)
                 }
+            } else if (call.method == "isNetworkMetered") {
+                // Animated artwork "Wi-Fi only". Without the permission (Play
+                // build) this throws, and Dart reads false.
+                try {
+                    val cm = getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+                        as android.net.ConnectivityManager
+                    result.success(cm.isActiveNetworkMetered)
+                } catch (e: Exception) {
+                    result.success(false)
+                }
             } else {
                 result.notImplemented()
             }

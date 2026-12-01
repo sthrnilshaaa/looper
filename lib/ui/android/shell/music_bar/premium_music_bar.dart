@@ -14,6 +14,9 @@ import 'package:looper_player/features/playback/presentation/providers/playback/
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/features/settings/domain/app_defaults.dart';
 import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
+import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
+import 'package:looper_player/features/artwork/domain/animated_artwork_models.dart';
+import 'package:looper_player/features/artwork/presentation/widgets/animated_artwork_widget.dart';
 import 'package:looper_player/ui/android/player/expanded/android_expanded_player.dart';
 import 'package:looper_player/ui/android/player/expanded/gesture_artwork.dart';
 import 'package:looper_player/ui/android/player/expanded/styled_player_layout.dart';
@@ -384,6 +387,10 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
             settings.musicBarBlurIntensity == AppDefaults.musicBarBlurIntensity
         ? frostBlurSigma
         : settings.musicBarBlurSigma;
+    final motionSettings = ref.watch(animatedArtworkSettingsProvider);
+    final motionArt = song != null
+        ? ref.watch(animatedArtworkForSongProvider(song)).asData?.value
+        : null;
     // The expanded panel's background; playerDynamicBackground gives it the
     // art without app-wide Dynamic Theming.
     final showArtBackground =
@@ -591,10 +598,7 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                     key: const ValueKey('art'),
                     fit: StackFit.expand,
                     children: [
-                      BlurredBackgroundArt(
-                        song: song,
-                        crossfade: true,
-                      ),
+                      BlurredBackgroundArt(song: song, crossfade: true),
                       ColoredBox(
                         color: Colors.black.withValues(alpha: musicDarkness),
                       ),
@@ -694,7 +698,13 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     // always drawn, never inset, so a flying copy only doubled it.
     final bool styledArt =
         isLandscape || layoutStyle != PlayerLayoutStyle.classic;
-    final bool isImmersive = styledArt;
+    final bool isImmersive =
+        styledArt ||
+        ref.watch(
+          animatedArtworkSettingsProvider.select(
+            (s) => s.immersiveBackground && s.mode != AnimatedArtworkMode.never,
+          ),
+        );
     final Rect expandedArtRect = isImmersive
         ? expandedSlotRect
         : expandedSlotRect.deflate(
@@ -707,9 +717,10 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     // alive by the always-mounted real artwork - and the morph, remounted at
     // the start of every collapse, paints on its first frame (no blank
     // frame after a cache eviction) with the same pixels as the real art.
-    // A still cover: the playing bars here redrew the whole screen, backdrop
-    // blur included, on every frame.
+    // At rest the bar shows a still cover: a video or the playing bars there
+    // redrew the whole screen, backdrop blur included, on every frame.
     Widget? morphImage;
+    Widget? morphStill;
     if (song.artPath != null) {
       final double dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
       final double decodeWidth = isLandscape
@@ -721,6 +732,24 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
         fit: BoxFit.cover,
         cacheWidth: (decodeWidth * dpr).toInt(),
       );
+      morphStill = morphImage;
+      // The song's motion art, the same texture the real artwork plays, so
+      // the handoff swaps like for like instead of cutting still -> video.
+      final bool animateCover =
+          motionSettings.isAlbumCoverAnimated(layoutStyle.name) &&
+          motionSettings.mode != AnimatedArtworkMode.never;
+      final String? morphMotion = (!styledArt && isImmersive)
+          ? (motionArt?.hasMotion == true
+                ? motionArt!.bestTallMedia ?? motionArt.bestSquareMedia
+                : null)
+          : (animateCover ? motionArt?.bestSquareMedia : null);
+      if (morphMotion != null) {
+        morphImage = AnimatedArtworkWidget(
+          mediaSource: morphMotion,
+          staticFallback: morphImage,
+          fit: BoxFit.cover,
+        );
+      }
     }
 
     // Catch: a finger landing on the moving panel stops it on that frame
@@ -1169,7 +1198,9 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                                   BorderRadius.circular(
                                                     isCompact ? 26.0 : 32.0,
                                                   ),
-                                              child: morphImage!,
+                                              child: p > 0.01
+                                                  ? morphImage!
+                                                  : morphStill!,
                                             ),
                                           ),
                                         ),
@@ -1249,7 +1280,9 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                                     ) /
                                                     scale,
                                               ),
-                                              child: morphImage!,
+                                              child: p > 0.01
+                                                  ? morphImage!
+                                                  : morphStill!,
                                             ),
                                           ),
                                         ),

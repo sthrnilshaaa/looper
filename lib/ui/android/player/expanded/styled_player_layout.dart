@@ -1,11 +1,9 @@
 import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
-
 import 'dart:async';
 import 'dart:io' show File, Platform;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show ImageFilter;
-
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import 'package:flutter/material.dart' hide RepeatMode;
@@ -19,6 +17,9 @@ import 'package:looper_player/core/services/screen_awake.dart';
 import 'package:looper_player/core/services/system_navigation_bar.dart';
 import 'package:looper_player/core/utils/song_metadata.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
+import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
+import 'package:looper_player/features/artwork/domain/animated_artwork_models.dart';
+import 'package:looper_player/features/artwork/presentation/widgets/animated_artwork_widget.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/features/playback/domain/lyric_models.dart';
 import 'package:looper_player/features/playback/presentation/providers/lyrics/lyrics_notifier.dart';
@@ -39,13 +40,11 @@ import 'favorite_button.dart';
 import 'now_playing_gestures_tutorial_sheet.dart';
 import 'player_lyric_line.dart';
 import 'player_style_picker.dart';
-
+import 'player_backgrounds.dart' show ImmersiveHeroArt;
 import 'package:looper_player/ui/android/shell/blurred_background_art.dart';
 import 'package:looper_player/ui/widgets/sheets/sleep_timer_sheet_content.dart'
     show showSleepTimerBottomSheet;
-
 import 'quality_details_sheet.dart';
-
 import 'package:looper_player/features/playback/data/audio_analyzer.dart';
 import 'package:looper_player/features/settings/domain/quality_badge_style.dart';
 import 'package:looper_player/features/playback/data/quality_check_service.dart';
@@ -2377,8 +2376,8 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                           ),
                           TweenAnimationBuilder<Color?>(
                             tween: ColorTween(end: c.glow),
-                            duration: const Duration(milliseconds: 500),
-                            curve: Curves.easeInOut,
+                            duration: kPlayerBackgroundFade,
+                            curve: kPlayerBackgroundCurve,
                             builder: (_, glow, _) => DecoratedBox(
                               decoration: BoxDecoration(
                                 gradient: RadialGradient(
@@ -2391,8 +2390,8 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                           ),
                           TweenAnimationBuilder<Color?>(
                             tween: ColorTween(end: c.surface),
-                            duration: const Duration(milliseconds: 500),
-                            curve: Curves.easeInOut,
+                            duration: kPlayerBackgroundFade,
+                            curve: kPlayerBackgroundCurve,
                             builder: (_, surf, _) => DecoratedBox(
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
@@ -2599,12 +2598,32 @@ class _StyledArtworkImage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final art = song.artPath;
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    return OptimizedImage(
+    final staticArt = OptimizedImage(
       key: ValueKey(song.id),
       imagePath: art != null && !art.startsWith('http') ? art : null,
       imageUrl: art != null && art.startsWith('http') ? art : null,
       fit: BoxFit.cover,
       cacheWidth: (MediaQuery.sizeOf(context).width * dpr).toInt(),
+    );
+
+    final motionSettings = ref.watch(animatedArtworkSettingsProvider);
+    if (!motionSettings.isAlbumCoverAnimated(style.name) ||
+        motionSettings.mode == AnimatedArtworkMode.never) {
+      return staticArt;
+    }
+
+    final motionAsync = ref.watch(animatedArtworkForSongProvider(song));
+    final mediaSource = motionAsync.asData?.value?.bestSquareMedia;
+    if (mediaSource == null) {
+      return staticArt;
+    }
+
+    return RepaintBoundary(
+      child: AnimatedArtworkWidget(
+        mediaSource: mediaSource,
+        staticFallback: staticArt,
+        fit: BoxFit.cover,
+      ),
     );
   }
 }
@@ -2643,7 +2662,12 @@ Widget nowPlayingBackground(
             key: const ValueKey('art'),
             fit: StackFit.expand,
             children: [
-              BlurredBackgroundArt(song: song, zoom: 1.08, crossfade: true),
+              BlurredBackgroundArt(
+                song: song,
+                zoom: 1.08,
+                motion: false,
+                crossfade: true,
+              ),
               ColoredBox(color: Colors.black.withValues(alpha: darkness)),
             ],
           )
@@ -2743,6 +2767,7 @@ class _FigmaBackground extends StatelessWidget {
                   color: Colors.black,
                   child: BlurredBackgroundArt(
                     song: song,
+                    motion: false,
                     sigma: 50,
                     tileMode: TileMode.decal,
                     resolution: MediaQuery.devicePixelRatioOf(context),
@@ -2776,14 +2801,14 @@ class _FigmaBackground extends StatelessWidget {
 /// Square-ish tap target with a press scale, around a fixed-size icon.
 class _IconTap extends StatefulWidget {
   final Widget child;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final String? semanticLabel;
 
   /// Side of the square tap box; the icon must fit in it or it shrinks.
   final double size;
   const _IconTap({
     required this.child,
-    required this.onTap,
+    this.onTap,
     required this.semanticLabel,
     this.size = 48,
   });

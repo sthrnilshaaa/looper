@@ -31,6 +31,9 @@ dependencies:
   # Audio Playback
   mpv_audio_kit: ^0.8.1
 
+  # Animated (motion) artwork
+  video_player: ^2.9.2
+
   # Database
   isar_community: ^3.3.2
   isar_community_flutter_libs: ^3.3.2

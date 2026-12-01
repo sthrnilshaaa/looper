@@ -57,6 +57,8 @@ import 'styled_player_layout.dart';
 import 'favorite_button.dart';
 import 'player_style_picker.dart';
 
+import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
+import 'package:looper_player/features/artwork/domain/animated_artwork_models.dart';
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/services/screen_awake.dart';
@@ -276,6 +278,12 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
     final musicDarkness = settings.musicDarkness.isNaN
         ? 0.62
         : settings.musicDarkness;
+    final motionSettings = ref.watch(animatedArtworkSettingsProvider);
+    // Immersive: portrait shows the art full width at the top (motion art
+    // when the song has it); the background stays as without it.
+    final immersive =
+        motionSettings.immersiveBackground &&
+        motionSettings.mode != AnimatedArtworkMode.never;
     final showArtBackground = useBlur && song.artPath != null;
 
     // Landscape uses the styled Figma layout for every player style
@@ -1227,6 +1235,104 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
       ),
     );
 
+    // Immersive portrait top: art from the screen top to the title row,
+    // with the top bar, lyric line and title over it.
+    Widget buildImmersiveTop() => Stack(
+      fit: StackFit.expand,
+      children: [
+        PositionReporter(
+          ancestorKey: _playerRootKey,
+          onPositionChanged: (rect) {
+            // The Fluid Player's morphing art is a square: the one centred
+            // in this tall art, so it leaves from (and lands on) the middle
+            // of the picture - the part BoxFit.cover shows in both shapes -
+            // instead of a square at the top that jumps at the handoff.
+            final double side = math.min(rect.width, rect.height);
+            ref
+                .read(playerArtworkRectProvider.notifier)
+                .set(
+                  Rect.fromLTWH(
+                    rect.left + (rect.width - side) / 2,
+                    rect.top + (rect.height - side) / 2,
+                    side,
+                    side,
+                  ),
+                );
+          },
+          child: GestureDetector(
+            onTap: () => _showLyrics(context),
+            onHorizontalDragEnd: (details) {
+              final v = details.primaryVelocity ?? 0;
+              if (v.abs() < 300) return;
+              AppHaptics.light();
+              final playback = ref.read(playbackProvider.notifier);
+              v < 0 ? playback.skipNext() : playback.skipPrevious();
+            },
+            // ImmersiveHeroArt stays visible in immersive mode so it never flickers
+            // or drops to opacity 0 on bounce / drag.
+            child: HoldForPlayerStyles(
+              child: RepaintBoundary(
+                child: !enableSlide
+                    ? Hero(
+                        tag: 'album_art',
+                        flightShuttleBuilder: artworkFlightShuttle,
+                        child: ImmersiveHeroArt(
+                          key: ValueKey(song.id),
+                          song: song,
+                          fadeHeight: 160 * k,
+                        ),
+                      )
+                    : ImmersiveHeroArt(
+                        key: ValueKey(song.id),
+                        song: song,
+                        fadeHeight: 160 * k,
+                      ),
+              ),
+            ),
+          ),
+        ),
+        SafeArea(
+          bottom: false,
+          child: capWidth(
+            Column(
+              children: [
+                fadeWithSlide(
+                  scaled(buildTopBar(const EdgeInsets.fromLTRB(16, 8, 16, 0))),
+                  FluidSectionMotion.topBar,
+                ),
+                const Spacer(),
+                if (settings.playerLyricLine)
+                  Consumer(
+                    builder: (context, ref, _) {
+                      if (ref.watch(playerLyricLinesProvider).isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return LayoutBuilder(
+                        builder: (context, box) => SizedBox(
+                          height: PlayerLyricLine.rowHeight * k,
+                          child: fadeWithSlide(
+                            PlayerLyricLine(
+                              width: box.maxWidth,
+                              scale: k,
+                              edgeInset: 32 * k,
+                              onTap: () => _showLyrics(context),
+                            ),
+                            FluidSectionMotion.songInfo,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                scaled(
+                  fadeWithSlide(buildSongInfo(32), FluidSectionMotion.songInfo),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+
     final child = Scaffold(
       key: _playerRootKey,
       // In the Fluid Player the surface fill is a layer below that fades in
@@ -1275,6 +1381,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                             BlurredBackgroundArt(
                               song: song,
                               zoom: 1.08,
+                              motion: false,
                               crossfade: true,
                             ),
                             ColoredBox(
@@ -1352,9 +1459,12 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
             )
           else
             SafeArea(
+              top: !immersive,
               child: Column(
                 children: [
-                  ...[
+                  if (immersive)
+                    Expanded(child: buildImmersiveTop())
+                  else ...[
                     // Top Bar
                     capWidth(
                       fadeWithSlide(
@@ -1475,10 +1585,11 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          fadeWithSlide(
-                            buildSongInfo(32),
-                            FluidSectionMotion.songInfo,
-                          ),
+                          if (!immersive)
+                            fadeWithSlide(
+                              buildSongInfo(32),
+                              FluidSectionMotion.songInfo,
+                            ),
                           const SizedBox(height: 32),
                           fadeWithSlide(
                             buildSeekBar(28),

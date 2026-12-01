@@ -131,8 +131,10 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout> {
     final isFav = ref.watch(
       playbackProvider.select((p) => p.currentSong?.isFavorite ?? false),
     );
-    // Looper Player has no Immersive (motion artwork) mode.
-    const immersive = false;
+    final motion = ref.watch(animatedArtworkSettingsProvider);
+    // The artwork follows the Immersive toggle, like the classic player.
+    final immersive =
+        motion.immersiveBackground && motion.mode != AnimatedArtworkMode.never;
     // Small header for queue, and for lyrics unless immersive (646 keeps
     // the title row there).
     final header = queue || (lyrics && !immersive);
@@ -699,7 +701,26 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout> {
           (v ? 344 : 347) * sx,
           rowTop - (v ? 53 : 39) * s - artTop,
         );
-        final Widget art = Positioned(
+        final Widget art = immersive
+            ? Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                // Both designs end the art 398 down the frame. Whole device
+                // pixels: on a fractional edge the ShaderMask leaves the last
+                // pixel row of the art unfaded, a sharp 1 px line.
+                height: _snap(context, rowTop - (v ? 89 : 54) * s),
+                child: widget.decorateArt(
+                  // Only the picture zooms (a little) while playing; the box
+                  // and its fade stay put.
+                  ImmersiveHeroArt(
+                    song: song,
+                    fadeHeight: 149 * s,
+                    zoom: paused ? 1 : 1.03,
+                  ),
+                ),
+              )
+            : Positioned(
                 left: (w - side) / 2,
                 top: artTop,
                 width: side,
@@ -1008,6 +1029,7 @@ class _VistaBackground extends ConsumerWidget {
               color: Colors.black,
               child: BlurredBackgroundArt(
                 song: song,
+                motion: false,
                 sigma: 50,
                 resolution: MediaQuery.devicePixelRatioOf(context),
                 // Figma "iPhone 17 - 660": the part of the cover its blurred

@@ -5,15 +5,17 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/utils/motion.dart';
-import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
+import 'package:looper_player/features/artwork/domain/animated_artwork_models.dart';
+import 'package:looper_player/features/artwork/presentation/widgets/animated_artwork_widget.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/ui/android/shell/smooth_blur.dart';
+import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
 
 /// The song's art, blurred, filling its box. The blur is drawn once per song
 /// and box size into a small image that every copy (main screen, music bar,
@@ -24,6 +26,10 @@ class BlurredBackgroundArt extends ConsumerWidget {
 
   /// Scale applied around the blurred art (the player zooms in slightly).
   final double zoom;
+
+  /// Plays the song's motion art instead when Immersive Background is on.
+  /// Off for the player, which shows motion in its top art instead.
+  final bool motion;
 
   /// Blur strength in logical pixels of the box, saturation (0 = grey,
   /// 1 = unchanged) and edge mode of the baked image.
@@ -58,6 +64,7 @@ class BlurredBackgroundArt extends ConsumerWidget {
   const BlurredBackgroundArt({
     required this.song,
     this.zoom = 1.0,
+    this.motion = true,
     this.sigma = _kSigma,
     this.saturation = 1.0,
     this.tileMode = TileMode.clamp,
@@ -74,11 +81,10 @@ class BlurredBackgroundArt extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final path = song.artPath;
-    // The default strength follows Settings > Blur Intensity > Player.
     final effectiveSigma = sigma == _kSigma
         ? ref.watch(settingsProvider.select((s) => s.playerBlurSigma))
         : sigma;
-    return (path != null && path.isNotEmpty)
+    final Widget staticArt = (path != null && path.isNotEmpty)
         ? RepaintBoundary(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -110,6 +116,24 @@ class BlurredBackgroundArt extends ConsumerWidget {
             ),
           )
         : const SizedBox.shrink();
+
+    final motionSettings = ref.watch(animatedArtworkSettingsProvider);
+    if (!motion ||
+        !motionSettings.immersiveBackground ||
+        motionSettings.mode == AnimatedArtworkMode.never) {
+      return staticArt;
+    }
+
+    final motionAsync = ref.watch(animatedArtworkForSongProvider(song));
+    final mediaSource =
+        motionAsync.asData?.value?.bestTallMedia ??
+        motionAsync.asData?.value?.bestSquareMedia;
+
+    return AnimatedArtworkWidget(
+      mediaSource: mediaSource,
+      staticFallback: staticArt,
+      fit: BoxFit.cover,
+    );
   }
 }
 
@@ -186,9 +210,9 @@ class _BlurredArtImageState extends State<_BlurredArtImage>
       widget.style,
     );
     _request = request;
-    // Already baked: show it on the first frame instead of the placeholder
-    // (a screen opening over the player otherwise flashed dark). Called from
-    // initState/didUpdateWidget, so no setState needed.
+    // Already baked: show it on the first frame instead of fading in from
+    // the placeholder (a screen opening over the player otherwise flashed
+    // dark). Called from initState/didUpdateWidget, so no setState needed.
     final ui.Image? ready = _baked[request];
     if (ready != null && _image == null) {
       _image = ready;

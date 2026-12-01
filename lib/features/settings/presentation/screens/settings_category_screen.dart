@@ -1,5 +1,6 @@
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 
+import 'package:looper_player/features/settings/presentation/widgets/tiles/animated_artwork_tiles.dart';
 import 'dart:io';
 
 import 'package:looper_player/core/utils/ui_utils.dart';
@@ -303,6 +304,16 @@ class SettingsCategoryScreen extends ConsumerWidget {
               ],
             ),
         ],
+        (
+          title: l10n.animatedArtworks,
+          tiles: animatedArtworkTiles(
+            ref,
+            classic: classic,
+            studio:
+                settings.playerStyle == 'studio' ||
+                settings.playerStyle == 'vista',
+          ),
+        ),
       ];
     } else if (categoryId == 'lyrics') {
       sections = [
@@ -425,7 +436,13 @@ class SettingsCategoryScreen extends ConsumerWidget {
             ],
           ],
         ),
-        (title: l10n.sectionStorage, tiles: [const ClearLyricsCacheTile()]),
+        (
+          title: l10n.sectionStorage,
+          tiles: [
+            const ClearLyricsCacheTile(),
+            ...animatedArtworkCacheTiles(ref),
+          ],
+        ),
         (
           title: l10n.sectionBackupRestore,
           tiles: const [

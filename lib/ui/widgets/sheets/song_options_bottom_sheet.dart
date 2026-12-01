@@ -34,6 +34,8 @@ import 'package:looper_player/ui/widgets/sheets/add_to_playlist_sheet.dart';
 import 'package:looper_player/ui/widgets/sheets/sleep_timer_sheet_content.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
+import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
+import 'package:looper_player/features/artwork/domain/animated_artwork_models.dart';
 import 'package:looper_player/ui/desktop/equalizer/desktop_equalizer_dialog.dart';
 
 void showSongOptionsBottomSheet({
@@ -986,8 +988,8 @@ class _PlayerSongOptionsSheet extends _SongOptionsSheetContent {
   }
 }
 
-/// Where the song's cover comes from, or that there is none, in the player
-/// options sheet.
+/// Where the song's cover and moving artwork come from, or that there is
+/// none, in the player options sheet.
 class _ArtworkCard extends ConsumerWidget {
   final Song song;
   final TextStyle Function(double size) label;
@@ -1014,6 +1016,23 @@ class _ArtworkCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    final motionOff = ref.watch(
+      animatedArtworkSettingsProvider.select(
+        (s) => s.mode == AnimatedArtworkMode.never,
+      ),
+    );
+    final String motion;
+    if (motionOff) {
+      motion = l10n.artworkMotionOff;
+    } else {
+      final art = ref.watch(animatedArtworkForSongProvider(song));
+      motion = switch (art) {
+        AsyncData(value: final a?) when a.hasMotion =>
+          a.key.startsWith('ytv:') ? 'YouTube video' : 'Apple Music',
+        AsyncLoading() => '…',
+        _ => l10n.artworkNotAvailable,
+      };
+    }
     final dim = label(12).copyWith(color: Colors.white.withValues(alpha: 0.4));
     Widget row(String name, String value) => Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -1049,6 +1068,7 @@ class _ArtworkCard extends ConsumerWidget {
             ],
           ),
           row(l10n.artworkCover, coverSource(song.artPath, l10n)),
+          row(l10n.artworkMotion, motion),
         ],
       ),
     );
