@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="assets/branding/readme_logo.png" width="140" height="100" />
+  <img src="assets/branding/readme_logo_fade.webp" width="110" height="110" alt="LooperPlayer" />
 </p>
 
 <p align="center">
-  <b>A music player that makes your own collection feel new again.</b>
+  <b>LooperPlayer: lossless FLAC, real word-synced lyrics, and album-coloured themes — for your own music collection.</b>
   <br />
-   Word-synced lyrics, album-coloured themes. On Android, Linux and Windows.
+  Offline-first player with 13 player styles, 12 lyrics styles, 18-band EQ, and zero ads. On Android, Linux and Windows.
 </p>
 
 <p align="center">
@@ -41,25 +41,28 @@
   <img src="media/showcase.gif" width="100%" alt="Looper Player showcase" />
 </p>
 
+> **Want online YouTube Music streaming too?** Check out **[Looper Music](https://github.com/devvlooper/LooperMusic)** — the online-enabled Android version of this app.
+
 ---
 
 ## What is Looper?
 
-Looper plays the music files you already own. Point it at a folder and it builds a library you can browse by song, album, artist, genre or folder, then gets out of the way.
+LooperPlayer plays the music files you already own. Point it at a folder and it builds a library you can browse by song, album, artist, genre or folder, then gets out of the way.
 
 We started it because we wanted one player that looks the same on a phone and on a Linux or Windows desktop, and that makes the album art the centre of the screen. The player, the lyrics page and the accents across the app all pick up the colours of the current cover.
 
-There is no account, no ads and no subscription. Your music stays on your device; the app goes online only for things like fetching lyrics and checking for updates.
+There is no account, no ads and no subscription. Your music stays on your device; the app goes online only for things like fetching lyrics and checking for updates. (If you also want YouTube Music streaming, check out **[Looper Music](https://github.com/devvlooper/LooperMusic)**.)
 
 <a id="features"></a>
 ## Features
 
 <img src="media/output.gif" align="right" width="170" alt="Word-synced lyrics" />
 
-- **Lyrics that follow the song.** Word-by-word or line-by-line highlighting, tap a line to jump to it, adjust the offset if the timing is off. Lyrics are fetched online or loaded from your own `.lrc` file.
+- **Lossless FLAC & Hi-Res Audio.** Full support for FLAC, WAV, ALAC, Opus, AAC, MP3 and more — with live codec, bitrate and sample-rate details.
+- **Real Word-Synced Lyrics (12 Styles).** Word-by-word karaoke and line-by-line highlighting, tap a line to jump to it, adjust the offset if the timing is off, or load your own `.lrc` / embedded lyrics. Switch between 12 styles (*Classic, Arc, Spatial, Vinyl, Editorial, Karaoke, Poster, OLED, M3, Timeline, Zen, Big Type*).
+- **13 Player Styles & Dynamic Themes.** Switch live between 13 Now Playing layouts with colours pulled straight from the album art, or pick your own theme and font.
 - **Looper Analyze.** A report card for your listening: time listened, streaks, top songs and artists, busiest day, and a genre breakdown.
-- **Colours from the artwork.** The player background, buttons and highlights change with each track. Or pick your own theme and font.
-- **18-band equalizer.** Drag the curve to shape the sound, ±20 dB per band.
+- **18-Band Equalizer.** Drag the curve to shape the sound (±20 dB per band) with presets and bass/tilt controls.
 - **Picks up where you left off.** The queue, the track and the position are restored when you reopen the app.
 - **Fast search.** Search by title, artist, album, or a line of the lyrics.
 - **Home-screen widgets** on Android, in 12 layouts.
@@ -78,45 +81,124 @@ There is no account, no ads and no subscription. Your music stays on your device
 ### Android
 
 <p align="center">
-  <img src="media/screenshots/fluid_player_playing.png" width="32%" alt="Now playing" />
-  <img src="media/screenshots/player_lyrics.png" width="32%" alt="Lyrics" />
-  <img src="media/screenshots/player_lyrics_blur.png" width="32%" alt="Lyrics with blur" />
+  <img src="media/screenshots/showcase/player/now_playing.png" width="32%" alt="Now Playing" />
+  <img src="media/screenshots/showcase/player/lyrics_sync.png" width="32%" alt="Word-Synced Lyrics" />
+  <img src="media/screenshots/showcase/main/home.png" width="32%" alt="Home" />
 </p>
 <p align="center">
-  <img src="media/screenshots/home_today_mix.png" width="32%" alt="Home" />
-  <img src="media/screenshots/home_surprise_me.png" width="32%" alt="Surprise Me" />
-  <img src="media/screenshots/home_for_you.png" width="32%" alt="Artists and albums for you" />
+  <img src="media/screenshots/showcase/main/search_results.png" width="32%" alt="Search Results" />
+  <img src="media/screenshots/showcase/main/library.png" width="32%" alt="Library" />
+  <img src="media/screenshots/showcase/account-settings/analyze.png" width="32%" alt="Looper Analyze" />
+</p>
+
+<details>
+<summary><b>Player Styles (13 Styles)</b></summary>
+<br />
+<p align="center">
+  <img src="media/screenshots/showcase/player-styles/01.png" width="32%" alt="Player Style 1" />
+  <img src="media/screenshots/showcase/player-styles/02.png" width="32%" alt="Player Style 2" />
+  <img src="media/screenshots/showcase/player-styles/03.png" width="32%" alt="Player Style 3" />
 </p>
 <p align="center">
-  <img src="media/screenshots/home_artist_pick.png" width="32%" alt="Artist pick" />
-  <img src="media/screenshots/artist.png" width="32%" alt="Artist" />
-  <img src="media/screenshots/album.png" width="32%" alt="Album" />
+  <img src="media/screenshots/showcase/player-styles/04.png" width="32%" alt="Player Style 4" />
+  <img src="media/screenshots/showcase/player-styles/05.png" width="32%" alt="Player Style 5" />
+  <img src="media/screenshots/showcase/player-styles/06.png" width="32%" alt="Player Style 6" />
 </p>
 <p align="center">
-  <img src="media/screenshots/library.png" width="32%" alt="Library" />
-  <img src="media/screenshots/songs.png" width="32%" alt="Songs" />
-  <img src="media/screenshots/search.png" width="32%" alt="Search" />
+  <img src="media/screenshots/showcase/player-styles/07.png" width="32%" alt="Player Style 7" />
+  <img src="media/screenshots/showcase/player-styles/08.png" width="32%" alt="Player Style 8" />
+  <img src="media/screenshots/showcase/player-styles/09.png" width="32%" alt="Player Style 9" />
 </p>
 <p align="center">
-  <img src="media/screenshots/favorites.png" width="32%" alt="Favorites" />
-  <img src="media/screenshots/albums.png" width="32%" alt="Albums" />
-  <img src="media/screenshots/recently_played.png" width="32%" alt="Recently played" />
+  <img src="media/screenshots/showcase/player-styles/10.png" width="32%" alt="Player Style 10" />
+  <img src="media/screenshots/showcase/player-styles/11.png" width="32%" alt="Player Style 11" />
+  <img src="media/screenshots/showcase/player-styles/12.png" width="32%" alt="Player Style 12" />
 </p>
 <p align="center">
-  <img src="media/screenshots/analyze.png" width="32%" alt="Looper Analyze" />
-  <img src="media/screenshots/account.png" width="32%" alt="Account" />
-  <img src="media/screenshots/about.png" width="32%" alt="About" />
+  <img src="media/screenshots/showcase/player-styles/13.png" width="32%" alt="Player Style 13" />
+  <img src="media/screenshots/showcase/player-styles/picker.png" width="32%" alt="Player Style Picker" />
+</p>
+</details>
+
+<details>
+<summary><b>Lyrics Styles (12 Styles)</b></summary>
+<br />
+<p align="center">
+  <img src="media/screenshots/showcase/lyrics-styles/01.png" width="32%" alt="Lyrics Style 1" />
+  <img src="media/screenshots/showcase/lyrics-styles/02.png" width="32%" alt="Lyrics Style 2" />
+  <img src="media/screenshots/showcase/lyrics-styles/03.png" width="32%" alt="Lyrics Style 3" />
 </p>
 <p align="center">
-  <img src="media/screenshots/settings.png" width="32%" alt="Settings" />
-  <img src="media/screenshots/settings_player_interface.png" width="32%" alt="Player interface settings" />
-  <img src="media/screenshots/settings_now_playing.png" width="32%" alt="Now playing settings" />
+  <img src="media/screenshots/showcase/lyrics-styles/04.png" width="32%" alt="Lyrics Style 4" />
+  <img src="media/screenshots/showcase/lyrics-styles/05.png" width="32%" alt="Lyrics Style 5" />
+  <img src="media/screenshots/showcase/lyrics-styles/06.png" width="32%" alt="Lyrics Style 6" />
 </p>
 <p align="center">
-  <img src="media/screenshots/settings_miscellaneous.png" width="32%" alt="Miscellaneous settings" />
-  <img src="media/screenshots/card_style.png" width="32%" alt="Card style" />
-  <img src="media/screenshots/fluid_player.png" width="32%" alt="Fluid player" />
+  <img src="media/screenshots/showcase/lyrics-styles/07.png" width="32%" alt="Lyrics Style 7" />
+  <img src="media/screenshots/showcase/lyrics-styles/08.png" width="32%" alt="Lyrics Style 8" />
+  <img src="media/screenshots/showcase/lyrics-styles/09.png" width="32%" alt="Lyrics Style 9" />
 </p>
+<p align="center">
+  <img src="media/screenshots/showcase/lyrics-styles/10.png" width="32%" alt="Lyrics Style 10" />
+  <img src="media/screenshots/showcase/lyrics-styles/11.png" width="32%" alt="Lyrics Style 11" />
+  <img src="media/screenshots/showcase/lyrics-styles/12.png" width="32%" alt="Lyrics Style 12" />
+</p>
+</details>
+
+<details>
+<summary><b>Player Features &amp; Sheets</b></summary>
+<br />
+<p align="center">
+  <img src="media/screenshots/showcase/player/queue.png" width="32%" alt="Queue" />
+  <img src="media/screenshots/showcase/player/sleep_timer.png" width="32%" alt="Sleep Timer" />
+  <img src="media/screenshots/showcase/player/lyrics_fullscreen.png" width="32%" alt="Full-Screen Lyrics" />
+</p>
+<p align="center">
+  <img src="media/screenshots/showcase/player/player_menu.png" width="32%" alt="Player Menu" />
+  <img src="media/screenshots/showcase/player/more_options.png" width="32%" alt="More Options" />
+  <img src="media/screenshots/showcase/player/about_song.png" width="32%" alt="About Song" />
+</p>
+</details>
+
+<details>
+<summary><b>Search, Songs &amp; Library Collections</b></summary>
+<br />
+<p align="center">
+  <img src="media/screenshots/showcase/main/search.png" width="32%" alt="Search" />
+  <img src="media/screenshots/showcase/main/songs.png" width="32%" alt="Songs" />
+  <img src="media/screenshots/showcase/library/favorites.png" width="32%" alt="Favorites" />
+</p>
+<p align="center">
+  <img src="media/screenshots/showcase/library/playlists.png" width="32%" alt="Playlists" />
+  <img src="media/screenshots/showcase/library/artists.png" width="32%" alt="Artists" />
+  <img src="media/screenshots/showcase/library/albums.png" width="32%" alt="Albums" />
+</p>
+<p align="center">
+  <img src="media/screenshots/showcase/library/album_detail.png" width="32%" alt="Album Detail" />
+  <img src="media/screenshots/showcase/library/folders.png" width="32%" alt="Folders" />
+  <img src="media/screenshots/showcase/library/genres.png" width="32%" alt="Genres" />
+</p>
+</details>
+
+<details>
+<summary><b>Account, About &amp; Settings</b></summary>
+<br />
+<p align="center">
+  <img src="media/screenshots/showcase/account-settings/account.png" width="32%" alt="Account" />
+  <img src="media/screenshots/showcase/account-settings/about.png" width="32%" alt="About" />
+  <img src="media/screenshots/showcase/account-settings/settings.png" width="32%" alt="Settings" />
+</p>
+<p align="center">
+  <img src="media/screenshots/showcase/account-settings/settings_interface.png" width="32%" alt="Player Interface Settings" />
+  <img src="media/screenshots/showcase/account-settings/settings_now_playing.png" width="32%" alt="Now Playing Settings" />
+  <img src="media/screenshots/showcase/account-settings/settings_lyrics.png" width="32%" alt="Lyrics Settings" />
+</p>
+<p align="center">
+  <img src="media/screenshots/showcase/account-settings/settings_playback.png" width="32%" alt="Playback &amp; Audio Settings" />
+  <img src="media/screenshots/showcase/account-settings/settings_library.png" width="32%" alt="Music Management Settings" />
+  <img src="media/screenshots/showcase/account-settings/settings_misc.png" width="32%" alt="Miscellaneous Settings" />
+</p>
+</details>
 
 ### Desktop (Linux and Windows)
 
@@ -312,6 +394,8 @@ Looper is free and open source. If you enjoy it, you can help by starring the re
 ## License
 
 This project is licensed under the GPL-3.0 License.
+
+If you fork, redistribute, or build another copy of LooperPlayer, please give credit to **[LooperPlayer](https://github.com/sthrnilshaaa/looper)** in your README and keep the GPL-3.0 license intact.
 
 ---
 
