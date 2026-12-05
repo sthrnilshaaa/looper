@@ -225,7 +225,16 @@ There is no account, no ads and no subscription. Your music stays on your device
 
 <table>
   <tr>
-    <td align="center" width="50%">
+    <td align="center" width="33%">
+      <a href="https://youtu.be/5oWwNpRnNFQ">
+        <img src="https://i.ytimg.com/vi/5oWwNpRnNFQ/hqdefault.jpg" width="100%" alt="Looper 3.0 is here – Looper Music (online) &amp; Looper Player (local)" />
+      </a>
+      <br />
+      <b><a href="https://youtu.be/5oWwNpRnNFQ">Looper 3.0 is here – Looper Music &amp; Looper Player</a></b>
+      <br />
+      by <a href="https://www.youtube.com/@TechWithNeelshy">Neelesh Suthar</a>
+    </td>
+    <td align="center" width="33%">
       <a href="https://youtu.be/KnoETY34sgk">
         <img src="https://i.ytimg.com/vi/KnoETY34sgk/hqdefault.jpg" width="100%" alt="10 Mejores APLICACIONES Android 2026 by YouTutosJeff" />
       </a>
@@ -234,7 +243,7 @@ There is no account, no ads and no subscription. Your music stays on your device
       <br />
       by <a href="https://www.youtube.com/@YouTutosJeff">YouTutosJeff</a>
     </td>
-    <td align="center" width="50%">
+    <td align="center" width="33%">
       <a href="https://youtu.be/t8LsCkGY9-4">
         <img src="https://i.ytimg.com/vi/t8LsCkGY9-4/hqdefault.jpg" width="100%" alt="Introducing Looper Player" />
       </a>
