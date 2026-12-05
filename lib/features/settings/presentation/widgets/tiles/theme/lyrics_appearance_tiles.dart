@@ -9,12 +9,15 @@ class LyricsFollowPlayerBackgroundTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.layers),
       title: Text(l10n.lyricsFollowPlayerBackground, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.lyricsFollowPlayerBackgroundDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(
+          l10n.lyricsFollowPlayerBackgroundDesc,
+          style: _tileSubtitleStyle(),
+        ),
       ),
       value: !settings.lyricsOwnBackground,
       onChanged: (value) => ref
@@ -24,72 +27,90 @@ class LyricsFollowPlayerBackgroundTile extends ConsumerWidget {
   }
 }
 
-class EnableLyricsGradientTile extends ConsumerWidget {
-  const EnableLyricsGradientTile({super.key});
+/// Lyrics background picker: Plain, Accent gradient, Artwork colours or
+/// Blurred artwork. Replaces three switches whose combinations silently
+/// overrode each other; it writes the same three fields.
+class LyricsBackgroundTile extends ConsumerWidget
+    implements SettingsStandaloneCard {
+  const LyricsBackgroundTile({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
-      secondary: const Icon(LucideIcons.sparkles),
-      title: Text(l10n.enableLyricsGradient, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.enableLyricsGradientDesc,
-        style: _tileSubtitleStyle(),
-      ),
-      value: settings.enableLyricsGradient,
-      onChanged: (value) {
-        ref.read(settingsProvider.notifier).updateEnableLyricsGradient(value);
-      },
+    final current = ref.watch(settingsProvider.select((s) => s.lyricsBgKind));
+    return BackgroundThumbPicker(
+      title: l10n.lyricsBackground,
+      labels: [
+        l10n.lyricsBgPlain,
+        l10n.lyricsBgAccentGradient,
+        l10n.lyricsBgArtworkColors,
+        l10n.lyricsBgBlurredArtwork,
+      ],
+      current: current.index,
+      onPick: (i) => ref
+          .read(settingsProvider.notifier)
+          .updateLyricsBackground(LyricsBgKind.values[i]),
+      painter: _LyricsBgThumbPainter.new,
     );
   }
 }
 
-class AmbientLyricsBgTile extends ConsumerWidget {
-  const AmbientLyricsBgTile({super.key});
+/// Lyric lines over each background: black, an accent wash, artwork
+/// colours, or a blurred, dimmed cover.
+class _LyricsBgThumbPainter extends CustomPainter {
+  const _LyricsBgThumbPainter(this.kind);
+
+  final int kind;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
-      secondary: const Icon(LucideIcons.music),
-      title: Text(l10n.ambientColorBackground, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.ambientColorBackgroundDesc,
-        style: _tileSubtitleStyle(),
-      ),
-      value: settings.ambientColorBackground,
-      onChanged: (value) {
-        ref.read(settingsProvider.notifier).updateAmbientColorBackground(value);
-      },
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final shape = RRect.fromRectAndCorners(
+      rect,
+      topLeft: const Radius.circular(AppRadius.xxl),
+      topRight: const Radius.circular(AppRadius.xxl),
     );
+    final Paint bg = switch (kind) {
+      0 => Paint()..color = Colors.black,
+      1 =>
+        Paint()
+          ..shader = const RadialGradient(
+            center: Alignment(0, -0.6),
+            radius: 1.1,
+            colors: [Color(0xFF6A2F80), AppColors.grey18],
+          ).createShader(rect),
+      2 =>
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF8A3B5C), Color(0xFF3B4F8A), Color(0xFF2E6B5A)],
+          ).createShader(rect),
+      _ =>
+        Paint()
+          ..shader = const RadialGradient(
+            center: Alignment(-0.3, -0.4),
+            radius: 0.9,
+            colors: [Color(0xFF7A5A3A), Color(0xFF3A2C22), Color(0xFF1C1814)],
+          ).createShader(rect),
+    };
+    canvas.drawRRect(shape, bg);
+    void line(double y, double w, double alpha) => canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(12, y, w, 6),
+        const Radius.circular(AppRadius.xxs),
+      ),
+      Paint()..color = Colors.white.withValues(alpha: alpha),
+    );
+    line(26, 52, 0.25);
+    line(40, 68, 0.25);
+    line(98, 75, 0.9);
+    line(112, 50, 0.9);
+    line(132, 60, 0.25);
   }
-}
-
-class BlurredArtworkLyricsTile extends ConsumerWidget {
-  const BlurredArtworkLyricsTile({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context)!;
-    final settings = ref.watch(settingsProvider);
-    return SwitchListTile(
-      secondary: const Icon(LucideIcons.image),
-      title: Text(l10n.blurredArtworkForLyrics, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.blurredArtworkForLyricsDesc,
-        style: _tileSubtitleStyle(),
-      ),
-      value: settings.blurredArtworkForLyrics,
-      onChanged: (value) {
-        ref
-            .read(settingsProvider.notifier)
-            .updateBlurredArtworkForLyrics(value);
-      },
-    );
-  }
+  bool shouldRepaint(_LyricsBgThumbPainter old) => old.kind != kind;
 }
 
 class DynamicColorActiveLyricsTile extends ConsumerWidget {
@@ -99,12 +120,12 @@ class DynamicColorActiveLyricsTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.palette),
       title: Text(l10n.dynamicColorActiveLyrics, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.dynamicColorActiveLyricsDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.dynamicColorActiveLyricsDesc, style: _tileSubtitleStyle()),
       ),
       value: settings.dynamicColorActiveLyrics,
       onChanged: (value) {
@@ -124,10 +145,13 @@ class LyricsLineGroupingTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.listCollapse),
       title: Text(l10n.lyricsLineGrouping, style: _tileTitleStyle()),
-      subtitle: Text(l10n.lyricsLineGroupingDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.lyricsLineGroupingDesc, style: _tileSubtitleStyle()),
+      ),
       value: !settings.lyricsNoLineGrouping,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateLyricsLineGrouping(value);
@@ -143,12 +167,12 @@ class LyricsTranslationTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.languages),
       title: Text(l10n.showLyricsTranslation, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.showLyricsTranslationDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.showLyricsTranslationDesc, style: _tileSubtitleStyle()),
       ),
       value: settings.showLyricsTranslation,
       onChanged: (value) {
@@ -165,12 +189,12 @@ class LyricsRomanizationTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.type),
       title: Text(l10n.showLyricsRomanization, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.showLyricsRomanizationDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.showLyricsRomanizationDesc, style: _tileSubtitleStyle()),
       ),
       value: settings.showLyricsRomanization,
       onChanged: (value) {
@@ -182,7 +206,8 @@ class LyricsRomanizationTile extends ConsumerWidget {
 
 /// Slider for how see-through the lyric lines around the playing one are,
 /// from solid to faint.
-class InactiveLyricsOpacityTile extends ConsumerWidget {
+class InactiveLyricsOpacityTile extends ConsumerWidget
+    implements SettingsStandaloneCard {
   const InactiveLyricsOpacityTile({super.key});
 
   @override
@@ -201,6 +226,43 @@ class InactiveLyricsOpacityTile extends ConsumerWidget {
       onChanged: (val) => ref
           .read(settingsProvider.notifier)
           .updateInactiveLyricsOpacity(val / 100.0),
+      expandedChild: const ActiveLyricsPreview(),
+    );
+  }
+}
+
+/// One card for how lyric lines look: Dynamic Color Active Line, its
+/// intensity, the inactive opacity and a preview of both lines under them.
+class ActiveLyricsCard extends ConsumerWidget
+    implements SettingsStandaloneCard {
+  const ActiveLyricsCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    final colorRow = settings.showActiveLyricsColorRow;
+    return SettingsCardBox(
+      child: SettingsNested(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (colorRow) ...[
+              const SizedBox(height: AppSpacing.s6),
+              const DynamicColorActiveLyricsTile(),
+              if (!activeLyricsIsWhite(settings))
+                const ActiveLyricsIntensityTile(),
+              const Divider(
+                height: 1,
+                indent: 20,
+                endIndent: 20,
+                color: kSettingsSubDivider,
+              ),
+            ],
+            const InactiveLyricsOpacityTile(),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -218,26 +280,20 @@ class ActiveLyricsIntensityTile extends ConsumerWidget {
         ? 0.35
         : settings.activeLyricsIntensity;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SettingsSliderTile(
-          icon: LucideIcons.sunMedium,
-          title: l10n.activeLyricsIntensity,
-          subtitle: l10n.activeLyricsIntensityDesc,
-          value: intensity * 100,
-          min: 0.0,
-          max: 100.0,
-          divisions: 100,
-          suffix: '%',
-          onChanged: (val) {
-            ref
-                .read(settingsProvider.notifier)
-                .updateActiveLyricsIntensity(val / 100.0);
-          },
-        ),
-        const ActiveLyricsPreview(),
-      ],
+    return SettingsSliderTile(
+      icon: LucideIcons.sunMedium,
+      title: l10n.activeLyricsIntensity,
+      subtitle: l10n.activeLyricsIntensityDesc,
+      value: intensity * 100,
+      min: 0.0,
+      max: 100.0,
+      divisions: 100,
+      suffix: '%',
+      onChanged: (val) {
+        ref
+            .read(settingsProvider.notifier)
+            .updateActiveLyricsIntensity(val / 100.0);
+      },
     );
   }
 }
@@ -251,26 +307,36 @@ class ActiveLyricsPreview extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
+    final intensity = settings.activeLyricsIntensity.isNaN
+        ? 0.35
+        : settings.activeLyricsIntensity.clamp(0.0, 1.0);
     // Same color the lyrics screen uses.
     final previewColor = activeLyricsColor(
       settings,
       accent: Theme.of(context).colorScheme.primary,
     );
     final previewStyle = AppFonts.getLyricsStyle(
-      useNewFontLyrics: settings.useNewFontLyrics,
+      // The family null-checks itself: null = the style's font (Text panel).
+      useNewFontLyrics: true,
       family: settings.customFontFamilyLyrics,
       weightDelta: settings.customFontWeightLyricsDelta,
-      activeWeightDelta: settings.activeLyricsFontWeightDelta,
+      activeWeightDelta: 0,
+      fontWeight: lyricsWeightOverrideOf(settings),
       isActive: true,
       fontSize: 18,
       height: 1.2,
     );
+    // Full width of the card, under the slider above it.
     return Container(
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: AppSpacing.s18),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s16,
+        vertical: AppSpacing.s14,
+      ),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -283,15 +349,15 @@ class ActiveLyricsPreview extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.s6),
           Text(
             l10n.activeLyricsIntensityPreviewActive,
             style: previewStyle.copyWith(
               color: previewColor,
               shadows: [
                 Shadow(
-                  color: previewColor.withValues(alpha: 0.3),
-                  blurRadius: 20,
+                  color: previewColor.withValues(alpha: 0.1 + 0.5 * intensity),
+                  blurRadius: 12 + 16 * intensity,
                   offset: const Offset(0, 4),
                 ),
               ],
@@ -321,12 +387,15 @@ class LyricsAlignmentTile extends ConsumerWidget {
         ref.read(settingsProvider.notifier).updateLyricsAlignment(alignment);
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeInOut,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        duration: AppDurations.medium1,
+        curve: AppCurves.inOut,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s12,
+          vertical: AppSpacing.s8,
+        ),
         decoration: BoxDecoration(
           color: isSelected ? accentColor : Colors.transparent,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(AppRadius.xxl),
         ),
         child: Icon(
           icon,
@@ -342,16 +411,18 @@ class LyricsAlignmentTile extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
     final tile = ListTile(
-      leading: const Icon(LucideIcons.alignCenter),
       title: Text(l10n.lyricsAlignment, style: _tileTitleStyle()),
-      subtitle: Text(l10n.lyricsAlignmentDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.lyricsAlignmentDesc, style: _tileSubtitleStyle()),
+      ),
       trailing: Container(
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(AppRadius.xxl),
           border: Border.all(color: Colors.white10, width: 0.5),
         ),
-        padding: const EdgeInsets.all(2),
+        padding: const EdgeInsets.all(AppSpacing.s2),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -388,7 +459,12 @@ class LyricsAlignmentTile extends ConsumerWidget {
       children: [
         tile,
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.s20,
+            0,
+            AppSpacing.s20,
+            AppSpacing.s12,
+          ),
           child: LyricsAlignmentPreview(
             alignment: settings.lyricsAlignment,
             accent: settings.accent,
@@ -401,7 +477,7 @@ class LyricsAlignmentTile extends ConsumerWidget {
 
 /// Lyrics screen style card in Settings -> Lyrics: shows a horizontal strip of
 /// all 12 styles and opens the full-screen [LyricsStylePickerScreen] preview.
-class LyricsStyleTile extends ConsumerWidget {
+class LyricsStyleTile extends ConsumerWidget implements SettingsStandaloneCard {
   const LyricsStyleTile({super.key});
 
   @override
@@ -413,133 +489,75 @@ class LyricsStyleTile extends ConsumerWidget {
     final accent = Theme.of(context).colorScheme.primary;
     final currentLabel = lyricsStyleLabel(l10n, current);
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.fromLTRB(21, 20, 20, 20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF101010),
-        borderRadius: BorderRadius.circular(15),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => openLyricsStylePicker(context),
-            child: SizedBox(
-              height: 22,
-              child: Row(
-                children: [
-                  const Icon(
-                    LucideIcons.sparkles,
-                    color: Colors.white,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
+    return SettingsPickerCard(
+      title: l10n.lyricsStyle,
+      value: currentLabel,
+      // Thumbnails run off the card's bottom edge, as Player Styles.
+      bottomPadding: 0,
+      onTitleTap: () => openLyricsStylePicker(context),
+      child: SizedBox(
+        height: 140,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(left: AppSpacing.s21),
+          itemCount: LyricsScreenStyle.values.length,
+          separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.s22),
+          itemBuilder: (context, i) {
+            final s = LyricsScreenStyle.values[i];
+            final selected = s == current;
+            return Semantics(
+              button: true,
+              selected: selected,
+              label: lyricsStyleLabel(l10n, s),
+              child: GestureDetector(
+                onTap: () {
+                  AppHaptics.selection();
+                  ref.read(settingsProvider.notifier).updateLyricsStyle(s.name);
+                },
+                child: SizedBox(
+                  width: 99,
+                  child: OverflowBox(
+                    alignment: Alignment.topCenter,
+                    maxHeight: double.infinity,
+                    child: Container(
+                      width: 99,
+                      height: 150,
+                      decoration: BoxDecoration(
+                        color: s == LyricsScreenStyle.oled
+                            ? Colors.black
+                            : AppColors.grey26,
+                        borderRadius: AppRadius.sheetTop,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
+                        fit: StackFit.expand,
                         children: [
-                          TextSpan(text: '${l10n.lyricsStyle} › '),
-                          TextSpan(
-                            text: currentLabel,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.35),
-                            ),
-                          ),
-                        ],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFonts.jostStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(
-                    LucideIcons.chevronRight,
-                    color: Colors.white,
-                    size: 18,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Container(height: 1, color: const Color(0x05FFFFFF)),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 112,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: LyricsScreenStyle.values.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (context, i) {
-                final s = LyricsScreenStyle.values[i];
-                final selected = s == current;
-                final label = lyricsStyleLabel(l10n, s);
-                return SizedBox(
-                  width: 66,
-                  child: GestureDetector(
-                    onTap: () {
-                      AppHaptics.selection();
-                      ref
-                          .read(settingsProvider.notifier)
-                          .updateLyricsStyle(s.name);
-                    },
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          width: 64,
-                          height: 84,
-                          decoration: BoxDecoration(
-                            color: s == LyricsScreenStyle.oled
-                                ? Colors.black
-                                : const Color(0xFF14151B),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: selected
-                                  ? Colors.white
-                                  : Colors.white.withValues(alpha: 0.1),
-                              width: selected ? 2 : 1,
-                            ),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: LyricsStyleSkeleton(
+                          LyricsStyleSkeleton(
                             style: s,
                             accent: accent,
                             selected: selected,
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: AppFonts.jostStyle(
-                            color: selected
-                                ? Colors.white
-                                : Colors.white.withValues(alpha: 0.48),
-                            fontSize: 11,
-                            fontWeight: selected
-                                ? FontWeight.w600
-                                : FontWeight.w400,
+                          Center(
+                            child: AnimatedScale(
+                              scale: selected ? 1 : 0.6,
+                              duration: AppDurations.short4,
+                              curve: AppCurves.overshoot,
+                              child: AnimatedOpacity(
+                                opacity: selected ? 1 : 0,
+                                duration: AppDurations.short4,
+                                child: const SettingsCheckBadge(),
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                );
-              },
-            ),
-          ),
-        ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -548,7 +566,8 @@ class LyricsStyleTile extends ConsumerWidget {
 /// Neutral-chrome "Lyrics text" customization panel (Font, Weight, Italic,
 /// Size, Line spacing, Alignment, Case, and Reset to style defaults).
 /// "Auto" values defer to the active style's [LyricsTextSpec].
-class LyricsTextPanelTile extends ConsumerWidget {
+class LyricsTextPanelTile extends ConsumerWidget
+    implements SettingsStandaloneCard {
   final bool compact;
   const LyricsTextPanelTile({super.key, this.compact = false});
 
@@ -576,11 +595,13 @@ class LyricsTextPanelTile extends ConsumerWidget {
           onTap();
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          duration: AppDurations.short3,
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.s8),
           decoration: BoxDecoration(
-            color: selected ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
+            color: selected
+                ? Colors.white.withValues(alpha: 0.1)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.ml),
           ),
           alignment: Alignment.center,
           child: Text(
@@ -588,9 +609,9 @@ class LyricsTextPanelTile extends ConsumerWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppFonts.settingsStyle(
-              color: selected ? Colors.black : Colors.white70,
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? Colors.white : AppColors.grey80,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
@@ -598,15 +619,8 @@ class LyricsTextPanelTile extends ConsumerWidget {
     );
 
     Widget sectionHeader(String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        text,
-        style: AppFonts.settingsStyle(
-          color: Colors.white54,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+      padding: const EdgeInsets.only(bottom: AppSpacing.s10),
+      child: Text(text, style: kSettingsRowSubtitle),
     );
 
     final fontChoices = <(String?, String)>[
@@ -614,293 +628,257 @@ class LyricsTextPanelTile extends ConsumerWidget {
       for (final f in AppFonts.selectableFamilies) (f, f),
     ];
 
-    return Container(
-      margin: compact
-          ? EdgeInsets.zero
-          : const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: compact
-            ? Colors.white.withValues(alpha: 0.04)
-            : const Color(0xFF101010),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            l10n.lyricsTextSection,
-            style: AppFonts.settingsStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Font 3-column grid
-          sectionHeader(l10n.lyricsTextFont),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: fontChoices.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1.55,
-            ),
-            itemBuilder: (context, i) {
-              final (family, label) = fontChoices[i];
-              final selected = settings.customFontFamilyLyrics == family;
-              return GestureDetector(
-                onTap: () {
-                  AppHaptics.selection();
-                  notifier.updateCustomFontFamilyLyrics(family);
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 6,
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: AppSpacing.s24,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(l10n.lyricsTextSection, style: kSettingsRowTitle),
+              ),
+              Semantics(
+                button: true,
+                label: l10n.lyricsTextReset,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () {
+                    AppHaptics.medium();
+                    notifier.resetLyricsTextToDefaults();
+                  },
+                  child: const Icon(
+                    LucideIcons.rotateCcw,
+                    color: Colors.white,
+                    size: 22,
                   ),
-                  decoration: BoxDecoration(
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.s16),
+
+        // Font 3-column grid
+        sectionHeader(l10n.lyricsTextFont),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: fontChoices.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 1.55,
+          ),
+          itemBuilder: (context, i) {
+            final (family, label) = fontChoices[i];
+            final selected = settings.customFontFamilyLyrics == family;
+            return GestureDetector(
+              onTap: () {
+                AppHaptics.selection();
+                notifier.updateCustomFontFamilyLyrics(family);
+              },
+              child: AnimatedContainer(
+                duration: AppDurations.short3,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.s6,
+                  vertical: AppSpacing.s6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.grey26,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(
                     color: selected
-                        ? Colors.white
-                        : Colors.white.withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: selected
-                          ? Colors.white
-                          : Colors.white.withValues(alpha: 0.06),
+                        ? Colors.white.withValues(alpha: 0.2)
+                        : Colors.transparent,
+                    width: 2,
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      family == null ? '✦' : 'Aa',
+                      style: family == null
+                          ? AppFonts.settingsStyle(
+                              color: selected ? Colors.white : AppColors.grey80,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            )
+                          : AppFonts.familyStyle(
+                              family,
+                              color: selected ? Colors.white : AppColors.grey80,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                     ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        family == null ? '✦' : 'Aa',
-                        style: family == null
-                            ? AppFonts.settingsStyle(
-                                color: selected ? Colors.black : Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              )
-                            : AppFonts.familyStyle(
-                                family,
-                                color: selected ? Colors.black : Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
+                    const SizedBox(height: AppSpacing.s2),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: AppFonts.settingsStyle(
+                        color: selected ? Colors.white : AppColors.grey80,
+                        fontSize: 10,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: AppFonts.settingsStyle(
-                          color: selected ? Colors.black87 : Colors.white54,
-                          fontSize: 10,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              );
-            },
-          ),
-          const SizedBox(height: 16),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: AppSpacing.s16),
 
-          // Weight 5-way segmented control
-          sectionHeader(l10n.lyricsTextWeight),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                segButton(
-                  label: l10n.lyricsTextAuto,
-                  selected: settings.lyricsWeightOverride == 0,
-                  onTap: () => notifier.updateLyricsWeightOverride(0),
-                ),
-                segButton(
-                  label: l10n.lyricsTextWeightLight,
-                  selected: settings.lyricsWeightOverride == 300,
-                  onTap: () => notifier.updateLyricsWeightOverride(300),
-                ),
-                segButton(
-                  label: l10n.lyricsTextWeightMed,
-                  selected: settings.lyricsWeightOverride == 500,
-                  onTap: () => notifier.updateLyricsWeightOverride(500),
-                ),
-                segButton(
-                  label: l10n.lyricsTextWeightBold,
-                  selected: settings.lyricsWeightOverride == 700,
-                  onTap: () => notifier.updateLyricsWeightOverride(700),
-                ),
-                segButton(
-                  label: l10n.lyricsTextWeightHeavy,
-                  selected: settings.lyricsWeightOverride == 800,
-                  onTap: () => notifier.updateLyricsWeightOverride(800),
-                ),
-              ],
-            ),
+        // Weight 5-way segmented control
+        sectionHeader(l10n.lyricsTextWeight),
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.s3),
+          decoration: BoxDecoration(
+            color: AppColors.grey26,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
-          const SizedBox(height: 12),
-
-          // Italic switch
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(l10n.lyricsTextItalic, style: _tileTitleStyle()),
-            value: settings.lyricsItalic,
-            activeThumbColor: Colors.black,
-            activeTrackColor: Colors.white,
-            onChanged: (v) => notifier.updateLyricsItalic(v),
-          ),
-          const SizedBox(height: 6),
-
-          // Size slider
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Row(
             children: [
-              Text(l10n.lyricsTextSize, style: _tileTitleStyle()),
-              Text(
-                '${(fontScale * 100).round()}%',
-                style: _tileSubtitleStyle(),
+              segButton(
+                label: l10n.lyricsTextAuto,
+                selected: settings.lyricsWeightOverride == 0,
+                onTap: () => notifier.updateLyricsWeightOverride(0),
+              ),
+              segButton(
+                label: l10n.lyricsTextWeightLight,
+                selected: settings.lyricsWeightOverride == 300,
+                onTap: () => notifier.updateLyricsWeightOverride(300),
+              ),
+              segButton(
+                label: l10n.lyricsTextWeightMed,
+                selected: settings.lyricsWeightOverride == 500,
+                onTap: () => notifier.updateLyricsWeightOverride(500),
+              ),
+              segButton(
+                label: l10n.lyricsTextWeightBold,
+                selected: settings.lyricsWeightOverride == 700,
+                onTap: () => notifier.updateLyricsWeightOverride(700),
+              ),
+              segButton(
+                label: l10n.lyricsTextWeightHeavy,
+                selected: settings.lyricsWeightOverride == 800,
+                onTap: () => notifier.updateLyricsWeightOverride(800),
               ),
             ],
           ),
-          Slider(
-            value: fontScale,
-            min: 0.8,
-            max: 1.3,
-            divisions: 10,
-            activeColor: Colors.white,
-            inactiveColor: Colors.white24,
-            onChanged: (v) => notifier.updateLyricsFontScale(v),
-          ),
+        ),
+        const SizedBox(height: AppSpacing.s12),
 
-          // Line spacing slider
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        // Italic switch
+        SettingsSwitchTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.lyricsTextItalic, style: _tileTitleStyle()),
+          value: settings.lyricsItalic,
+          onChanged: (v) => notifier.updateLyricsItalic(v),
+        ),
+        const SizedBox(height: AppSpacing.s6),
+
+        const SizedBox(height: AppSpacing.s4),
+        Text(l10n.lyricsTextSize, style: kSettingsRowTitle),
+        const SizedBox(height: AppSpacing.s12),
+        SettingsSlider(
+          value: fontScale,
+          min: 0.8,
+          max: 1.3,
+          divisions: 10,
+          valueText: '${(fontScale * 100).round()}%',
+          onChanged: (v) => notifier.updateLyricsFontScale(v),
+        ),
+        const SizedBox(height: AppSpacing.s18),
+        Text(l10n.lyricsTextLineSpacing, style: kSettingsRowTitle),
+        const SizedBox(height: AppSpacing.s12),
+        SettingsSlider(
+          value: lineSpacing,
+          min: 0.9,
+          max: 1.5,
+          divisions: 12,
+          valueText: '${lineSpacing.toStringAsFixed(2)}×',
+          onChanged: (v) => notifier.updateLyricsLineSpacing(v),
+        ),
+        const SizedBox(height: AppSpacing.s18),
+
+        // Alignment 4-way
+        sectionHeader(l10n.lyricsTextAlignment),
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.s3),
+          decoration: BoxDecoration(
+            color: AppColors.grey26,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+          ),
+          child: Row(
             children: [
-              Text(l10n.lyricsTextLineSpacing, style: _tileTitleStyle()),
-              Text(
-                '${lineSpacing.toStringAsFixed(2)}×',
-                style: _tileSubtitleStyle(),
+              segButton(
+                label: l10n.lyricsTextAuto,
+                selected: settings.lyricsAlignment == 'auto',
+                onTap: () => notifier.updateLyricsAlignment('auto'),
+              ),
+              segButton(
+                label: l10n.lyricsTextAlignLeft,
+                selected: settings.lyricsAlignment == 'left',
+                onTap: () => notifier.updateLyricsAlignment('left'),
+              ),
+              segButton(
+                label: l10n.lyricsTextAlignCenter,
+                selected: settings.lyricsAlignment == 'center',
+                onTap: () => notifier.updateLyricsAlignment('center'),
+              ),
+              segButton(
+                label: l10n.lyricsTextAlignRight,
+                selected: settings.lyricsAlignment == 'right',
+                onTap: () => notifier.updateLyricsAlignment('right'),
               ),
             ],
           ),
-          Slider(
-            value: lineSpacing,
-            min: 0.9,
-            max: 1.5,
-            divisions: 12,
-            activeColor: Colors.white,
-            inactiveColor: Colors.white24,
-            onChanged: (v) => notifier.updateLyricsLineSpacing(v),
-          ),
-          const SizedBox(height: 8),
+        ),
+        const SizedBox(height: AppSpacing.s14),
 
-          // Alignment 4-way
-          sectionHeader(l10n.lyricsTextAlignment),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                segButton(
-                  label: l10n.lyricsTextAuto,
-                  selected: settings.lyricsAlignment == 'auto',
-                  onTap: () => notifier.updateLyricsAlignment('auto'),
-                ),
-                segButton(
-                  label: l10n.lyricsTextAlignLeft,
-                  selected: settings.lyricsAlignment == 'left',
-                  onTap: () => notifier.updateLyricsAlignment('left'),
-                ),
-                segButton(
-                  label: l10n.lyricsTextAlignCenter,
-                  selected: settings.lyricsAlignment == 'center',
-                  onTap: () => notifier.updateLyricsAlignment('center'),
-                ),
-                segButton(
-                  label: l10n.lyricsTextAlignRight,
-                  selected: settings.lyricsAlignment == 'right',
-                  onTap: () => notifier.updateLyricsAlignment('right'),
-                ),
-              ],
-            ),
+        // Case 3-way
+        sectionHeader(l10n.lyricsTextCase),
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.s3),
+          decoration: BoxDecoration(
+            color: AppColors.grey26,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
-          const SizedBox(height: 14),
-
-          // Case 3-way
-          sectionHeader(l10n.lyricsTextCase),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                segButton(
-                  label: 'Aa',
-                  selected: settings.lyricsTextCase == 'auto',
-                  onTap: () => notifier.updateLyricsTextCase('auto'),
-                ),
-                segButton(
-                  label: 'AA',
-                  selected: settings.lyricsTextCase == 'upper',
-                  onTap: () => notifier.updateLyricsTextCase('upper'),
-                ),
-                segButton(
-                  label: 'aa',
-                  selected: settings.lyricsTextCase == 'lower',
-                  onTap: () => notifier.updateLyricsTextCase('lower'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // Reset to style defaults
-          OutlinedButton(
-            onPressed: () {
-              AppHaptics.medium();
-              notifier.resetLyricsTextToDefaults();
-            },
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+          child: Row(
+            children: [
+              segButton(
+                label: 'Aa',
+                selected: settings.lyricsTextCase == 'auto',
+                onTap: () => notifier.updateLyricsTextCase('auto'),
               ),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-            ),
-            child: Text(
-              l10n.lyricsTextReset,
-              style: AppFonts.settingsStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+              segButton(
+                label: 'AA',
+                selected: settings.lyricsTextCase == 'upper',
+                onTap: () => notifier.updateLyricsTextCase('upper'),
               ),
-            ),
+              segButton(
+                label: 'aa',
+                selected: settings.lyricsTextCase == 'lower',
+                onTap: () => notifier.updateLyricsTextCase('lower'),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
+    return compact
+        ? content
+        : SettingsCardBox(
+            padding: const EdgeInsets.all(AppSpacing.s20),
+            child: content,
+          );
   }
 }

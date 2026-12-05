@@ -57,6 +57,19 @@ class AppHaptics {
   static void selection() =>
       _play(const [_Pulse.tick(25, ms: 8, amplitude: 40)], _selectionClick);
 
+  /// A slider detent whose firmness follows [force] (0-1), so a slider can
+  /// feel like it tightens with its value and loosens under a fast drag.
+  static void detent(double force) {
+    final f = force.clamp(0.0, 1.0);
+    _play([
+      _Pulse.click(
+        (12 + 48 * f).round(),
+        ms: (6 + 6 * f).round(),
+        amplitude: (25 + 95 * f).round(),
+      ),
+    ], _selectionClick);
+  }
+
   /// A crisp click when something locks into place (a slider snapping to
   /// zero or a detent).
   static void snap() =>

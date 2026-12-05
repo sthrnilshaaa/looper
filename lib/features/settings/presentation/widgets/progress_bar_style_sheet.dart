@@ -15,6 +15,8 @@ import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'style_sheet_controls.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 void showProgressBarStyleSheet(BuildContext context) {
   showModalBottomSheet(
     context: context,
@@ -90,7 +92,12 @@ class _ProgressBarStyleSheetState
     );
 
     return AppBottomSheetContainer(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s20,
+        AppSpacing.s16,
+        AppSpacing.s20,
+        0,
+      ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.85,
@@ -122,12 +129,12 @@ class _ProgressBarStyleSheetState
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.s12),
             _ProgressPreview(style: d),
             Flexible(
               child: ListView(
                 shrinkWrap: true,
-                padding: const EdgeInsets.only(bottom: 24),
+                padding: const EdgeInsets.only(bottom: AppSpacing.s24),
                 physics: const LooperScrollPhysics(),
                 children: [
                   StyleSectionLabel(l10n.progressWave, accent: accent),
@@ -204,8 +211,8 @@ class _ProgressBarStyleSheetState
                   StyleSectionLabel(l10n.progressThumb, accent: accent),
                   Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 6,
+                      horizontal: AppSpacing.s4,
+                      vertical: AppSpacing.s6,
                     ),
                     child: StyleSegmentedChoice<ProgressThumbStyle>(
                       values: ProgressThumbStyle.values,
@@ -313,10 +320,15 @@ class _ProgressPreviewState extends State<_ProgressPreview>
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 8, 12),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s16,
+        AppSpacing.s14,
+        AppSpacing.s8,
+        AppSpacing.s12,
+      ),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.25),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
         border: Border.all(color: Colors.white10, width: 0.5),
       ),
       child: Row(

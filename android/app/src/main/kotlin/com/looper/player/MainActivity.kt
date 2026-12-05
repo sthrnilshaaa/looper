@@ -154,6 +154,7 @@ class MainActivity : FlutterActivity() {
         volumeChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "get" -> result.success(volumeFraction())
+                "steps" -> result.success(am.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
                 "set" -> {
                     val f = ((call.arguments as? Number)?.toDouble() ?: 0.0).coerceIn(0.0, 1.0)
                     val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -523,6 +524,10 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+
+        val launcherIcons = LauncherIcons(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LauncherIcons.CHANNEL)
+            .setMethodCallHandler(launcherIcons::onMethodCall)
 
         val updateChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATE_CHANNEL)
         inAppUpdater?.onDestroy() // configureFlutterEngine can run again for the same activity

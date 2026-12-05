@@ -1,3 +1,7 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// Pauses the decorative animation in [child] (its tickers, via
@@ -67,6 +71,99 @@ class _PauseWhenOffscreenState extends State<PauseWhenOffscreen> {
     return TickerMode(
       enabled: _visible,
       child: RepaintBoundary(child: widget.child),
+    );
+  }
+}
+
+/// Freezes [child] into a single [ui.Image] snapshot while [moving] is true
+/// and pauses its tickers (`!moving && tickerEnabled`), so scrolling or moving
+/// heavy subtrees (with `BackdropFilter` blurs, `FittedBox`, or animations)
+/// paints a flat GPU texture with zero per-frame blur or animation overhead.
+class FreezeWhileMoving extends StatefulWidget {
+  const FreezeWhileMoving({
+    super.key,
+    required this.moving,
+    required this.child,
+    this.tickerEnabled = true,
+  });
+
+  final ValueListenable<bool> moving;
+  final bool tickerEnabled;
+  final Widget child;
+
+  @override
+  State<FreezeWhileMoving> createState() => _FreezeWhileMovingState();
+}
+
+class _FreezeWhileMovingState extends State<FreezeWhileMoving> {
+  final GlobalKey _boundaryKey = GlobalKey();
+  ui.Image? _frozen;
+  double _frozenRatio = 1;
+  bool _capturing = false;
+
+  ui.Image? _syncFreeze(bool moving) {
+    if (moving && _frozen == null && !_capturing) {
+      _capturing = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _capturing = false;
+        if (!mounted || _frozen != null || !widget.moving.value) return;
+        final box =
+            _boundaryKey.currentContext?.findRenderObject()
+                as RenderRepaintBoundary?;
+        if (box == null || !box.hasSize) return;
+        final ratio = MediaQuery.devicePixelRatioOf(context);
+        try {
+          _frozen = box.toImageSync(pixelRatio: ratio);
+          _frozenRatio = ratio;
+          setState(() {});
+        } catch (_) {}
+      });
+    } else if (!moving && _frozen != null) {
+      _release();
+    }
+    return _frozen;
+  }
+
+  void _release() {
+    final old = _frozen!;
+    _frozen = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  @override
+  void dispose() {
+    if (_frozen != null) _release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.moving,
+      child: widget.child,
+      builder: (context, moving, child) {
+        final frozen = _syncFreeze(moving);
+        return Stack(
+          fit: StackFit.passthrough,
+          children: [
+            Offstage(
+              offstage: frozen != null,
+              child: TickerMode(
+                enabled: !moving && widget.tickerEnabled,
+                child: RepaintBoundary(key: _boundaryKey, child: child!),
+              ),
+            ),
+            if (frozen != null)
+              RawImage(
+                image: frozen,
+                scale: _frozenRatio,
+                alignment: Alignment.topLeft,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.medium,
+              ),
+          ],
+        );
+      },
     );
   }
 }

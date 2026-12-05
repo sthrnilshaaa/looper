@@ -1,6 +1,7 @@
 import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
 import 'dart:io';
 import 'dart:ui';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/services/storage/db_service.dart';
@@ -14,6 +15,7 @@ import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 import 'package:looper_player/ui/widgets/player/player_gradient/animated_player_gradient.dart';
 import 'player_landscape_layout.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
 export 'package:looper_player/ui/android/shell/blurred_background_art.dart'
     show BlurredBackgroundArt;
 
@@ -58,9 +60,9 @@ class PlayerGradientBackground extends StatelessWidget {
               center: Alignment.topCenter,
               radius: 1.6,
               colors: [
-                tint(scheme.primary, 0.55),
-                tint(scheme.primary, 0.28),
-                tint(scheme.primary, 0.14),
+                tint(scheme.primary, 0.62),
+                tint(scheme.primary, 0.38),
+                tint(scheme.primary, 0.22),
               ],
               stops: const [0.0, 0.5, 1.0],
             ),
@@ -117,7 +119,7 @@ class ForegroundAlbumArt extends ConsumerWidget {
         child: AnimatedArtworkWidget(
           mediaSource: mediaSource,
           staticFallback: staticArt,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           fit: BoxFit.cover,
         ),
       );
@@ -192,10 +194,24 @@ class ImmersiveHeroArt extends ConsumerWidget {
 
   /// Scale of the picture inside its box (Studio zooms it while playing).
   final double zoom;
+
+  /// A full-width square pinned to the top of the box, with the square
+  /// motion video (Vista); else the art fills the box.
+  final bool whole;
+
+  /// What [zoom] scales around (Vista: the top centre, so the art stays
+  /// attached to the top edge and spills off both sides, Figma 667).
+  final Alignment zoomAlignment;
+
+  /// The cover swipe: the art (and the neighbour sliding in) follow it.
+  final CoverSwipe? swipe;
   const ImmersiveHeroArt({
     required this.song,
     required this.fadeHeight,
     this.zoom = 1,
+    this.whole = false,
+    this.zoomAlignment = Alignment.center,
+    this.swipe,
     super.key,
   });
 
@@ -203,33 +219,59 @@ class ImmersiveHeroArt extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final double dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
     final String? art = song.artPath;
+    final int cacheWidth = (MediaQuery.sizeOf(context).width * dpr).toInt();
     final Widget staticArt = SizedBox.expand(
       child: OptimizedImage(
         imagePath: art != null && !art.startsWith('http') ? art : null,
         imageUrl: art != null && art.startsWith('http') ? art : null,
         fit: BoxFit.cover,
-        cacheWidth: (MediaQuery.sizeOf(context).width * dpr).toInt(),
+        cacheWidth: cacheWidth,
       ),
     );
+    Widget place(Widget picture) => whole
+        ? Align(
+            alignment: Alignment.topCenter,
+            child: AspectRatio(aspectRatio: 1, child: picture),
+          )
+        : picture;
     final motion = ref
         .watch(animatedArtworkForSongProvider(song))
         .asData
         ?.value;
     final String? source = motion != null && motion.hasMotion
-        ? motion.bestTallMedia ?? motion.bestSquareMedia
+        ? (whole
+              ? motion.bestSquareMedia ?? motion.bestTallMedia
+              : motion.bestTallMedia ?? motion.bestSquareMedia)
         : null;
 
     return decorate(
       ClipRect(
         child: AnimatedScale(
           scale: zoom,
-          duration: const Duration(milliseconds: 450),
-          curve: Curves.easeOutCubic,
-          child: AnimatedArtworkWidget(
-            mediaSource: source,
-            staticFallback: staticArt,
-            fit: BoxFit.cover,
-          ),
+          alignment: zoomAlignment,
+          duration: AppDurations.long1,
+          curve: AppCurves.standard,
+          child: () {
+            final Widget video = AnimatedArtworkWidget(
+              mediaSource: source,
+              staticFallback: staticArt,
+              fit: BoxFit.cover,
+            );
+            // Plain Align + AspectRatio (no LayoutBuilder / OverflowBox: that
+            // combination looped layout and froze the app).
+            final CoverSwipe? sw = swipe;
+            if (sw == null) return place(video);
+            // Inside the zoom, so the neighbour lands at the same scale.
+            Widget? neighbour(Song? s) => s == null
+                ? null
+                : place(CoverSwipeCarousel.cover(s, cacheWidth: cacheWidth));
+            return CoverSwipeCarousel(
+              swipe: sw.offset,
+              prev: neighbour(sw.prev),
+              next: neighbour(sw.next),
+              child: place(video),
+            );
+          }(),
         ),
       ),
       fadeHeight: fadeHeight,
@@ -279,4 +321,77 @@ class ImmersiveHeroArt extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The cover swipe's state for a carousel: the offset (a fraction of the
+/// art width, <0 toward next) and the songs either side.
+typedef CoverSwipe = ({ValueListenable<double> offset, Song? prev, Song? next});
+
+/// The Now Playing cover swipe (docs/artwork-swipe): [child] follows
+/// [swipe] and the neighbour cover slides in attached to it, 16 px apart.
+/// Translate only, no per-frame saveLayers. At rest the neighbours are
+/// Offstage (laid out, so their images decode ahead; never painted) and the
+/// child sits at a zero translate, so the pixels match the plain child.
+class CoverSwipeCarousel extends StatelessWidget {
+  final ValueListenable<double> swipe;
+  final Widget child;
+  final Widget? prev;
+  final Widget? next;
+  const CoverSwipeCarousel({
+    super.key,
+    required this.swipe,
+    required this.child,
+    this.prev,
+    this.next,
+  });
+
+  /// Static art for a neighbour, decoded at the cover's own size so the
+  /// handoff to the real cover hits the image cache.
+  static Widget cover(Song s, {required int cacheWidth}) {
+    final art = s.artPath;
+    return OptimizedImage(
+      key: ValueKey(s.path),
+      imagePath: art != null && !art.startsWith('http') ? art : null,
+      imageUrl: art != null && art.startsWith('http') ? art : null,
+      fit: BoxFit.cover,
+      cacheWidth: cacheWidth,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final double w = box.maxWidth;
+      final double gap = 16 / w;
+      return ValueListenableBuilder<double>(
+        valueListenable: swipe,
+        child: child,
+        builder: (context, o, current) => ClipRect(
+          clipBehavior: o == 0 ? Clip.none : Clip.hardEdge,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (next != null)
+                Offstage(
+                  offstage: o > -0.002,
+                  child: Transform.translate(
+                    offset: Offset((o + 1 + gap) * w, 0),
+                    child: next,
+                  ),
+                ),
+              if (prev != null)
+                Offstage(
+                  offstage: o < 0.002,
+                  child: Transform.translate(
+                    offset: Offset((o - 1 - gap) * w, 0),
+                    child: prev,
+                  ),
+                ),
+              Transform.translate(offset: Offset(o * w, 0), child: current),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }

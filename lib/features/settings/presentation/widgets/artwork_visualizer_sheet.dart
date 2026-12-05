@@ -14,6 +14,8 @@ import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'style_sheet_controls.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 String artworkVisualizerTypeLabel(
   AppLocalizations l10n,
   ArtworkVisualizerType type,
@@ -82,14 +84,19 @@ class _ArtworkVisualizerSheetState
     final bool off = style.type == ArtworkVisualizerType.none;
 
     return AppBottomSheetContainer(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s20,
+        AppSpacing.s16,
+        AppSpacing.s20,
+        0,
+      ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.85,
         ),
         child: SingleChildScrollView(
           physics: const LooperScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 24),
+          padding: const EdgeInsets.only(bottom: AppSpacing.s24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -102,7 +109,7 @@ class _ArtworkVisualizerSheetState
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpacing.s4),
               Text(
                 l10n.artworkVisualizerDesc,
                 style: AppFonts.settingsStyle(
@@ -112,7 +119,7 @@ class _ArtworkVisualizerSheetState
               ),
               // Room around the cover for the aura and the ring.
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 36),
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.s36),
                 child: Center(
                   child: SizedBox.square(
                     dimension: 170,
@@ -145,7 +152,7 @@ class _ArtworkVisualizerSheetState
                 ],
               ),
               AnimatedOpacity(
-                duration: const Duration(milliseconds: 200),
+                duration: AppDurations.short4,
                 opacity: off ? 0.4 : 1,
                 child: IgnorePointer(
                   ignoring: off,
@@ -185,7 +192,7 @@ class _ArtworkVisualizerSheetState
                         },
                         onSelected: notifier.updateArtworkVisualizerColors,
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: AppSpacing.s8),
                       StyleSliderRow(
                         title: l10n.visualizerSync,
                         subtitle: playing
@@ -226,7 +233,7 @@ class _PreviewCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final BorderRadius radius = BorderRadius.circular(12);
+    final BorderRadius radius = BorderRadius.circular(AppRadius.lg);
     final String? path = artPath;
     if (path != null) {
       return OptimizedImage(
@@ -277,24 +284,24 @@ class _EffectOption extends StatelessWidget {
         onTap();
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeInOut,
+        duration: AppDurations.short4,
+        curve: AppCurves.inOut,
         decoration: BoxDecoration(
           color: selected
               ? accent.withValues(alpha: 0.16)
               : Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
           border: Border.all(
             color: selected ? accent : Colors.white10,
             width: selected ? 1.4 : 0.6,
           ),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s6),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, color: selected ? accent : Colors.white70, size: 22),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.s6),
             Text(
               label,
               maxLines: 1,

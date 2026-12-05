@@ -16,6 +16,7 @@ class SongArtwork extends ConsumerWidget {
     this.cacheWidth,
     this.cacheHeight,
     this.indicatorSize = 24,
+    this.showIndicator = true,
   });
 
   final Song song;
@@ -26,11 +27,16 @@ class SongArtwork extends ConsumerWidget {
   final int? cacheHeight;
   final double indicatorSize;
 
+  /// Off in menus and sheets: the playing animation is for lists only.
+  final bool showIndicator;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isCurrent = ref.watch(
-      playbackProvider.select((s) => s.currentSong?.path == song.path),
-    );
+    final isCurrent =
+        showIndicator &&
+        ref.watch(
+          playbackProvider.select((s) => s.currentSong?.path == song.path),
+        );
     final isPlaying =
         isCurrent && ref.watch(playbackProvider.select((s) => s.isPlaying));
     return ClipRRect(

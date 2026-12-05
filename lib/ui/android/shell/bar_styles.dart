@@ -18,12 +18,14 @@ enum NavbarStyle {
   premium,
   classic,
   capsule,
-  minimal;
+  minimal,
+  dock;
 
   static NavbarStyle fromSetting(String? value) => switch (value) {
     'classic' => classic,
     'capsule' => capsule,
     'minimal' => minimal,
+    'dock' => dock,
     _ => premium,
   };
 }

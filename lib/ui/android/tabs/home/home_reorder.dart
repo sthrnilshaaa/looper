@@ -1,9 +1,12 @@
 part of 'android_home_tab.dart';
 
 /// Home reorder mode: the 5 s hold, the Cancel / Done bar and the compact
-/// draggable rows.
+/// draggable rows (docs/online/27).
 extension _HomeReorder on _AndroidHomeTabState {
-  static const _cardMargin = EdgeInsets.symmetric(horizontal: 16, vertical: 5);
+  static const _cardMargin = EdgeInsets.symmetric(
+    horizontal: AppSpacing.s16,
+    vertical: AppSpacing.s5,
+  );
 
   /// The 5 s hold that enters reorder mode: a thin ring fills around the
   /// finger, then a drop lands there and ripples spread over Home while the
@@ -59,8 +62,8 @@ extension _HomeReorder on _AndroidHomeTabState {
 
   Widget _buildReorderBar(AppLocalizations l10n, bool useBlur, Color accent) {
     Widget button(String label, Color bg, VoidCallback onTap) => PremiumSection(
-      borderRadius: BorderRadius.circular(32),
-      padding: const EdgeInsets.symmetric(horizontal: 18),
+      borderRadius: BorderRadius.circular(AppRadius.x5l),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s18),
       height: 48,
       useExpanded: false,
       useBlur: useBlur,
@@ -80,7 +83,10 @@ extension _HomeReorder on _AndroidHomeTabState {
 
     return Padding(
       key: const ValueKey('reorderBar'),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s16,
+        vertical: AppSpacing.s8,
+      ),
       child: Row(
         children: [
           button(l10n.cancel, Colors.white.withValues(alpha: 0.04), () {
@@ -135,8 +141,12 @@ extension _HomeReorder on _AndroidHomeTabState {
     // of the draft and keeps its saved slot on Done.
     final rows = _draftOrder.where(visible.contains).toList();
 
-    Widget song(Song s) =>
-        SongArtwork(song: s, size: 40, borderRadius: BorderRadius.circular(5));
+    Widget song(Song s) => SongArtwork(
+      song: s,
+      size: 40,
+      borderRadius: BorderRadius.circular(AppRadius.xs),
+      showIndicator: false,
+    );
     Widget image({String? path, String? url, bool round = false}) => ClipRRect(
       borderRadius: BorderRadius.circular(round ? 20 : 8),
       child: OptimizedImage(
@@ -184,7 +194,7 @@ extension _HomeReorder on _AndroidHomeTabState {
         animation: animation,
         child: child,
         builder: (_, child) {
-          final t = Curves.easeOut.transform(animation.value);
+          final t = AppCurves.easeOut.transform(animation.value);
           return Transform.scale(
             scale: 1 + 0.03 * t,
             child: Material(
@@ -294,7 +304,7 @@ class _HomeReorderCard extends StatelessWidget {
                 ],
               ),
             ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.s8),
           const Icon(
             LucideIcons.gripVertical,
             color: MochyColors.secondary,

@@ -1,13 +1,23 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
+import 'package:looper_player/features/settings/presentation/widgets/settings_widgets.dart'
+    show
+        SettingsSwitchTile,
+        SettingsStandaloneCard,
+        SettingsDropdown,
+        kSettingsSubCard,
+        settingsDesc;
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/ui/android/player/equalizer/android_equalizer_screen.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
-import 'package:looper_player/ui/desktop/equalizer/desktop_equalizer_dialog.dart';
+
+import 'package:looper_player/core/theme/app_tokens.dart';
 
 class LanguageTile extends ConsumerWidget {
   const LanguageTile({super.key});
@@ -17,11 +27,10 @@ class LanguageTile extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.languages),
       title: Text(l10n.language, style: _tileTitleStyle()),
-      trailing: DropdownButton<String>(
+      trailing: SettingsDropdown<String>(
         value: settings.language,
-        dropdownColor: const Color(0xFF1A1A1A),
+        dropdownColor: AppColors.grey1A,
         underline: const SizedBox(),
         items: [
           DropdownMenuItem(
@@ -147,10 +156,13 @@ class FluidPlayerTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.move),
       title: Text(l10n.fluidPlayer, style: _tileTitleStyle()),
-      subtitle: Text(l10n.fluidPlayerDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.fluidPlayerDesc, style: _tileSubtitleStyle()),
+      ),
       value: settings.enableSlideGesture,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateEnableSlideGesture(value);
@@ -159,7 +171,9 @@ class FluidPlayerTile extends ConsumerWidget {
   }
 }
 
-class HapticFeedbackTile extends ConsumerWidget {
+/// Haptics on/off and strength in one card (Figma "Frame 908").
+class HapticFeedbackTile extends ConsumerWidget
+    implements SettingsStandaloneCard {
   const HapticFeedbackTile({super.key});
 
   @override
@@ -167,48 +181,111 @@ class HapticFeedbackTile extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
     final on = !settings.disableHaptics;
-    const Color accent = Colors.white;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SwitchListTile(
-          secondary: Icon(
-            on ? LucideIcons.vibrate : LucideIcons.vibrateOff,
-            color: Colors.white70,
+
+    Future<void> toggle() async {
+      await ref.read(settingsProvider.notifier).updateHapticsEnabled(!on);
+      // Plays only when switching on, as a sample of what's back.
+      AppHaptics.medium();
+    }
+
+    return Material(
+      color: kSettingsSubCard,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            toggled: on,
+            label: l10n.hapticFeedback,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.xl),
+              onTap: toggle,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.s20,
+                  AppSpacing.s20,
+                  AppSpacing.s22,
+                  AppSpacing.s18,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.hapticFeedback,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.settingsStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    _CardSwitch(on: on),
+                  ],
+                ),
+              ),
+            ),
           ),
-          title: Text(l10n.hapticFeedback, style: _tileTitleStyle()),
-          subtitle: Text(l10n.hapticFeedbackDesc, style: _tileSubtitleStyle()),
-          value: on,
-          onChanged: (value) async {
-            await ref
-                .read(settingsProvider.notifier)
-                .updateHapticsEnabled(value);
-            // Plays only when switching on, as a sample of what's back.
-            AppHaptics.medium();
-          },
-        ),
-        // Strength, only while haptics are on: a thin 3-step slider.
-        AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: on
-              ? _HapticStrengthSlider(
-                  value: settings.hapticStrength.clamp(0, 2),
-                  accent: accent,
-                )
-              : const SizedBox(width: double.infinity),
-        ),
-      ],
+          // Strength, only while haptics are on.
+          AnimatedSize(
+            duration: AppDurations.short4,
+            curve: AppCurves.standard,
+            alignment: Alignment.topCenter,
+            child: on
+                ? _HapticStrengthBar(value: settings.hapticStrength.clamp(0, 2))
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _HapticStrengthSlider extends ConsumerWidget {
-  const _HapticStrengthSlider({required this.value, required this.accent});
+/// 46x28 pill switch: white 50% track and a white knob when on.
+class _CardSwitch extends StatelessWidget {
+  const _CardSwitch({required this.on});
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    const duration = Duration(milliseconds: 200);
+    return AnimatedContainer(
+      duration: duration,
+      curve: AppCurves.standard,
+      width: 46,
+      height: 28,
+      padding: const EdgeInsets.all(AppSpacing.s5),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: on ? 0.5 : 0.1),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
+      child: AnimatedAlign(
+        duration: duration,
+        curve: AppCurves.standard,
+        alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+        child: AnimatedContainer(
+          duration: duration,
+          width: 18,
+          height: 18,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.white.withValues(alpha: on ? 1 : 0.5),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A thick bar filled to the strength (tap or drag to set it), with
+/// Low / Medium / High under it.
+class _HapticStrengthBar extends ConsumerWidget {
+  const _HapticStrengthBar({required this.value});
 
   final int value;
-  final Color accent;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -218,62 +295,102 @@ class _HapticStrengthSlider extends ConsumerWidget {
       l10n.hapticStrengthMedium,
       l10n.hapticStrengthHigh,
     ];
-    // Indented to line up with the switch tile's title.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(72, 0, 24, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l10n.hapticStrength,
-            style: _tileSubtitleStyle().copyWith(color: Colors.white70),
-          ),
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 2,
-              activeTrackColor: accent,
-              inactiveTrackColor: Colors.white.withValues(alpha: 0.12),
-              thumbColor: accent,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-              overlayColor: accent.withValues(alpha: 0.15),
-              tickMarkShape: const RoundSliderTickMarkShape(tickMarkRadius: 2),
-              activeTickMarkColor: Colors.white.withValues(alpha: 0.7),
-              inactiveTickMarkColor: Colors.white.withValues(alpha: 0.3),
-              showValueIndicator: ShowValueIndicator.never,
-            ),
-            child: Slider(
-              min: 0,
-              max: 2,
-              divisions: 2,
-              value: value.toDouble(),
-              onChanged: (v) async {
-                final int next = v.round();
-                if (next == value) return;
-                await ref
+
+    Future<void> set(double dx, double width) async {
+      final int next = (dx / width * 2).round().clamp(0, 2);
+      if (next == value) return;
+      await ref.read(settingsProvider.notifier).updateHapticStrength(next);
+      // A sample at the new strength.
+      AppHaptics.medium();
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 1,
+          margin: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),
+          color: Colors.white.withValues(alpha: 0.02),
+        ),
+        Semantics(
+          slider: true,
+          label: l10n.hapticStrength,
+          value: labels[value],
+          increasedValue: value < 2 ? labels[value + 1] : null,
+          decreasedValue: value > 0 ? labels[value - 1] : null,
+          onIncrease: value < 2
+              ? () => ref
                     .read(settingsProvider.notifier)
-                    .updateHapticStrength(next);
-                // A sample at the new strength.
-                AppHaptics.medium();
+                    .updateHapticStrength(value + 1)
+              : null,
+          onDecrease: value > 0
+              ? () => ref
+                    .read(settingsProvider.notifier)
+                    .updateHapticStrength(value - 1)
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.s20,
+              0,
+              AppSpacing.s19,
+              AppSpacing.s18,
+            ),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final double w = box.maxWidth;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) => set(d.localPosition.dx, w),
+                  onHorizontalDragUpdate: (d) => set(d.localPosition.dx, w),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: AppSpacing.s23),
+                      Stack(
+                        children: [
+                          Container(
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.05),
+                              borderRadius: BorderRadius.circular(2.5),
+                            ),
+                          ),
+                          AnimatedContainer(
+                            duration: AppDurations.short4,
+                            curve: AppCurves.standard,
+                            height: 5,
+                            // Low still shows a dot.
+                            width: math.max(5, w * value / 2),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(2.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.s12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          for (final label in labels)
+                            Text(
+                              label,
+                              style: AppFonts.settingsStyle(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                fontSize: 15,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
               },
             ),
           ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (int i = 0; i < 3; i++)
-                Text(
-                  labels[i],
-                  style: _tileSubtitleStyle().copyWith(
-                    fontSize: 11,
-                    color: i == value ? accent : Colors.white54,
-                    fontWeight: i == value ? FontWeight.w600 : null,
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -285,12 +402,12 @@ class StopServiceTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.power),
       title: Text(l10n.stopServiceOnAppDismissal, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.stopServiceOnAppDismissalDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.stopServiceOnAppDismissalDesc, style: _tileSubtitleStyle()),
       ),
       value: settings.stopOnTaskRemoved,
       onChanged: (value) {
@@ -307,10 +424,13 @@ class InternetModeTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.globe),
       title: Text(l10n.internetMode, style: _tileTitleStyle()),
-      subtitle: Text(l10n.enableNetworkLyricsArt, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.enableNetworkLyricsArt, style: _tileSubtitleStyle()),
+      ),
       value: settings.enableInternet,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateEnableInternet(value);
@@ -326,12 +446,12 @@ class DownloadMissingArtworkTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.image),
       title: Text(l10n.downloadMissingArtwork, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.downloadMissingArtworkDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.downloadMissingArtworkDesc, style: _tileSubtitleStyle()),
       ),
       value: settings.downloadArtwork,
       onChanged: (value) {
@@ -349,18 +469,23 @@ class EqualizerTile extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.sliders),
       title: Text(l10n.equalizer, style: _tileTitleStyle()),
-      subtitle: Text(
-        settings.equalizerEnabled ? l10n.equalizerEnabled18Band : l10n.disabled,
-        style: _tileSubtitleStyle(),
+      // Value on the right in grey, as the design's "Apple Music ▾".
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            settings.equalizerEnabled ? l10n.on : l10n.off,
+            style: AppFonts.settingsStyle(
+              color: AppColors.grey80,
+              fontSize: 16,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.s8),
+          const Icon(LucideIcons.chevronRight, color: Colors.white, size: 20),
+        ],
       ),
-      trailing: const Icon(LucideIcons.chevronRight, color: Colors.white38),
       onTap: () {
-        if (UiUtils.isDesktop) {
-          showDesktopEqualizer(context);
-          return;
-        }
         showModalBottomSheet(
           context: context,
           isScrollControlled: true,

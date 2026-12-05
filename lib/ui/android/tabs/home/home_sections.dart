@@ -24,9 +24,9 @@ extension _HomeTabSections on _AndroidHomeTabState {
       // another section appears above it during loading.
       key: ValueKey('home-section-$title'),
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 280),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
+        duration: AppDurations.medium2,
+        switchInCurve: AppCurves.standard,
+        switchOutCurve: AppCurves.exit,
         layoutBuilder: (current, previous) => Stack(
           alignment: Alignment.topCenter,
           children: [...previous, ?current],
@@ -119,7 +119,7 @@ extension _HomeTabSections on _AndroidHomeTabState {
         scrollDirection: Axis.horizontal,
         // Snaps a column at a time, like the other shelves.
         physics: const CardSnapPhysics(extent: columnWidth),
-        padding: const EdgeInsets.only(left: 25, right: 8),
+        padding: const EdgeInsets.only(left: 25, right: AppSpacing.s8),
         itemCount: columns,
         itemExtent: columnWidth,
         itemBuilder: (context, c) => Column(
@@ -153,15 +153,14 @@ extension _HomeTabSections on _AndroidHomeTabState {
   Widget _buildArtistItem(Artist artist, AppLocalizations l10n) {
     return Container(
       width: 90,
-      margin: const EdgeInsets.symmetric(horizontal: 4),
+      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.s4),
       child: InkWell(
-        onTap: () async {
-          AppHaptics.light();
-          await ref
+        onTap: () {
+          ref
               .read(appNavigationProvider.notifier)
               .showArtist(artist, subtitle: l10n.artist);
         },
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(AppRadius.x4l),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -194,7 +193,7 @@ extension _HomeTabSections on _AndroidHomeTabState {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.s10),
             Text(
               artist.name,
               style: AppFonts.jostStyle(color: Colors.white, fontSize: 14),
@@ -219,7 +218,7 @@ extension _HomeTabSections on _AndroidHomeTabState {
               .read(appNavigationProvider.notifier)
               .showAlbum(album, unknownArtist: l10n.unknownArtist);
         },
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(AppRadius.xs),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
@@ -227,16 +226,16 @@ extension _HomeTabSections on _AndroidHomeTabState {
             AspectRatio(
               aspectRatio: 1.0,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(AppRadius.xs),
                 child: OptimizedImage(
                   imagePath: album.artPath,
                   fit: BoxFit.cover,
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.s8),
             Padding(
-              padding: const EdgeInsets.only(left: 3),
+              padding: const EdgeInsets.only(left: AppSpacing.s3),
               child: Text(
                 album.name,
                 style: homeCardTitle(),
@@ -245,7 +244,7 @@ extension _HomeTabSections on _AndroidHomeTabState {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(left: 3),
+              padding: const EdgeInsets.only(left: AppSpacing.s3),
               child: Text(
                 // The design's album cards show the year under the name.
                 album.year?.toString() ?? album.artist ?? l10n.unknownArtist,
@@ -274,7 +273,7 @@ extension _HomeTabSections on _AndroidHomeTabState {
   }) {
     return Container(
       width: width,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
+      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.s6),
       child: InkWell(
         onTap: () {
           AppHaptics.light();
@@ -290,7 +289,9 @@ extension _HomeTabSections on _AndroidHomeTabState {
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.05),
                 shape: circle ? BoxShape.circle : BoxShape.rectangle,
-                borderRadius: circle ? null : BorderRadius.circular(5),
+                borderRadius: circle
+                    ? null
+                    : BorderRadius.circular(AppRadius.xs),
                 border: Border.all(color: Colors.white12),
               ),
               child: const Center(
@@ -301,7 +302,7 @@ extension _HomeTabSections on _AndroidHomeTabState {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.s8),
             Text(
               l10n.viewAll,
               style: AppFonts.jostStyle(
@@ -320,7 +321,10 @@ extension _HomeTabSections on _AndroidHomeTabState {
   Widget _buildGenreItem(String genre, List<Song> genreSongs) {
     return Container(
       width: _genreCardWidth,
-      margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      margin: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s6,
+        vertical: AppSpacing.s8,
+      ),
       child: GenreCard(genre: genre, songs: genreSongs, hapticOnTap: true),
     );
   }
@@ -347,16 +351,16 @@ class _PickRow extends StatelessWidget {
         AppHaptics.medium();
         onMore();
       },
-      borderRadius: BorderRadius.circular(5),
+      borderRadius: BorderRadius.circular(AppRadius.xs),
       child: Row(
         children: [
           SongArtwork(
             song: song,
             size: 42,
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(AppRadius.xs),
             indicatorSize: 18,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.s12),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -391,53 +395,4 @@ class _PickRow extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Horizontal card rows: a fling moves at most one card and settles on a
-/// card edge; the ends rubber-band like the rest of the app.
-class CardSnapPhysics extends ScrollPhysics {
-  const CardSnapPhysics({
-    required this.extent,
-    super.parent = const BouncingScrollPhysics(
-      parent: AlwaysScrollableScrollPhysics(),
-    ),
-  });
-  final double extent;
-
-  @override
-  CardSnapPhysics applyTo(ScrollPhysics? ancestor) =>
-      CardSnapPhysics(extent: extent, parent: buildParent(ancestor));
-
-  @override
-  Simulation? createBallisticSimulation(
-    ScrollMetrics position,
-    double velocity,
-  ) {
-    if (position.outOfRange) {
-      return super.createBallisticSimulation(position, velocity);
-    }
-    var page = position.pixels / extent;
-    if (velocity < -toleranceFor(position).velocity) {
-      page -= 0.5;
-    } else if (velocity > toleranceFor(position).velocity) {
-      page += 0.5;
-    }
-    final target = (page.round() * extent).clamp(
-      position.minScrollExtent,
-      position.maxScrollExtent,
-    );
-    if ((target - position.pixels).abs() < toleranceFor(position).distance) {
-      return null;
-    }
-    return ScrollSpringSimulation(
-      spring,
-      position.pixels,
-      target,
-      velocity,
-      tolerance: toleranceFor(position),
-    );
-  }
-
-  @override
-  bool get allowImplicitScrolling => false;
 }

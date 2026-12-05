@@ -1,5 +1,7 @@
 import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:flutter/material.dart';
+import 'package:looper_player/features/settings/presentation/widgets/settings_widgets.dart'
+    show SettingsSwitchTile, settingsDesc;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
@@ -14,6 +16,8 @@ import '../settings_dialogs.dart';
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 class AddFolderTile extends ConsumerWidget {
   const AddFolderTile({super.key});
 
@@ -21,11 +25,10 @@ class AddFolderTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.plus),
       title: Text(l10n.addFolder, style: _tileTitleStyle()),
       trailing: const Icon(
         LucideIcons.chevronRight,
-        color: Colors.white30,
+        color: Colors.white,
         size: 18,
       ),
       onTap: () async {
@@ -44,7 +47,6 @@ class ExcludedFoldersTile extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final excluded = ref.watch(excludedFoldersProvider);
     return ListTile(
-      leading: const Icon(LucideIcons.folderMinus),
       title: Text(context.l10n.excludedFolders, style: _tileTitleStyle()),
       subtitle: Text(
         excluded.isEmpty
@@ -54,7 +56,7 @@ class ExcludedFoldersTile extends ConsumerWidget {
       ),
       trailing: const Icon(
         LucideIcons.chevronRight,
-        color: Colors.white30,
+        color: Colors.white,
         size: 18,
       ),
       onTap: () {
@@ -72,16 +74,14 @@ class ExcludedFoldersTile extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF1F1F1F),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      backgroundColor: AppColors.grey1F,
+      shape: const RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
       builder: (sheetContext) => Consumer(
         builder: (sheetContext, ref, _) {
           final excluded = ref.watch(excludedFoldersProvider);
           return SafeArea(
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpacing.s16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,15 +94,17 @@ class ExcludedFoldersTile extends ConsumerWidget {
                       fontSize: 16,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpacing.s4),
                   Text(
                     context.l10n.excludedFoldersDesc,
                     style: _tileSubtitleStyle(),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.s12),
                   if (excluded.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.s16,
+                      ),
                       child: Text(
                         context.l10n.noExcludedFoldersYet,
                         style: _tileSubtitleStyle(),
@@ -117,11 +119,6 @@ class ExcludedFoldersTile extends ConsumerWidget {
                           final folder = excluded[index];
                           return ListTile(
                             dense: true,
-                            leading: const Icon(
-                              LucideIcons.folder,
-                              size: 18,
-                              color: Colors.white54,
-                            ),
                             title: Text(
                               folder,
                               style: _tileTitleStyle(),
@@ -142,7 +139,7 @@ class ExcludedFoldersTile extends ConsumerWidget {
                         },
                       ),
                     ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.s8),
                   TextButton.icon(
                     onPressed: () async {
                       final path = await FolderPickerHelper.pickFolderPathOnly(
@@ -174,11 +171,10 @@ class SyncLyricsOfflineTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.downloadCloud),
       title: Text(l10n.syncLyricsOffline, style: _tileTitleStyle()),
       trailing: const Icon(
         LucideIcons.chevronRight,
-        color: Colors.white30,
+        color: Colors.white,
         size: 18,
       ),
       onTap: () {
@@ -199,9 +195,11 @@ class ClearLyricsCacheTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.eraser),
       title: Text(l10n.clearLyricsCache, style: _tileTitleStyle()),
-      subtitle: Text(l10n.clearLyricsCacheDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.clearLyricsCacheDesc, style: _tileSubtitleStyle()),
+      ),
       onTap: () async {
         AppHaptics.medium();
         final confirmed = await showTaskDialog<bool>(
@@ -244,11 +242,10 @@ class RescanLibraryTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.refreshCcw),
       title: Text(l10n.rescanLibrary, style: _tileTitleStyle()),
       trailing: const Icon(
         LucideIcons.chevronRight,
-        color: Colors.white30,
+        color: Colors.white,
         size: 18,
       ),
       onTap: () {
@@ -273,12 +270,12 @@ class IncludeSystemAndMessagingAudioTile extends ConsumerWidget {
     final enabled = ref.watch(
       settingsProvider.select((s) => s.includeSystemAndMessagingAudio),
     );
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.audioLines),
       title: Text(l10n.includeOtherDeviceAudioTitle, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.includeOtherDeviceAudioDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.includeOtherDeviceAudioDesc, style: _tileSubtitleStyle()),
       ),
       value: enabled,
       onChanged: (value) async {
@@ -301,7 +298,6 @@ class ResetLibraryTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.trash2, color: Colors.redAccent),
       title: Text(
         l10n.resetLibrary,
         style: AppFonts.settingsStyle(

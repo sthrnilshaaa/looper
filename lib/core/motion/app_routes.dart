@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:looper_player/core/utils/motion.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 /// Motion vocabulary for routes: pages you drill into slide in from the side
 /// (the shell's _createPremiumRoute); tasks - editors, tools, dialogs - rise
 /// from below. Each is one movement, and both reverse along the same path
@@ -78,8 +80,8 @@ Widget _rise(
 }) {
   final CurvedAnimation curved = CurvedAnimation(
     parent: animation,
-    curve: Curves.easeOutCubic,
-    reverseCurve: Curves.easeInCubic,
+    curve: AppCurves.standard,
+    reverseCurve: AppCurves.exit,
   );
   if (reduced) return FadeTransition(opacity: curved, child: child);
   return FadeTransition(

@@ -10,7 +10,7 @@ extension _SettingsCategoryGroup on _SettingsViewState {
   ) {
     AppHaptics.light();
     if (id == 'support_us') {
-      _showSupportUsDialog(context, colorScheme, useBlur);
+      showSupportUsSheet(context, ref);
       return;
     }
     // Routed through appNavigationProvider (not a raw Navigator push) so
@@ -21,6 +21,6 @@ extension _SettingsCategoryGroup on _SettingsViewState {
     // main tab in one shot.
     ref
         .read(appNavigationProvider.notifier)
-        .showSettingsCategory(id: id, title: title, replace: UiUtils.isDesktop);
+        .showSettingsCategory(id: id, title: title);
   }
 }

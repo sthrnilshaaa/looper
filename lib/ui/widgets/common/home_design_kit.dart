@@ -4,7 +4,7 @@ import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Pieces of the Home design (Figma "iPhone 17 - 617…621"), shared by the
-/// hero and the local sections.
+/// hero, the local sections and the online shelves.
 
 /// Secondary text on Home: song artists, card subtitles, section labels.
 const kHomeGrey = Color(0xFF808080);
@@ -347,4 +347,52 @@ class _ScrollControllerScopeState extends State<ScrollControllerScope> {
 
   @override
   Widget build(BuildContext context) => widget.builder(context, _controller);
+}
+
+/// Snaps a horizontal card strip to multiples of [extent].
+class CardSnapPhysics extends ScrollPhysics {
+  const CardSnapPhysics({
+    required this.extent,
+    super.parent = const BouncingScrollPhysics(
+      parent: AlwaysScrollableScrollPhysics(),
+    ),
+  });
+  final double extent;
+
+  @override
+  CardSnapPhysics applyTo(ScrollPhysics? ancestor) =>
+      CardSnapPhysics(extent: extent, parent: buildParent(ancestor));
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    if (position.outOfRange) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+    var page = position.pixels / extent;
+    if (velocity < -toleranceFor(position).velocity) {
+      page -= 0.5;
+    } else if (velocity > toleranceFor(position).velocity) {
+      page += 0.5;
+    }
+    final target = (page.round() * extent).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if ((target - position.pixels).abs() < toleranceFor(position).distance) {
+      return null;
+    }
+    return ScrollSpringSimulation(
+      spring,
+      position.pixels,
+      target,
+      velocity,
+      tolerance: toleranceFor(position),
+    );
+  }
+
+  @override
+  bool get allowImplicitScrolling => false;
 }

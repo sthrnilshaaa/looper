@@ -1,4 +1,5 @@
-import 'dart:ui';
+import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,8 @@ import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import 'package:looper_player/core/theme/app_tokens.dart';
 
 /// One row of a [SortMenuSheet].
 class SortMenuItem {
@@ -46,27 +49,23 @@ class SortMenuSheet extends ConsumerWidget {
 
     Widget sheet = Container(
       decoration: BoxDecoration(
-        color: useBlur
-            ? Colors.black.withValues(alpha: 0.6)
-            : const Color(0xFF080808),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        color: useBlur ? Colors.black.withValues(alpha: 0.6) : AppColors.grey08,
+        borderRadius: AppRadius.sheetTop,
       ),
       child: SafeArea(
         top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 53,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(5),
-              ),
-            ),
+            const SizedBox(height: AppSpacing.s15),
+            const SheetDragHandle(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 21, 22, 20),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s22,
+                AppSpacing.s21,
+                AppSpacing.s22,
+                AppSpacing.s20,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -90,18 +89,23 @@ class SortMenuSheet extends ConsumerWidget {
             ),
             Container(
               height: 1,
-              margin: const EdgeInsets.symmetric(horizontal: 30),
+              margin: const EdgeInsets.symmetric(horizontal: AppSpacing.s30),
               color: Colors.white.withValues(alpha: 0.02),
             ),
             Flexible(
               child: SingleChildScrollView(
                 physics: const LooperScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(22, 16, 22, 37),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.s22,
+                  AppSpacing.s16,
+                  AppSpacing.s22,
+                  37,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (var i = 0; i < items.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 8),
+                      if (i > 0) const SizedBox(height: AppSpacing.s8),
                       _SortMenuRow(
                         item: items[i],
                         onTap: () {
@@ -126,11 +130,8 @@ class SortMenuSheet extends ConsumerWidget {
       );
       sheet = RepaintBoundary(
         child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-            child: sheet,
-          ),
+          borderRadius: AppRadius.sheetTop,
+          child: SheetBackdropBlur(sigma: blurSigma, child: sheet),
         ),
       );
     }
@@ -150,7 +151,9 @@ class _SortMenuRow extends StatelessWidget {
     final on = item.selected;
     return Material(
       color: Colors.white.withValues(alpha: on ? 0.1 : 0.05),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.ml),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -158,13 +161,13 @@ class _SortMenuRow extends StatelessWidget {
           height: 56,
           child: Row(
             children: [
-              const SizedBox(width: 20),
+              const SizedBox(width: AppSpacing.s20),
               Icon(
                 item.icon,
                 size: 18,
                 color: Colors.white.withValues(alpha: on ? 1 : 0.6),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.s12),
               Expanded(
                 child: Text(
                   item.label,
@@ -181,7 +184,7 @@ class _SortMenuRow extends StatelessWidget {
               ),
               if (on) ...[
                 const Icon(LucideIcons.check, size: 16, color: Colors.white),
-                const SizedBox(width: 20),
+                const SizedBox(width: AppSpacing.s20),
               ],
             ],
           ),

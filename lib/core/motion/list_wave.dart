@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import 'package:looper_player/core/utils/motion.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 /// Staggers the [WaveItem]s below it in as one spatial wave: each item fades
 /// and rises in with a delay set by where it sits on screen (top-left first,
 /// rows below later, grid columns slightly after), and the whole group
@@ -130,7 +132,7 @@ class _WaveItemState extends State<WaveItem> {
             .clamp(0.0, 1.0)
             .toDouble();
         if (t >= 1.0) return child!;
-        final double eased = Curves.easeOutCubic.transform(t);
+        final double eased = AppCurves.standard.transform(t);
         return Opacity(
           opacity: eased,
           child: Transform.translate(

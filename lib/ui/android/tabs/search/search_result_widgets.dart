@@ -58,7 +58,6 @@ class _SectionHeader extends StatelessWidget {
   final VoidCallback? onAction;
   // A count line ("12 songs") rather than a section title.
   final bool quiet;
-  final EdgeInsets padding;
 
   const _SectionHeader({
     required this.title,
@@ -66,7 +65,6 @@ class _SectionHeader extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.quiet = false,
-    this.padding = const EdgeInsets.fromLTRB(16, 8, 8, 0),
   });
 
   @override
@@ -87,7 +85,7 @@ class _SectionHeader extends StatelessWidget {
       );
     }
     return Padding(
-      padding: padding,
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 44),
         child: Row(

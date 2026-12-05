@@ -2,10 +2,15 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
+import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
+import 'package:looper_player/features/artwork/presentation/widgets/animated_artwork_widget.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import 'package:looper_player/core/theme/app_tokens.dart';
 
 // Hero layout, bottom-anchored: [title, 8, meta ~20, 24, actions 48, 16].
 const double collectionHeroHeight = 440;
@@ -46,25 +51,70 @@ class CollectionHero extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final surface = Theme.of(context).colorScheme.surface;
+    String? mediaSrc;
+    Widget image = still;
+    if (isArtist) {
+      final banner = ref
+          .watch(animatedArtworkForArtistProvider(title))
+          .asData
+          ?.value;
+      mediaSrc = banner?.bestWideMedia;
+      final bannerStill = banner?.stillUrl;
+      if (bannerStill != null) {
+        image = OptimizedImage(
+          imageUrl: bannerStill,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+        );
+      }
+    } else if (album != null) {
+      mediaSrc = ref
+          .watch(
+            animatedArtworkForCollectionProvider((
+              artist: albumArtist,
+              album: album,
+            )),
+          )
+          .asData
+          ?.value
+          ?.bestSquareMedia;
+    }
+
     return SizedBox(
       height: collectionHeroHeight,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          still,
+          mediaSrc != null
+              ? AnimatedArtworkWidget(
+                  mediaSource: mediaSrc,
+                  staticFallback: image,
+                  fit: BoxFit.cover,
+                )
+              : image,
           DecoratedBox(
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.black.withValues(alpha: 0.25),
-                  Colors.transparent,
-                  surface.withValues(alpha: 0.85),
-                  surface,
-                ],
-                stops: const [0.0, 0.3, 0.8, 1.0],
-              ),
+              // Artists: the photo fades out evenly from the top, as in the
+              // design's mask; it is gone just above the action row.
+              gradient: isArtist
+                  ? LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [surface.withValues(alpha: 0), surface],
+                      stops: const [0.0, 0.92],
+                    )
+                  : LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.25),
+                        Colors.transparent,
+                        surface.withValues(alpha: 0.85),
+                        surface,
+                      ],
+                      stops: const [0.0, 0.3, 0.8, 1.0],
+                    ),
             ),
           ),
           Positioned(
@@ -72,42 +122,55 @@ class CollectionHero extends ConsumerWidget {
             right: 20,
             bottom: 16,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: isArtist
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(left: 4),
+                  padding: EdgeInsets.only(left: isArtist ? 0 : AppSpacing.s4),
                   child: Text(
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppFonts.jostStyle(
-                      fontSize: 36,
-                      height: 1.1,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                      shadows: const [
-                        Shadow(color: Colors.black38, blurRadius: 12),
-                      ],
-                    ),
+                    textAlign: isArtist ? TextAlign.center : TextAlign.start,
+                    style: isArtist
+                        ? artistLogoStyle(title)
+                        : AppFonts.jostStyle(
+                            fontSize: 36,
+                            height: 1.1,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                            shadows: const [
+                              Shadow(color: Colors.black38, blurRadius: 12),
+                            ],
+                          ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.s8),
                 if (meta.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(left: 4),
+                    padding: EdgeInsets.only(
+                      left: isArtist ? 0 : AppSpacing.s4,
+                    ),
                     child: Text(
                       meta,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      textAlign: isArtist ? TextAlign.center : TextAlign.start,
                       style: AppFonts.jostStyle(
                         fontSize: 14,
-                        color: Colors.white.withValues(alpha: 0.65),
+                        color: isArtist
+                            ? const Color(0xFFD1D1D1)
+                            : Colors.white.withValues(alpha: 0.65),
                       ),
                     ),
                   ),
-                const SizedBox(height: 24),
-                SizedBox(height: 48, child: actions),
+                const SizedBox(height: AppSpacing.s24),
+                SizedBox(
+                  height: 48,
+                  child: isArtist ? _LightHeroButtons(child: actions) : actions,
+                ),
               ],
             ),
           ),
@@ -115,6 +178,63 @@ class CollectionHero extends ConsumerWidget {
       ),
     );
   }
+}
+
+// Display faces an artist name can wear as its "logo". shortcut: real logo
+// fonts are unknown, so each artist gets a stable pick from this list (plus
+// a few hand-matched names); add names to _artistLogoFonts to pin more.
+const _logoFonts = [
+  'Instrument Serif',
+  'Bebas Neue',
+  'Abril Fatface',
+  'Righteous',
+  'Bungee',
+  'Pacifico',
+  'Anton',
+  'Lobster',
+  'Permanent Marker',
+  'Cinzel',
+  'Archivo Black',
+  'DM Serif Display',
+  'Yeseva One',
+  'Bodoni Moda',
+  'Unbounded',
+  'Shrikhand',
+  'Black Ops One',
+  'Alfa Slab One',
+  'Gloock',
+  'Caveat Brush',
+];
+
+const _artistLogoFonts = {
+  'miley cyrus': 'Instrument Serif',
+  'the weeknd': 'Cinzel',
+  'taylor swift': 'Bodoni Moda',
+  'drake': 'Anton',
+  'the beatles': 'Bungee',
+  'billie eilish': 'Permanent Marker',
+  'metallica': 'Black Ops One',
+  'ariana grande': 'Abril Fatface',
+};
+
+/// The artist's big hero name: a logo-like face picked per artist, the
+/// same one every time.
+TextStyle artistLogoStyle(String artist) {
+  final key = artist.trim().toLowerCase();
+  final font =
+      _artistLogoFonts[key] ??
+      _logoFonts[key.codeUnits.fold<int>(
+            0,
+            (h, c) => (h * 31 + c) & 0x7fffffff,
+          ) %
+          _logoFonts.length];
+  return GoogleFonts.getFont(
+    font,
+    fontSize: 56,
+    height: 1.05,
+    color: Colors.white,
+    shadows: const [Shadow(color: Colors.black38, blurRadius: 12)],
+  );
 }
 
 /// Floats over a [CollectionHero]: only the back button (and [action]) at
@@ -158,16 +278,21 @@ class CollectionHeroBar extends StatelessWidget {
         final offset = controller.hasClients ? controller.offset : 0.0;
         final titleStart = _heroTitleBottom - barHeight - 20;
         final background = ramp(offset, titleStart - 80, 80);
-        final reveal = Curves.easeOutCubic.transform(
+        final reveal = AppCurves.standard.transform(
           ramp(offset, titleStart, 40),
         );
-        final follow = Curves.easeOutCubic.transform(
+        final follow = AppCurves.standard.transform(
           ramp(offset, _heroActionsTop + 48 - barHeight - 24, 32),
         );
         return HeaderBackdrop(
           progress: background,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(20, top + 8, 20, 8),
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.s20,
+              top + AppSpacing.s8,
+              AppSpacing.s20,
+              AppSpacing.s8,
+            ),
             child: SizedBox(
               height: 48,
               child: Row(
@@ -176,8 +301,13 @@ class CollectionHeroBar extends StatelessWidget {
                     icon: LucideIcons.arrowLeft,
                     size: 40,
                     onTap: onBack,
+                    fill: Color.lerp(
+                      AppColors.black20,
+                      _buttonFill,
+                      background,
+                    )!,
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: AppSpacing.s16),
                   Expanded(
                     child: IgnorePointer(
                       child: Opacity(
@@ -187,7 +317,7 @@ class CollectionHeroBar extends StatelessWidget {
                           child: Row(
                             children: [
                               cover,
-                              const SizedBox(width: 16),
+                              const SizedBox(width: AppSpacing.s16),
                               Expanded(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -236,14 +366,19 @@ class CollectionHeroBar extends StatelessWidget {
                           child: Opacity(
                             opacity: follow,
                             child: Padding(
-                              padding: const EdgeInsets.only(left: 8),
+                              padding: const EdgeInsets.only(
+                                left: AppSpacing.s8,
+                              ),
                               child: trailing,
                             ),
                           ),
                         ),
                       ),
                     ),
-                  if (action != null) ...[const SizedBox(width: 8), action!],
+                  if (action != null) ...[
+                    const SizedBox(width: AppSpacing.s8),
+                    action!,
+                  ],
                 ],
               ),
             ),
@@ -270,7 +405,7 @@ class HeaderBackdrop extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (progress <= 0) return child;
-    final blur = ref.watch(settingsProvider.select((s) => s.statusBarBlur));
+    final blur = ref.watch(settingsProvider.select((s) => s.pageHeaderBlur));
     final blurSigma = ref.watch(
       settingsProvider.select((s) => s.headerBlurSigma),
     );
@@ -322,7 +457,23 @@ class HeaderBackdrop extends ConsumerWidget {
   }
 }
 
-const _buttonFill = Color(0x17FFFFFF);
+const _buttonFill = AppColors.white9;
+
+// Artist hero buttons in the design: light grey with near-black content.
+const _lightFill = AppColors.greyE9;
+const _lightFillOn = Color(0xFFBDBDBD);
+const _lightContent = AppColors.grey1D;
+
+/// Turns the [HeroRoundButton]s and [HeroPillButton]s below it light.
+class _LightHeroButtons extends InheritedWidget {
+  const _LightHeroButtons({required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_LightHeroButtons>() != null;
+
+  @override
+  bool updateShouldNotify(_LightHeroButtons oldWidget) => false;
+}
 
 class HeroRoundButton extends StatelessWidget {
   const HeroRoundButton({
@@ -340,23 +491,27 @@ class HeroRoundButton extends StatelessWidget {
   final String? semanticLabel;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: fill,
-    shape: const CircleBorder(),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: SizedBox.square(
-        dimension: size,
-        child: Icon(
-          icon,
-          color: Colors.white,
-          size: size * 0.45,
-          semanticLabel: semanticLabel,
+  Widget build(BuildContext context) {
+    final light = _LightHeroButtons.of(context);
+    return Material(
+      // A custom fill marks a toggled button (shuffle on).
+      color: light ? (fill == _buttonFill ? _lightFill : _lightFillOn) : fill,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: size,
+          child: Icon(
+            icon,
+            color: light ? _lightContent : Colors.white,
+            size: size * 0.45,
+            semanticLabel: semanticLabel,
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class HeroPillButton extends StatelessWidget {
@@ -373,35 +528,67 @@ class HeroPillButton extends StatelessWidget {
   final double height;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: _buttonFill,
-    shape: const StadiumBorder(),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Container(
-        height: height,
-        padding: EdgeInsets.symmetric(horizontal: height / 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: Colors.white, size: height * 0.5),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppFonts.jostStyle(
-                  fontSize: height * 0.36,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.white,
+  Widget build(BuildContext context) {
+    final light = _LightHeroButtons.of(context);
+    final content = light ? _lightContent : Colors.white;
+    return Material(
+      color: light ? _lightFill : _buttonFill,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        // Follow <-> Following: the pill eases to its new width while the
+        // icon and label swap in.
+        child: AnimatedSize(
+          duration: _swap,
+          curve: AppCurves.standard,
+          child: Container(
+            height: height,
+            padding: EdgeInsets.symmetric(horizontal: height / AppSpacing.s2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedSwitcher(
+                  duration: _swap,
+                  transitionBuilder: (child, a) => ScaleTransition(
+                    scale: a,
+                    child: FadeTransition(opacity: a, child: child),
+                  ),
+                  child: Icon(
+                    icon,
+                    key: ValueKey(icon),
+                    color: content,
+                    size: height * 0.5,
+                  ),
                 ),
-              ),
+                const SizedBox(width: AppSpacing.s8),
+                Flexible(
+                  child: AnimatedSwitcher(
+                    duration: _swap,
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [...previous, ?current],
+                    ),
+                    child: Text(
+                      label,
+                      key: ValueKey(label),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.jostStyle(
+                        fontSize: height * 0.36,
+                        fontWeight: FontWeight.w500,
+                        color: content,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
+
+  static const _swap = Duration(milliseconds: 260);
 }

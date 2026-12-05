@@ -1,11 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:looper_player/core/utils/artwork_colors.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -15,8 +13,8 @@ import 'package:looper_player/core/providers/providers.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'package:looper_player/ui/widgets/player/player_gradient/gradient_audio_energy.dart';
 import 'package:looper_player/ui/widgets/player/player_spectrum.dart';
+import 'package:looper_player/core/theme/app_tokens.dart';
 part 'blob_painter.dart';
-part 'grain_layer.dart';
 
 /// The "Animated Gradient" background: large, soft primary and tertiary
 /// color blobs traveling across the whole screen over a surface-blended base,
@@ -76,6 +74,8 @@ class _AnimatedPlayerGradientState extends ConsumerState<AnimatedPlayerGradient>
   // Capped at ~30 fps: the motion is slow enough that 60 adds nothing.
   static const Duration _paintInterval = Duration(milliseconds: 33);
 
+  static Future<ui.FragmentProgram?>? _programFuture;
+
   late final Ticker _ticker = createTicker(_onTick);
   late final AnimationController _colorAnim = AnimationController(
     vsync: this,
@@ -85,6 +85,7 @@ class _AnimatedPlayerGradientState extends ConsumerState<AnimatedPlayerGradient>
   final _GradientMotion _motion = _GradientMotion();
   late final Listenable _repaint = Listenable.merge([_frame, _colorAnim]);
 
+  ui.FragmentShader? _shader;
   StreamSubscription<FftFrame>? _fftSub;
   ValueNotifier<double>? _expand;
   Duration? _lastElapsed;
@@ -113,6 +114,13 @@ class _AnimatedPlayerGradientState extends ConsumerState<AnimatedPlayerGradient>
   @override
   void initState() {
     super.initState();
+    _programFuture ??= ui.FragmentProgram.fromAsset(
+      'media/shaders/player_gradient.frag',
+    ).then<ui.FragmentProgram?>((p) => p, onError: (_) => null);
+    _programFuture!.then((program) {
+      if (!mounted || program == null) return;
+      setState(() => _shader = program.fragmentShader());
+    });
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _resumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
@@ -131,7 +139,7 @@ class _AnimatedPlayerGradientState extends ConsumerState<AnimatedPlayerGradient>
       _motion.palette = _BlobPalette.lerp(
         _fromPalette!,
         _toPalette!,
-        Curves.easeInOut.transform(_colorAnim.value),
+        AppCurves.inOut.transform(_colorAnim.value),
       );
     });
   }
@@ -264,6 +272,7 @@ class _AnimatedPlayerGradientState extends ConsumerState<AnimatedPlayerGradient>
     WidgetsBinding.instance.removeObserver(this);
     _expand?.removeListener(_onExpand);
     _fftSub?.cancel();
+    _shader?.dispose();
     _ticker.dispose();
     _colorAnim.dispose();
     _frame.dispose();
@@ -272,21 +281,29 @@ class _AnimatedPlayerGradientState extends ConsumerState<AnimatedPlayerGradient>
 
   @override
   Widget build(BuildContext context) {
+    final shader = _shader;
+    if (shader != null) {
+      return RepaintBoundary(
+        child: CustomPaint(
+          painter: _ShaderBlobPainter(
+            shader: shader,
+            motion: _motion,
+            darkness: widget.darkness,
+            repaint: _repaint,
+          ),
+          size: Size.infinite,
+        ),
+      );
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Drawn at quarter resolution into a cached image and stretched:
-        // the blobs are soft gradients, so it looks the same, but the GPU
-        // fills 1/16 of the pixels. Flutter re-renders the whole scene each
-        // frame of a transition, and five ~1000 px blobs at full resolution
-        // were a large share of the player/lyrics transition cost.
         RepaintBoundary(
-          child: _LowResPaint(
+          child: CustomPaint(
             painter: _BlobPainter(motion: _motion, repaint: _repaint),
+            size: Size.infinite,
           ),
         ),
-        const RepaintBoundary(child: _GrainLayer()),
-        // Music Darkness slider, same as the static gradient.
         if (widget.darkness > 0)
           ColoredBox(color: Colors.black.withValues(alpha: widget.darkness)),
       ],
@@ -299,96 +316,4 @@ class _GradientMotion {
   final GradientAudioEnergy energy = GradientAudioEnergy();
   double phase = 0;
   late _BlobPalette palette;
-}
-
-/// Paints [painter] into an image at 1/[_factor] resolution whenever it asks
-/// to repaint (or the size changes), and draws that image stretched with
-/// bilinear filtering. Only for content with no hard edges.
-class _LowResPaint extends LeafRenderObjectWidget {
-  const _LowResPaint({required this.painter});
-
-  final CustomPainter painter;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderLowResPaint(painter);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderLowResPaint render) {
-    render.painter = painter;
-  }
-}
-
-class _RenderLowResPaint extends RenderBox {
-  _RenderLowResPaint(this._painter);
-
-  static const double _factor = 4;
-
-  CustomPainter _painter;
-  ui.Image? _image;
-  Size? _imageFor;
-  bool _dirty = true;
-
-  set painter(CustomPainter value) {
-    if (identical(value, _painter)) return;
-    if (attached) _painter.removeListener(_onRepaint);
-    _painter = value;
-    if (attached) _painter.addListener(_onRepaint);
-    _onRepaint();
-  }
-
-  void _onRepaint() {
-    _dirty = true;
-    markNeedsPaint();
-  }
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    _painter.addListener(_onRepaint);
-  }
-
-  @override
-  void detach() {
-    _painter.removeListener(_onRepaint);
-    _image?.dispose();
-    _image = null;
-    _dirty = true;
-    super.detach();
-  }
-
-  @override
-  bool get sizedByParent => true;
-
-  @override
-  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
-
-  @override
-  bool get isRepaintBoundary => false;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (size.isEmpty) return;
-    if (_dirty || _image == null || _imageFor != size) {
-      final int w = (size.width / _factor).ceil().clamp(1, 4096);
-      final int h = (size.height / _factor).ceil().clamp(1, 4096);
-      final ui.PictureRecorder recorder = ui.PictureRecorder();
-      final Canvas canvas = Canvas(recorder)
-        ..scale(w / size.width, h / size.height);
-      _painter.paint(canvas, size);
-      final ui.Picture picture = recorder.endRecording();
-      _image?.dispose();
-      _image = picture.toImageSync(w, h);
-      picture.dispose();
-      _imageFor = size;
-      _dirty = false;
-    }
-    final ui.Image image = _image!;
-    context.canvas.drawImageRect(
-      image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-      offset & size,
-      Paint()..filterQuality = FilterQuality.medium,
-    );
-  }
 }

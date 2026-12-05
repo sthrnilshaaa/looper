@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:looper_player/features/settings/presentation/widgets/settings_widgets.dart'
+    show settingsDesc;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
@@ -14,12 +16,14 @@ class ExportBackupTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.upload),
       title: Text(l10n.exportBackupJson, style: _tileTitleStyle()),
-      subtitle: Text(l10n.exportBackupJsonDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.exportBackupJsonDesc, style: _tileSubtitleStyle()),
+      ),
       trailing: const Icon(
         LucideIcons.chevronRight,
-        color: Colors.white30,
+        color: Colors.white,
         size: 18,
       ),
       onTap: () {
@@ -37,12 +41,14 @@ class ImportBackupTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.download),
       title: Text(l10n.importBackupJson, style: _tileTitleStyle()),
-      subtitle: Text(l10n.importBackupJsonDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.importBackupJsonDesc, style: _tileSubtitleStyle()),
+      ),
       trailing: const Icon(
         LucideIcons.chevronRight,
-        color: Colors.white30,
+        color: Colors.white,
         size: 18,
       ),
       onTap: () {
@@ -60,12 +66,14 @@ class ImportM3uPlaylistTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.listMusic),
       title: Text(l10n.importM3uPlaylist, style: _tileTitleStyle()),
-      subtitle: Text(l10n.importM3uPlaylistDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.importM3uPlaylistDesc, style: _tileSubtitleStyle()),
+      ),
       trailing: const Icon(
         LucideIcons.chevronRight,
-        color: Colors.white30,
+        color: Colors.white,
         size: 18,
       ),
       onTap: () {
@@ -83,15 +91,14 @@ class ExportLogsTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.fileText),
       title: Text(l10n.exportDiagnosticsLogs, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.exportDiagnosticsLogsDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.exportDiagnosticsLogsDesc, style: _tileSubtitleStyle()),
       ),
       trailing: const Icon(
         LucideIcons.chevronRight,
-        color: Colors.white30,
+        color: Colors.white,
         size: 18,
       ),
       onTap: () {
@@ -109,7 +116,6 @@ class ClearLogsTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.trash2, color: Colors.redAccent),
       title: Text(
         l10n.clearDiagnosticsLogs,
         style: AppFonts.settingsStyle(
@@ -117,9 +123,9 @@ class ClearLogsTile extends ConsumerWidget {
           fontWeight: FontWeight.w600,
         ),
       ),
-      subtitle: Text(
-        l10n.clearDiagnosticsLogsDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.clearDiagnosticsLogsDesc, style: _tileSubtitleStyle()),
       ),
       trailing: const Icon(
         LucideIcons.alertTriangle,

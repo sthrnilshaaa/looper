@@ -156,6 +156,103 @@ const List<_BlobSpec> _blobSpecs = [
   _BlobSpec(0.53, 1.27, 1.07, 1.47, 3.3, 0.4, 0.42, 0.78, 0.06, _Driver.mid),
 ];
 
+({double cx, double cy, double r, double angle, double strength}) _evalBlob(
+  int i,
+  _BlobSpec spec,
+  _GradientMotion motion,
+  Size size,
+) {
+  final GradientAudioEnergy energy = motion.energy;
+  final double phase = motion.phase;
+  final double scale, strength;
+  // The original gentle "breathing": primary blobs swell a little with
+  // the bass, the others glow slightly with their band.
+  switch (spec.driver) {
+    case _Driver.bass:
+      scale = 1 + 0.05 * energy.bass + 0.06 * energy.bassPulse;
+      strength = 0.85 + 0.15 * energy.bass;
+    case _Driver.mid:
+      scale = 1 + 0.02 * energy.mid;
+      strength = 0.80 + 0.20 * energy.mid;
+    case _Driver.high:
+      scale = 1 + 0.02 * energy.high;
+      strength = 0.80 + 0.20 * energy.high;
+  }
+  final double r = spec.radius * size.longestSide * scale;
+  final double x =
+      0.5 +
+      0.38 * math.sin(spec.fx1 * phase + spec.px) +
+      0.10 * math.sin(spec.fx2 * phase + spec.px * 1.7);
+  final double y =
+      0.5 +
+      0.40 * math.sin(spec.fy1 * phase + spec.py) +
+      0.10 * math.sin(spec.fy2 * phase + spec.py * 1.3);
+  return (
+    cx: x * size.width,
+    cy: y * size.height,
+    r: r,
+    angle: spec.spin * phase + i,
+    strength: strength,
+  );
+}
+
+class _ShaderBlobPainter extends CustomPainter {
+  _ShaderBlobPainter({
+    required this.shader,
+    required this.motion,
+    required this.darkness,
+    required Listenable repaint,
+  }) : super(repaint: repaint);
+
+  final ui.FragmentShader shader;
+  final _GradientMotion motion;
+  final double darkness;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final _BlobPalette palette = motion.palette;
+    int u = 0;
+    shader
+      ..setFloat(u++, size.width)
+      ..setFloat(u++, size.height)
+      ..setFloat(u++, darkness)
+      ..setFloat(u++, palette.baseTop.r)
+      ..setFloat(u++, palette.baseTop.g)
+      ..setFloat(u++, palette.baseTop.b)
+      ..setFloat(u++, palette.baseBottom.r)
+      ..setFloat(u++, palette.baseBottom.g)
+      ..setFloat(u++, palette.baseBottom.b);
+
+    for (int i = 0; i < _blobSpecs.length; i++) {
+      final _BlobSpec spec = _blobSpecs[i];
+      final b = _evalBlob(i, spec, motion, size);
+      final Color color = palette.blobs[i];
+      final double invRx = b.r > 0 ? 1.0 / b.r : 0.0;
+      final double invRy = b.r > 0 ? 1.0 / (b.r * spec.aspect) : 0.0;
+      shader
+        ..setFloat(u++, b.cx)
+        ..setFloat(u++, b.cy)
+        ..setFloat(u++, math.cos(-b.angle))
+        ..setFloat(u++, math.sin(-b.angle))
+        ..setFloat(u++, invRx)
+        ..setFloat(u++, invRy)
+        ..setFloat(u++, color.r)
+        ..setFloat(u++, color.g)
+        ..setFloat(u++, color.b)
+        ..setFloat(u++, b.strength);
+    }
+
+    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ShaderBlobPainter oldDelegate) =>
+      oldDelegate.shader != shader ||
+      oldDelegate.motion != motion ||
+      oldDelegate.darkness != darkness;
+}
+
 class _BlobPainter extends CustomPainter {
   _BlobPainter({required this.motion, required Listenable repaint})
     : super(repaint: repaint);
@@ -170,8 +267,6 @@ class _BlobPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final _BlobPalette palette = motion.palette;
-    final GradientAudioEnergy energy = motion.energy;
-    final double phase = motion.phase;
     final Rect rect = Offset.zero & size;
 
     canvas.drawRect(
@@ -183,45 +278,21 @@ class _BlobPainter extends CustomPainter {
         ]),
     );
 
-    final double longest = size.longestSide;
     final Paint paint = Paint();
     for (int i = 0; i < _blobSpecs.length; i++) {
       final _BlobSpec spec = _blobSpecs[i];
+      final b = _evalBlob(i, spec, motion, size);
       final Color color = palette.blobs[i];
-      final double scale, strength;
-      // The original gentle "breathing": primary blobs swell a little with
-      // the bass, the others glow slightly with their band.
-      switch (spec.driver) {
-        case _Driver.bass:
-          scale = 1 + 0.05 * energy.bass + 0.06 * energy.bassPulse;
-          strength = 0.85 + 0.15 * energy.bass;
-        case _Driver.mid:
-          scale = 1 + 0.02 * energy.mid;
-          strength = 0.80 + 0.20 * energy.mid;
-        case _Driver.high:
-          scale = 1 + 0.02 * energy.high;
-          strength = 0.80 + 0.20 * energy.high;
-      }
-      final double r = spec.radius * longest * scale;
-      final double x =
-          0.5 +
-          0.38 * math.sin(spec.fx1 * phase + spec.px) +
-          0.10 * math.sin(spec.fx2 * phase + spec.px * 1.7);
-      final double y =
-          0.5 +
-          0.40 * math.sin(spec.fy1 * phase + spec.py) +
-          0.10 * math.sin(spec.fy2 * phase + spec.py * 1.3);
-      final Offset center = Offset(x * size.width, y * size.height);
 
-      paint.shader = ui.Gradient.radial(Offset.zero, r, [
-        for (final f in _falloff) color.withValues(alpha: f * strength),
+      paint.shader = ui.Gradient.radial(Offset.zero, b.r, [
+        for (final f in _falloff) color.withValues(alpha: f * b.strength),
       ], _stops);
       canvas
         ..save()
-        ..translate(center.dx, center.dy)
-        ..rotate(spec.spin * phase + i)
+        ..translate(b.cx, b.cy)
+        ..rotate(b.angle)
         ..scale(1, spec.aspect)
-        ..drawCircle(Offset.zero, r, paint)
+        ..drawCircle(Offset.zero, b.r, paint)
         ..restore();
     }
   }

@@ -15,6 +15,8 @@ import 'package:looper_player/ui/android/player/expanded/favorite_button.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_screen_style.dart';
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 String _fmtDur(Duration d) {
   final sec = d.inSeconds.clamp(0, 359999);
   final m = (sec ~/ 60).toString().padLeft(2, '0');
@@ -41,6 +43,20 @@ String _fmtDur(Duration d) {
 /// Optional style-specific background override for [LyricsScreenStyle].
 /// Returns null when the style should use the standard ambient/blurred/gradient
 /// background.
+/// Whether [buildLyricsStyledBackground] paints this style's own background
+/// (so the Lyrics > Background settings can't show). Keep the two in sync.
+bool lyricsStyleHasOwnBackground(LyricsScreenStyle style) => switch (style) {
+  LyricsScreenStyle.oled ||
+  LyricsScreenStyle.vinyl ||
+  LyricsScreenStyle.editorial ||
+  LyricsScreenStyle.karaoke ||
+  LyricsScreenStyle.m3 ||
+  LyricsScreenStyle.timeline ||
+  LyricsScreenStyle.zen ||
+  LyricsScreenStyle.bigtype => true,
+  _ => false,
+};
+
 Widget? buildLyricsStyledBackground(
   BuildContext context,
   LyricsScreenStyle style, {
@@ -54,11 +70,11 @@ Widget? buildLyricsStyledBackground(
         gradient: RadialGradient(
           center: Alignment(0, -0.55),
           radius: 1.15,
-          colors: [Color(0xFF241A14), Color(0xFF0D0A08), Color(0xFF050403)],
+          colors: [Color(0xFF241A14), Color(0xFF0D0A08), AppColors.black05],
         ),
       ),
     ),
-    LyricsScreenStyle.editorial => const ColoredBox(color: Color(0xFF0F0F0C)),
+    LyricsScreenStyle.editorial => const ColoredBox(color: AppColors.warm0F),
     LyricsScreenStyle.karaoke => _KaraokeSpotlightBg(
       accent: accent,
       isLandscape: isLandscape,
@@ -69,8 +85,8 @@ Widget? buildLyricsStyledBackground(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color.lerp(const Color(0xFF0D0D0D), accent, 0.10)!,
-            const Color(0xFF0A0A0A),
+            Color.lerp(AppColors.grey0D, accent, 0.10)!,
+            AppColors.grey0A,
           ],
         ),
       ),
@@ -78,16 +94,16 @@ Widget? buildLyricsStyledBackground(
     LyricsScreenStyle.timeline => const _TimelineGridBg(),
     LyricsScreenStyle.zen => _ZenBreathingBg(accent: accent),
     LyricsScreenStyle.bigtype => ColoredBox(
-      color: Color.lerp(const Color(0xFF080808), accent, 0.10)!,
+      color: Color.lerp(AppColors.grey08, accent, 0.10)!,
     ),
     _ => null,
   };
 }
 
 Color lyricsScrimColor(LyricsScreenStyle style) => switch (style) {
-  LyricsScreenStyle.editorial => const Color(0xFF0F0F0C),
-  LyricsScreenStyle.vinyl => const Color(0xFF050403),
-  LyricsScreenStyle.m3 => const Color(0xFF0A0A0A),
+  LyricsScreenStyle.editorial => AppColors.warm0F,
+  LyricsScreenStyle.vinyl => AppColors.black05,
+  LyricsScreenStyle.m3 => AppColors.grey0A,
   _ => Colors.black,
 };
 
@@ -133,7 +149,7 @@ Widget buildLyricsStyledHeader({
           onTap: onClose,
           onLongPress: onOpenMenu,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(AppRadius.full),
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
               child: Container(
@@ -145,7 +161,7 @@ Widget buildLyricsStyledHeader({
                 ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: BorderRadius.circular(AppRadius.full),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.10),
                   ),
@@ -208,7 +224,7 @@ Widget buildLyricsStyledHeader({
                     discSize: 150,
                     labelSize: 54,
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.s12),
                   Text(
                     song.title,
                     maxLines: 1,
@@ -216,7 +232,7 @@ Widget buildLyricsStyledHeader({
                     textAlign: TextAlign.center,
                     style: AppFonts.familyStyle(
                       AppFonts.playfairDisplay,
-                      color: const Color(0xFFF1D9AE),
+                      color: AppColors.sand,
                       fontSize: 19,
                       fontWeight: FontWeight.w600,
                     ),
@@ -228,7 +244,7 @@ Widget buildLyricsStyledHeader({
                     textAlign: TextAlign.center,
                     style: AppFonts.familyStyle(
                       AppFonts.stackSansText,
-                      color: const Color(0xFFF1D9AE).withValues(alpha: 0.55),
+                      color: AppColors.sand.withValues(alpha: 0.55),
                       fontSize: 12,
                     ),
                   ),
@@ -239,7 +255,7 @@ Widget buildLyricsStyledHeader({
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: const Color(0xFFF1D9AE).withValues(alpha: 0.10),
+                      color: AppColors.sand.withValues(alpha: 0.10),
                     ),
                   ),
                 ),
@@ -257,7 +273,7 @@ Widget buildLyricsStyledHeader({
                             overflow: TextOverflow.ellipsis,
                             style: AppFonts.familyStyle(
                               AppFonts.playfairDisplay,
-                              color: const Color(0xFFF1D9AE),
+                              color: AppColors.sand,
                               fontSize: 19,
                               fontWeight: FontWeight.w600,
                             ),
@@ -317,7 +333,7 @@ Widget buildLyricsStyledHeader({
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: AppSpacing.s3),
                     Text(
                       song.title,
                       maxLines: 1,
@@ -367,18 +383,18 @@ Widget buildLyricsStyledHeader({
                 final (cur, total) = _activeLineIndex(lines, pos);
                 return Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 5,
+                    horizontal: AppSpacing.s12,
+                    vertical: AppSpacing.s5,
                   ),
                   decoration: BoxDecoration(
                     color: accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(AppRadius.full),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _PulsingDot(color: accent, active: isPlaying),
-                      const SizedBox(width: 7),
+                      const SizedBox(width: AppSpacing.s7),
                       Text(
                         total > 0 ? 'LINE $cur OF $total' : 'STAGE',
                         style: AppFonts.familyStyle(
@@ -394,7 +410,7 @@ Widget buildLyricsStyledHeader({
                 );
               },
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.s8),
             Text(
               song.title,
               maxLines: 1,
@@ -437,7 +453,7 @@ Widget buildLyricsStyledHeader({
                 ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.s12),
             Flexible(
               child: Text(
                 song.artist ?? '',
@@ -545,7 +561,7 @@ Widget buildLyricsStyledHeader({
                   shape: BoxShape.circle,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.s8),
               Expanded(
                 child: Text(
                   'CUE // ${song.title.toUpperCase()}',
@@ -734,7 +750,7 @@ Widget buildLyricsStyledControls({
           onHorizontalDragUpdate: (d) =>
               seekFraction(d.localPosition.dx / c.maxWidth.clamp(1, 9999)),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s10),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(round ? 999 : 0),
               child: Container(
@@ -759,7 +775,7 @@ Widget buildLyricsStyledControls({
         LyricsScreenStyle.spatial => Padding(
           padding: EdgeInsets.fromLTRB(16.s, 0, 16.s, bottomPadding + 16.s),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(AppRadius.full),
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
               child: Container(
@@ -771,7 +787,7 @@ Widget buildLyricsStyledControls({
                 ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: BorderRadius.circular(AppRadius.full),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.10),
                   ),
@@ -820,7 +836,7 @@ Widget buildLyricsStyledControls({
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              slimBar(height: 2, fill: const Color(0xFFD9B97F)),
+              slimBar(height: 2, fill: AppColors.goldMuted),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -828,7 +844,7 @@ Widget buildLyricsStyledControls({
                     _fmtDur(pos),
                     style: AppFonts.familyStyle(
                       AppFonts.stackSansText,
-                      color: const Color(0xFFF1D9AE).withValues(alpha: 0.55),
+                      color: AppColors.sand.withValues(alpha: 0.55),
                       fontSize: 11.5,
                     ),
                   ),
@@ -841,7 +857,7 @@ Widget buildLyricsStyledControls({
                         },
                         icon: const Icon(
                           Icons.skip_previous_rounded,
-                          color: Color(0xFFF1D9AE),
+                          color: AppColors.sand,
                           size: 22,
                         ),
                       ),
@@ -850,11 +866,7 @@ Widget buildLyricsStyledControls({
                           onInteract();
                           notifier.togglePlay();
                         },
-                        icon: Icon(
-                          playIcon,
-                          color: const Color(0xFFF1D9AE),
-                          size: 28,
-                        ),
+                        icon: Icon(playIcon, color: AppColors.sand, size: 28),
                       ),
                       IconButton(
                         onPressed: () {
@@ -863,7 +875,7 @@ Widget buildLyricsStyledControls({
                         },
                         icon: const Icon(
                           Icons.skip_next_rounded,
-                          color: Color(0xFFF1D9AE),
+                          color: AppColors.sand,
                           size: 22,
                         ),
                       ),
@@ -873,7 +885,7 @@ Widget buildLyricsStyledControls({
                     _fmtDur(dur),
                     style: AppFonts.familyStyle(
                       AppFonts.stackSansText,
-                      color: const Color(0xFFF1D9AE).withValues(alpha: 0.55),
+                      color: AppColors.sand.withValues(alpha: 0.55),
                       fontSize: 11.5,
                     ),
                   ),
@@ -1030,7 +1042,7 @@ Widget buildLyricsStyledControls({
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               SizedBox(
-                width: 36,
+                width: AppSpacing.s36,
                 height: 36,
                 child: FavoriteButtonWithGlow(
                   song: song,
@@ -1169,7 +1181,7 @@ Widget buildLyricsStyledControls({
         LyricsScreenStyle.timeline => Container(
           padding: EdgeInsets.fromLTRB(20.s, 10.s, 20.s, bottomPadding + 14.s),
           decoration: BoxDecoration(
-            color: const Color(0xFF080808),
+            color: AppColors.grey08,
             border: Border(
               top: BorderSide(color: Colors.white.withValues(alpha: 0.10)),
             ),
@@ -1212,7 +1224,7 @@ Widget buildLyricsStyledControls({
             children: [
               if (lines.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.only(bottom: AppSpacing.s14),
                   child: Builder(
                     builder: (context) {
                       final (cur, total) = _activeLineIndex(lines, pos);
@@ -1229,7 +1241,7 @@ Widget buildLyricsStyledControls({
                                 notifier.seek(lines[i].startTime);
                               },
                               child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 240),
+                                duration: AppDurations.medium1,
                                 width: (i + 1) == cur ? 24 : 6,
                                 height: 6,
                                 decoration: BoxDecoration(
@@ -1238,7 +1250,9 @@ Widget buildLyricsStyledControls({
                                       : (i + 1) < cur
                                       ? Colors.white.withValues(alpha: 0.45)
                                       : Colors.white.withValues(alpha: 0.18),
-                                  borderRadius: BorderRadius.circular(999),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.full,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1261,7 +1275,7 @@ Widget buildLyricsStyledControls({
                       size: 22,
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpacing.s10),
                   GestureDetector(
                     onTap: () {
                       onInteract();
@@ -1275,7 +1289,7 @@ Widget buildLyricsStyledControls({
                       ),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.06),
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(AppRadius.full),
                         border: Border.all(
                           color: Colors.white.withValues(alpha: 0.10),
                         ),
@@ -1288,7 +1302,7 @@ Widget buildLyricsStyledControls({
                             color: Colors.white,
                             size: isLandscape ? 20 : 22,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: AppSpacing.s8),
                           Text(
                             '-${_fmtDur(dur - pos)} left',
                             style: AppFonts.familyStyle(
@@ -1302,7 +1316,7 @@ Widget buildLyricsStyledControls({
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpacing.s10),
                   IconButton(
                     onPressed: () {
                       onInteract();
@@ -1329,8 +1343,8 @@ Widget buildLyricsStyledControls({
           decoration: BoxDecoration(
             color: accent,
             borderRadius: isLandscape
-                ? BorderRadius.circular(24)
-                : const BorderRadius.vertical(top: Radius.circular(28)),
+                ? BorderRadius.circular(AppRadius.xxxl)
+                : AppRadius.sheetTop,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1340,7 +1354,7 @@ Widget buildLyricsStyledControls({
                 fill: Colors.black,
                 trackColor: Colors.black.withValues(alpha: 0.18),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpacing.s6),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -1484,7 +1498,7 @@ class _PosterHeroHeader extends ConsumerWidget {
               icon: Icons.keyboard_arrow_down_rounded,
               onTap: onClose,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.s12),
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1515,7 +1529,7 @@ class _PosterHeroHeader extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.s12),
             _FrostedRoundBtn(icon: Icons.more_vert_rounded, onTap: onOpenMenu),
           ],
         ),
@@ -1592,7 +1606,7 @@ class _PosterHeroHeader extends ConsumerWidget {
                           letterSpacing: 1.6,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: AppSpacing.s4),
                       Text(
                         song.title,
                         maxLines: 2,
@@ -1605,7 +1619,7 @@ class _PosterHeroHeader extends ConsumerWidget {
                           height: 1.02,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: AppSpacing.s4),
                       Text(
                         artist,
                         maxLines: 1,
@@ -1619,7 +1633,7 @@ class _PosterHeroHeader extends ConsumerWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: AppSpacing.s14),
                 GestureDetector(
                   onTap: () {
                     onInteract();
@@ -1657,7 +1671,7 @@ class _PosterHeroHeader extends ConsumerWidget {
             right: 20.s,
             bottom: isLandscape ? 96.s : 0,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(AppRadius.full),
               child: Container(
                 height: 3,
                 color: Colors.white.withValues(alpha: 0.16),
@@ -1678,7 +1692,7 @@ class _PosterHeroHeader extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   SizedBox(
-                    width: 36,
+                    width: AppSpacing.s36,
                     height: 36,
                     child: FavoriteButtonWithGlow(
                       song: song,
@@ -1795,7 +1809,7 @@ class _TimelineGridBg extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: const Color(0xFF080808),
+      color: AppColors.grey08,
       child: CustomPaint(painter: _TimelineRulePainter()),
     );
   }
@@ -1851,7 +1865,7 @@ class _ZenBreathingBgState extends ConsumerState<_ZenBreathingBg>
         child: AnimatedBuilder(
           animation: _ctrl,
           builder: (context, _) {
-            final t = Curves.easeInOut.transform(_ctrl.value);
+            final t = AppCurves.inOut.transform(_ctrl.value);
             final scale = 0.8 + (0.35 * t);
             final alpha = 0.55 + (0.45 * t);
             return Align(
@@ -1893,7 +1907,7 @@ class _PulsingDotState extends State<_PulsingDot>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: AppDurations.extraLong3,
   )..repeat(reverse: true);
 
   @override
@@ -2003,10 +2017,10 @@ class _SpinningVinylThumbState extends ConsumerState<_SpinningVinylThumb>
           shape: BoxShape.circle,
           gradient: RadialGradient(
             colors: [
-              Color(0xFF111111),
+              AppColors.grey11,
               Color(0xFF242424),
-              Color(0xFF151515),
-              Color(0xFF0A0A0A),
+              AppColors.grey15,
+              AppColors.grey0A,
             ],
           ),
         ),
@@ -2016,7 +2030,7 @@ class _SpinningVinylThumbState extends ConsumerState<_SpinningVinylThumb>
           height: widget.labelSize.s,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFFD9B97F), width: 1.5),
+            border: Border.all(color: AppColors.goldMuted, width: 1.5),
           ),
           child: ClipOval(
             child: OptimizedImage(

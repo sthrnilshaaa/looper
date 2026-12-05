@@ -8,6 +8,7 @@ import 'package:looper_player/features/settings/presentation/providers/settings_
 import 'package:looper_player/core/utils/artwork_colors.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
 part 'theme_provider.g.dart';
 
 class ThemeState {
@@ -62,10 +63,10 @@ class AppTheme extends _$AppTheme {
       colorScheme: ColorScheme.fromSeed(
         seedColor: _settings.accent,
         primary: _settings.accent,
-        surface: _settings.darkTheme ? Colors.black : const Color(0xFF11110E),
+        surface: _settings.darkTheme ? Colors.black : AppColors.warm11,
         surfaceContainer: _settings.darkTheme
-            ? const Color(0xFF0A0A0A)
-            : const Color(0xFF1E1E1E),
+            ? AppColors.grey0A
+            : AppColors.grey1E,
         brightness: Brightness.dark,
       ),
     );
@@ -185,10 +186,10 @@ class AppTheme extends _$AppTheme {
         primary: primary,
         onPrimary: Colors.white,
         tertiary: _settings.vibrantAccent(colors.$2),
-        surface: _settings.darkTheme ? Colors.black : const Color(0xFF11110E),
+        surface: _settings.darkTheme ? Colors.black : AppColors.warm11,
         surfaceContainer: _settings.darkTheme
-            ? const Color(0xFF0A0A0A)
-            : const Color(0xFF1E1E1E),
+            ? AppColors.grey0A
+            : AppColors.grey1E,
         brightness: Brightness.dark,
       ),
     );
@@ -197,12 +198,10 @@ class AppTheme extends _$AppTheme {
   void _resetTheme() {
     // darkTheme ON = OLED/Pure Black (#000000)
     // darkTheme OFF = Premium Deep Black (#11110E)
-    final surfaceColor = _settings.darkTheme
-        ? Colors.black
-        : const Color(0xFF11110E);
+    final surfaceColor = _settings.darkTheme ? Colors.black : AppColors.warm11;
     final containerColor = _settings.darkTheme
-        ? const Color(0xFF0A0A0A)
-        : const Color(0xFF1E1E1E);
+        ? AppColors.grey0A
+        : AppColors.grey1E;
 
     state = state.copyWith(
       colorScheme: ColorScheme.fromSeed(

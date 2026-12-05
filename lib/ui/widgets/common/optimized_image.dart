@@ -1,13 +1,50 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:looper_player/ui/widgets/common/cover_resize_image.dart';
+
+/// Disk cache for every network cover. The default manager keeps only 200
+/// files, so a browsed library evicted most covers and showed none offline.
+/// Same store key as [DefaultCacheManager], so covers cached before stay;
+/// nothing else may create a DefaultCacheManager (two managers on one store).
+class _ArtCacheManager extends CacheManager with ImageCacheManager {
+  _ArtCacheManager()
+    : super(
+        Config(
+          DefaultCacheManager.key,
+          stalePeriod: const Duration(days: 120),
+          maxNrOfCacheObjects: 4000,
+        ),
+      );
+}
+
+final BaseCacheManager artCacheManager = _ArtCacheManager();
+
+/// Cache key for a cover URL. YouTube thumbnails carry a signature query
+/// (`sqp`, `rs`) that changes between responses for the same picture, so a
+/// fresh URL missed the cached copy; key them by path alone.
+String artCacheKey(String url) {
+  final q = url.indexOf('?');
+  if (q < 0) return url;
+  final host = Uri.tryParse(url)?.host ?? '';
+  return host.endsWith('ytimg.com') ? url.substring(0, q) : url;
+}
+
+/// The cached cover file for [url]: the copy on disk straight away (even
+/// past its expiry, refreshed in the background), else a download.
+Future<File> artFile(String url) =>
+    artCacheManager.getSingleFile(url, key: artCacheKey(url));
 
 /// An image provider for an artwork path: a network URL (online songs keep
 /// their thumbnail URL in `artPath`) or a local file.
 ImageProvider artImage(String path) =>
     path.startsWith('http://') || path.startsWith('https://')
-    ? CachedNetworkImageProvider(path)
+    ? CachedNetworkImageProvider(
+        path,
+        cacheKey: artCacheKey(path),
+        cacheManager: artCacheManager,
+      )
     : FileImage(File(path));
 
 /// Whether [path] is worth trying to load: a URL, or a file that exists.
@@ -130,6 +167,10 @@ class OptimizedImage extends StatelessWidget {
     } else if (resolvedImageUrl != null && resolvedImageUrl.isNotEmpty) {
       imageWidget = CachedNetworkImage(
         imageUrl: resolvedImageUrl,
+        cacheKey: artCacheKey(resolvedImageUrl),
+        cacheManager: artCacheManager,
+        // A cached cover shows at once; don't fade it in like a download.
+        fadeInDuration: Duration.zero,
         width: width,
         height: height,
         fit: fit,

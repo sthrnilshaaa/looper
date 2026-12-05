@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:looper_player/features/settings/presentation/widgets/settings_widgets.dart'
+    show SettingsSwitchTile, settingsDesc;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
@@ -13,10 +15,13 @@ class ShowArtistsRowTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.user),
       title: Text(l10n.showArtistsRow, style: _tileTitleStyle()),
-      subtitle: Text(l10n.showArtistsRowDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.showArtistsRowDesc, style: _tileSubtitleStyle()),
+      ),
       value: settings.showHomeArtists,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateShowHomeArtists(value);
@@ -32,10 +37,13 @@ class ShowAlbumsRowTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.disc),
       title: Text(l10n.showAlbumsRow, style: _tileTitleStyle()),
-      subtitle: Text(l10n.showAlbumsRowDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.showAlbumsRowDesc, style: _tileSubtitleStyle()),
+      ),
       value: settings.showHomeAlbums,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateShowHomeAlbums(value);
@@ -51,10 +59,13 @@ class ShowGenresRowTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.music),
       title: Text(l10n.showGenresRow, style: _tileTitleStyle()),
-      subtitle: Text(l10n.showGenresRowDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.showGenresRowDesc, style: _tileSubtitleStyle()),
+      ),
       value: settings.showHomeGenres,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateShowHomeGenres(value);
@@ -70,10 +81,13 @@ class ShowRecentRowTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.history),
       title: Text(l10n.showRecentRow, style: _tileTitleStyle()),
-      subtitle: Text(l10n.showRecentRowDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.showRecentRowDesc, style: _tileSubtitleStyle()),
+      ),
       value: settings.showHomeRecent,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateShowHomeRecent(value);
@@ -89,10 +103,13 @@ class ShowPlaylistsRowTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.listMusic),
       title: Text(l10n.showPlaylistsRow, style: _tileTitleStyle()),
-      subtitle: Text(l10n.showPlaylistsRowDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.showPlaylistsRowDesc, style: _tileSubtitleStyle()),
+      ),
       value: settings.showHomePlaylists ?? true,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateShowHomePlaylists(value);
@@ -109,10 +126,12 @@ class ReorderDashboardSectionsTile extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.listOrdered),
       title: Text(l10n.reorderDashboardSections, style: _tileTitleStyle()),
-      subtitle: Text(l10n.reorderHomeHint, style: _tileSubtitleStyle()),
-      trailing: const Icon(LucideIcons.chevronRight, color: Colors.white30),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.reorderHomeHint, style: _tileSubtitleStyle()),
+      ),
+      trailing: const Icon(LucideIcons.chevronRight, color: Colors.white),
       onTap: () {
         showReorderBottomSheet(context, ref, settings);
       },

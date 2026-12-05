@@ -208,28 +208,50 @@ class AppSettings {
   bool? blurMusicBarPref;
   @ignore
   bool get blurMusicBar => blurMusicBarPref ?? AppDefaults.blurMusicBar;
+  // Blur the navigation bar (Classic, Capsule, Minimal) when Dynamic Theming
+  // is off. Nullable so existing databases default to false.
+  bool? blurNavbar;
   // Music bar with the light white frost of 2.7 instead of the dark tint.
   // Null (never set, including settings saved before it existed): default.
   bool? frostedMusicBarPref;
   @ignore
   bool get frostedMusicBar =>
-      frostedMusicBarPref ?? AppDefaults.frostedMusicBar;
+      (frostedMusicBarPref ?? AppDefaults.frostedMusicBar) &&
+      (enableDynamicTheming ? !disableBlur : blurMusicBar);
+  // Music bar with pill-shaped corners and circular artwork (2.7 shape).
+  // Null (never set, including settings saved before it existed): default.
+  bool? pillMusicBarPref;
+  @ignore
+  bool get pillMusicBar => pillMusicBarPref ?? AppDefaults.pillMusicBar;
   // Blur on just the navbar while Dynamic Theming is off.
   bool frostedNavbar = AppDefaults.frostedNavbar;
   // Music bar style: 'pill', 'sections', 'artglow', 'bare'. Null defaults to 'pill'.
   String? musicBarStylePref;
   @ignore
   String get musicBarStyle => musicBarStylePref ?? 'pill';
+  // Blur Style of Dynamic Theming's tab background (ArtBlurStyle name).
+  // Null: Classic, the original tab blur.
+  String? appBlurStylePref;
+  // Now Playing Blur Style (ArtBlurStyle name). Null: each player style's own.
+  String? playerBlurStylePref;
   // Navbar style: 'premium', 'classic', 'capsule', 'minimal'. Null migrates from newNavbar.
   String? navbarStylePref;
   @ignore
   String get navbarStyle =>
       navbarStylePref ?? (newNavbar ? 'premium' : 'classic');
-  // Looper Music's flat four-tab navbar, Search as its own tab. Off by
-  // default.
-  bool newNavbar = false;
+  // Looper Music's flat four-tab navbar, Search as its own tab.
+  bool newNavbar = true;
+  @ignore
+  bool get classicNavbar => !newNavbar;
   // Blur behind the status bar on Home and collection top bars.
   bool statusBarBlur = AppDefaults.statusBarBlur;
+  // The blur behind scrolled page headers, on its own toggle. Null (never
+  // set): follows the sheet blur, as it did before it had one.
+  bool? pageHeaderBlurPref;
+  @ignore
+  bool get pageHeaderBlur =>
+      pageHeaderBlurPref ??
+      (enableDynamicTheming ? !disableBlur : alwaysBlurSheets);
   // The Dynamic Theming art background on the player screen only, without
   // the app-wide accent/gradient changes.
   bool playerDynamicBackground = AppDefaults.playerDynamicBackground;
@@ -380,6 +402,7 @@ class AppSettings {
   double statusBarBlurIntensity = AppDefaults.statusBarBlurIntensity;
   double headerBlurIntensity = AppDefaults.headerBlurIntensity;
   double musicBarBlurIntensity = AppDefaults.musicBarBlurIntensity;
+  double navbarBlurIntensity = AppDefaults.navbarBlurIntensity;
   double sheetBlurIntensity = AppDefaults.sheetBlurIntensity;
   double playerBlurIntensity = AppDefaults.playerBlurIntensity;
   double lyricsBlurIntensity = AppDefaults.lyricsBlurIntensity;
@@ -507,4 +530,17 @@ class AppSettings {
   /// Whether to lock display to the highest available refresh rate (e.g. 120Hz).
   /// Null on existing installs, treated as true.
   bool? forceHighRefreshRate;
+
+  /// Whether liking a song on Now Playing plays the center-screen wavy star
+  /// celebration animation. Null on existing installs, treated as true.
+  bool? likeCelebrationAnimation;
+
+  /// Show remaining time (-MM:SS) instead of total song duration across all
+  /// player styles. Nullable so existing databases default to false.
+  bool? showRemainingTime;
+
+  /// Styled players (Studio / Vista / Card / Arc / M3): when accent colors are
+  /// active, also paint transport controls, active progress bar, and volume
+  /// bar with the accent color instead of only the active lyric line.
+  bool? fullAccentColors;
 }

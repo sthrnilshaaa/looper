@@ -14,6 +14,8 @@ import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'style_sheet_controls.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 void showQualityBadgeSheet(BuildContext context) {
   showModalBottomSheet(
     context: context,
@@ -65,14 +67,19 @@ class _QualityBadgeSheet extends ConsumerWidget {
     };
 
     return AppBottomSheetContainer(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s20,
+        AppSpacing.s16,
+        AppSpacing.s20,
+        0,
+      ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.85,
         ),
         child: SingleChildScrollView(
           physics: const LooperScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 24),
+          padding: const EdgeInsets.only(bottom: AppSpacing.s24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -85,7 +92,7 @@ class _QualityBadgeSheet extends ConsumerWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpacing.s4),
               Text(
                 l10n.qualityBadgeStyleDesc,
                 style: AppFonts.settingsStyle(
@@ -93,15 +100,20 @@ class _QualityBadgeSheet extends ConsumerWidget {
                   fontSize: 13,
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: AppSpacing.s20),
               // Preview, on a dark strip like the player's top bar.
               Container(
                 height: 72,
                 alignment: Alignment.center,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.s16,
+                  0,
+                  AppSpacing.s16,
+                  AppSpacing.s6,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppRadius.xl),
                   border: Border.all(color: Colors.white10, width: 0.5),
                 ),
                 child: QualityBadge(info: info, style: style),
@@ -176,7 +188,7 @@ class _QualityBadgeSheet extends ConsumerWidget {
               ),
               // Name only shows just the quality level, so these don't apply.
               AnimatedOpacity(
-                duration: const Duration(milliseconds: 200),
+                duration: AppDurations.short4,
                 opacity: nameOnly ? 0.4 : 1,
                 child: IgnorePointer(
                   ignoring: nameOnly,
@@ -247,13 +259,13 @@ class _IconOption extends StatelessWidget {
         onTap();
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeInOut,
+        duration: AppDurations.short4,
+        curve: AppCurves.inOut,
         decoration: BoxDecoration(
           color: selected
               ? accent.withValues(alpha: 0.16)
               : Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           border: Border.all(
             color: selected ? accent : Colors.white10,
             width: selected ? 1.4 : 0.6,

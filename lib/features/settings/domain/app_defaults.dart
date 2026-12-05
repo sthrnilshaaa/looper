@@ -137,17 +137,16 @@ abstract final class AppDefaults {
   static const bool darkTheme = true;
   static const bool enableDynamicTheming = false;
   static const bool saveDynamicColor = true;
-  static const int accentColor = 0xFF41C25E; // Default Green
+  static const int accentColor = 0xFFFFFFFF; // Default White
   static const double defaultAccentVibrancy = 0.3;
   static const bool disableBlur = true;
   static const bool alwaysBlurSheets = false;
-  // Dark glass with a strong blur, as Looper Music's bar shows by default
-  // here; Frosted (2.7's light frost) is the opt-in look.
-  static const bool blurMusicBar = true;
-  static const bool frostedMusicBar = false;
+  static const bool blurMusicBar = false;
+  static const bool pillMusicBar = true;
+  static const bool frostedMusicBar = true;
   static const bool frostedNavbar = false;
   static const bool statusBarBlur = false;
-  static const bool playerDynamicBackground = false;
+  static const bool playerDynamicBackground = true;
   static const bool keepBackgroundGradient = false;
   static const bool animateBackgroundGradient = false;
   static const bool enablePlayerGradient = true;
@@ -174,6 +173,7 @@ abstract final class AppDefaults {
   static const double statusBarBlurIntensity = 3.0;
   static const double headerBlurIntensity = 24.0;
   static const double musicBarBlurIntensity = 16.0;
+  static const double navbarBlurIntensity = 3.0;
   static const double sheetBlurIntensity = 16.0;
   static const double playerBlurIntensity = 18.0;
   static const double lyricsBlurIntensity = 20.0;
@@ -184,6 +184,7 @@ abstract final class AppDefaults {
   static const double lyricsFontScale = 1.0;
   static const bool keepScreenAwake = true;
   static const bool forceHighRefreshRate = true;
+  static const bool likeCelebrationAnimation = true;
 
   /// The ▶▶ mark from the Home design, drawn in a round header button.
   static const String selectedAvatarAsset = 'looper_mark.svg';
@@ -294,7 +295,7 @@ abstract final class AppDefaults {
   // ANIMATED ARTWORK DEFAULTS (LocalJsonStore)
   // ===========================================================================
   static const String animatedArtworkMode = 'always';
-  static const bool animatedArtworkImmersiveBackground = false;
+  static const bool animatedArtworkImmersiveBackground = true;
   static const bool animatedArtworkAnimateAlbumCover = true;
   static const bool animatedArtworkAmbientGlow = false;
   static const int animatedArtworkCacheLimitMB = 300;

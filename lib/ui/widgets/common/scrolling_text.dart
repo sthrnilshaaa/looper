@@ -17,6 +17,13 @@ class ScrollingText extends StatelessWidget {
   /// from song to song. Glyphs reaching past the line box still paint.
   final bool lockLineHeight;
 
+  /// Fades the last few pixels of text that doesn't fit, so it reads as
+  /// cut short (and scrolls once) rather than clipped at the edge.
+  final bool fadeEnd;
+
+  /// How far from the end the [fadeEnd] fade starts.
+  final double fadeWidth;
+
   const ScrollingText({
     super.key,
     required this.text,
@@ -24,6 +31,8 @@ class ScrollingText extends StatelessWidget {
     this.height,
     this.textAlign = TextAlign.start,
     this.lockLineHeight = false,
+    this.fadeEnd = false,
+    this.fadeWidth = 28,
   });
 
   @override
@@ -62,29 +71,49 @@ class ScrollingText extends StatelessWidget {
           // Readable as one fixed label; the scrolling copies stay
           // out of the accessibility tree, or its moving geometry was
           // recomputed every frame whenever an accessibility service is on.
-          return Semantics(
-            label: text,
-            child: ExcludeSemantics(
-              child: SizedBox(
-                height: height ?? measuredHeight,
-                child: RepaintBoundary(
-                  child: _OnePassMarquee(
-                    key: ValueKey('$text|$travel'),
-                    travel: travel,
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: _gap),
-                      child: Text(
-                        text,
-                        style: style,
-                        strutStyle: strut,
-                        textAlign: textAlign,
-                        maxLines: 1,
-                        overflow: TextOverflow.visible,
-                      ),
-                    ),
+          final Widget marquee = SizedBox(
+            height: height ?? measuredHeight,
+            child: RepaintBoundary(
+              child: _OnePassMarquee(
+                key: ValueKey('$text|$travel'),
+                travel: travel,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: _gap),
+                  child: Text(
+                    text,
+                    style: style,
+                    strutStyle: strut,
+                    textAlign: textAlign,
+                    maxLines: 1,
+                    overflow: TextOverflow.visible,
                   ),
                 ),
               ),
+            ),
+          );
+          return Semantics(
+            label: text,
+            child: ExcludeSemantics(
+              child: fadeEnd
+                  ? ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (rect) => LinearGradient(
+                        colors: const [
+                          Colors.white,
+                          Colors.white,
+                          Colors.transparent,
+                        ],
+                        stops: [
+                          0,
+                          rect.width <= 0
+                              ? 0
+                              : (1 - fadeWidth / rect.width).clamp(0.0, 1.0),
+                          1,
+                        ],
+                      ).createShader(rect),
+                      child: marquee,
+                    )
+                  : marquee,
             ),
           );
         } else {

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/services/storage/local_json_store.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 /// Layout and visual styles for [AndroidLyricsScreen].
 ///
 /// The first two (`classic`, `arc`) are the existing production styles; the
@@ -51,6 +53,17 @@ enum LyricsScreenStyle {
   };
 }
 
+/// The Lyrics text panel's weight pick, or null for the style's own weight.
+/// Shared by the lyrics screen and the player's one-line lyric.
+FontWeight? lyricsWeightOverrideOf(AppSettings settings) =>
+    switch (settings.lyricsWeightOverride) {
+      300 => FontWeight.w300,
+      500 => FontWeight.w500,
+      700 => FontWeight.w700,
+      800 => FontWeight.w800,
+      _ => null,
+    };
+
 /// Per-style typography defaults (used whenever a setting is on Auto).
 class LyricsTextSpec {
   final String family;
@@ -79,7 +92,7 @@ class LyricsTextSpec {
     weight: FontWeight.w500,
     activeSize: 23,
     height: 1.24,
-    activeColorOverride: Color(0xFFF1D9AE),
+    activeColorOverride: AppColors.sand,
   );
   static const LyricsTextSpec editorial = LyricsTextSpec(
     family: 'Playfair Display',
@@ -173,13 +186,7 @@ class ResolvedLyricsTextConfig {
     final family = (settings.customFontFamilyLyrics?.isNotEmpty ?? false)
         ? settings.customFontFamilyLyrics!
         : spec.family;
-    final weight = switch (settings.lyricsWeightOverride) {
-      300 => FontWeight.w300,
-      500 => FontWeight.w500,
-      700 => FontWeight.w700,
-      800 => FontWeight.w800,
-      _ => spec.weight,
-    };
+    final weight = lyricsWeightOverrideOf(settings) ?? spec.weight;
     final fontStyle = settings.lyricsItalic
         ? FontStyle.italic
         : FontStyle.normal;

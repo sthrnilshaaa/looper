@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, lerpDouble;
 
+import 'package:looper_player/ui/android/player/lyrics/lyrics_screen_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/services/screen_awake.dart';
@@ -17,6 +18,8 @@ import 'package:looper_player/features/playback/presentation/widgets/lyrics/adva
 import 'package:looper_player/features/playback/presentation/widgets/lyrics/advanced_lyric_line/word_synced_lyric_text.dart';
 import 'package:looper_player/features/playback/presentation/widgets/lyrics/lyrics_scale.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
+
+import 'package:looper_player/core/theme/app_tokens.dart';
 
 /// Shared by the line under the cover and its landing spot on the lyrics
 /// screen.
@@ -165,8 +168,8 @@ class _PlayerLyricLineState extends ConsumerState<PlayerLyricLine> {
     }
     content = AnimatedSwitcher(
       duration: Duration(milliseconds: reduced ? 0 : 460),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
+      switchInCurve: AppCurves.standard,
+      switchOutCurve: AppCurves.exit,
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.center,
         clipBehavior: Clip.none,
@@ -213,10 +216,12 @@ class _PlayerLyricLineState extends ConsumerState<PlayerLyricLine> {
 /// The lyrics screen's active-line style at [fontSize].
 TextStyle miniLyricStyle(AppSettings settings, Color accent, double fontSize) {
   return AppFonts.getLyricsStyle(
-    useNewFontLyrics: settings.useNewFontLyrics,
+    // The family null-checks itself: null = the style's font (Text panel).
+    useNewFontLyrics: true,
     family: settings.customFontFamilyLyrics,
     weightDelta: settings.customFontWeightLyricsDelta,
-    activeWeightDelta: settings.activeLyricsFontWeightDelta,
+    activeWeightDelta: 0,
+    fontWeight: lyricsWeightOverrideOf(settings),
     isActive: true,
     fontSize: fontSize,
     height: 1.15,
@@ -408,8 +413,8 @@ class _ActiveLyricLine extends ConsumerWidget {
             maxWidth: fullWidth + endPad + (style.fontSize ?? 17),
             child: TweenAnimationBuilder<double>(
               tween: Tween(end: -shift),
-              duration: const Duration(milliseconds: 450),
-              curve: Curves.easeOutCubic,
+              duration: AppDurations.long1,
+              curve: AppCurves.standard,
               builder: (context, dx, child) =>
                   Transform.translate(offset: Offset(dx, 0), child: child),
               child: text,

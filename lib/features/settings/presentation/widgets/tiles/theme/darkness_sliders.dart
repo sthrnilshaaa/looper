@@ -6,7 +6,6 @@ import 'package:looper_player/features/settings/presentation/providers/settings_
 import 'package:looper_player/l10n/app_localizations.dart';
 import '../../settings_widgets.dart';
 
-/// Desktop's window background; Android has one slider per screen.
 class DesktopBackgroundDarknessSlider extends ConsumerWidget {
   const DesktopBackgroundDarknessSlider({super.key});
 
@@ -36,7 +35,8 @@ class DesktopBackgroundDarknessSlider extends ConsumerWidget {
   }
 }
 
-class HomeDarknessSlider extends ConsumerWidget {
+class HomeDarknessSlider extends ConsumerWidget
+    implements SettingsStandaloneCard {
   const HomeDarknessSlider({super.key});
 
   @override
@@ -52,6 +52,7 @@ class HomeDarknessSlider extends ConsumerWidget {
       max: 100.0,
       divisions: 100,
       suffix: '%',
+      defaultValue: 72,
       onChanged: (val) {
         ref.read(settingsProvider.notifier).updateHomeDarkness(val / 100.0);
       },
@@ -59,7 +60,8 @@ class HomeDarknessSlider extends ConsumerWidget {
   }
 }
 
-class SongsDarknessSlider extends ConsumerWidget {
+class SongsDarknessSlider extends ConsumerWidget
+    implements SettingsStandaloneCard {
   const SongsDarknessSlider({super.key});
 
   @override
@@ -76,6 +78,7 @@ class SongsDarknessSlider extends ConsumerWidget {
       max: 100.0,
       divisions: 100,
       suffix: '%',
+      defaultValue: 72,
       onChanged: (val) {
         ref.read(settingsProvider.notifier).updateSongsDarkness(val / 100.0);
       },
@@ -83,7 +86,8 @@ class SongsDarknessSlider extends ConsumerWidget {
   }
 }
 
-class LibraryDarknessSlider extends ConsumerWidget {
+class LibraryDarknessSlider extends ConsumerWidget
+    implements SettingsStandaloneCard {
   const LibraryDarknessSlider({super.key});
 
   @override
@@ -101,6 +105,7 @@ class LibraryDarknessSlider extends ConsumerWidget {
       max: 100.0,
       divisions: 100,
       suffix: '%',
+      defaultValue: 72,
       onChanged: (val) {
         ref.read(settingsProvider.notifier).updateLibraryDarkness(val / 100.0);
       },
@@ -108,7 +113,8 @@ class LibraryDarknessSlider extends ConsumerWidget {
   }
 }
 
-class MusicDarknessSlider extends ConsumerWidget {
+class MusicDarknessSlider extends ConsumerWidget
+    implements SettingsStandaloneCard {
   const MusicDarknessSlider({super.key});
 
   @override
@@ -117,7 +123,7 @@ class MusicDarknessSlider extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     return SettingsSliderTile(
       icon: LucideIcons.playCircle,
-      title: l10n.musicDarkness,
+      title: l10n.playerBackgroundIntensity,
       subtitle: l10n.musicDarknessDesc,
       value:
           (settings.musicDarkness.isNaN ? 0.62 : settings.musicDarkness) * 100,
@@ -125,6 +131,7 @@ class MusicDarknessSlider extends ConsumerWidget {
       max: 100.0,
       divisions: 100,
       suffix: '%',
+      defaultValue: 62,
       onChanged: (val) {
         ref.read(settingsProvider.notifier).updateMusicDarkness(val / 100.0);
       },
@@ -132,7 +139,8 @@ class MusicDarknessSlider extends ConsumerWidget {
   }
 }
 
-class LyricsDarknessSlider extends ConsumerWidget {
+class LyricsDarknessSlider extends ConsumerWidget
+    implements SettingsStandaloneCard {
   const LyricsDarknessSlider({super.key});
 
   @override
@@ -150,6 +158,7 @@ class LyricsDarknessSlider extends ConsumerWidget {
       max: 100.0,
       divisions: 100,
       suffix: '%',
+      defaultValue: 35,
       onChanged: (val) {
         ref.read(settingsProvider.notifier).updateLyricsDarkness(val / 100.0);
       },

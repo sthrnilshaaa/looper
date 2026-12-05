@@ -1,3 +1,5 @@
+import 'package:looper_player/ui/widgets/common/info_circle_button.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +17,8 @@ import 'package:looper_player/core/utils/app_links.dart';
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/utils/responsive.dart';
 import 'package:looper_player/l10n/app_localizations.dart';
+
+import 'package:looper_player/core/theme/app_tokens.dart';
 
 /// Shows the redesigned in-app update sheet matching the design spec.
 void showApkUpdateSheet(BuildContext context) {
@@ -138,10 +142,10 @@ class ApkUpdateSheet extends ConsumerWidget {
 
     Widget content = Container(
       decoration: const BoxDecoration(
-        color: Color(0xFF0D0D0D),
+        color: AppColors.grey0D,
         borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(16),
-          topRight: Radius.circular(16),
+          topLeft: Radius.circular(AppRadius.xl),
+          topRight: Radius.circular(AppRadius.xl),
         ),
       ),
       child: SafeArea(
@@ -151,22 +155,13 @@ class ApkUpdateSheet extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Top Drag Handle
-            const SizedBox(height: 12),
-            Center(
-              child: Container(
-                width: 65,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF323232),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.s15),
+            const SheetDragHandle(),
+            const SizedBox(height: AppSpacing.s24),
 
             // Header Row (Logo, Title/Version, Info Button)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s22),
               child: Row(
                 children: [
                   SvgPicture.asset(
@@ -174,7 +169,7 @@ class ApkUpdateSheet extends ConsumerWidget {
                     width: 52,
                     height: 38,
                   ),
-                  const SizedBox(width: 15),
+                  const SizedBox(width: AppSpacing.s15),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,7 +187,7 @@ class ApkUpdateSheet extends ConsumerWidget {
                             letterSpacing: -0.3,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: AppSpacing.s2),
                         RichText(
                           text: TextSpan(
                             children: [
@@ -234,20 +229,17 @@ class ApkUpdateSheet extends ConsumerWidget {
                           l10n,
                         );
                       },
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(AppRadius.xl),
+                      // Figma Frame 68017's round "i" button.
                       child: Container(
-                        width: 31,
-                        height: 31,
+                        width: 37,
+                        height: 37,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: Colors.white.withValues(alpha: 0.05),
                         ),
                         alignment: Alignment.center,
-                        child: const Icon(
-                          LucideIcons.info,
-                          size: 14,
-                          color: Colors.white,
-                        ),
+                        child: infoGlyph(),
                       ),
                     ),
                   ),
@@ -257,7 +249,12 @@ class ApkUpdateSheet extends ConsumerWidget {
 
             // What changed section
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s22,
+                AppSpacing.s20,
+                AppSpacing.s22,
+                0,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -270,13 +267,13 @@ class ApkUpdateSheet extends ConsumerWidget {
                       color: Colors.white.withValues(alpha: 0.3),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.s12),
                   Divider(
                     height: 1,
                     thickness: 1,
                     color: Colors.white.withValues(alpha: 0.05),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.s12),
                   ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight: MediaQuery.sizeOf(context).height * 0.22,
@@ -305,25 +302,30 @@ class ApkUpdateSheet extends ConsumerWidget {
                 update.phase == ApkUpdatePhase.verifying ||
                 update.phase == ApkUpdatePhase.installing ||
                 update.phase == ApkUpdatePhase.failed) ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.s14),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s22),
                 child: _UpdateProgressStatus(update: update),
               ),
             ],
 
             // Primary Action Button ("Install here.")
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s22,
+                AppSpacing.s20,
+                AppSpacing.s22,
+                0,
+              ),
               child: SizedBox(
                 height: 60,
                 width: double.infinity,
                 child: Material(
                   color: Colors.white.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppRadius.ml),
                   child: InkWell(
                     onTap: () => _handlePrimaryAction(context, ref, update),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppRadius.ml),
                     child: Center(
                       child: _buildPrimaryButtonContent(update, l10n),
                     ),
@@ -334,7 +336,12 @@ class ApkUpdateSheet extends ConsumerWidget {
 
             // Secondary Buttons Row ("Open in web" | "No thanks")
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 10, 22, 16),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s22,
+                AppSpacing.s10,
+                AppSpacing.s22,
+                AppSpacing.s16,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -342,7 +349,7 @@ class ApkUpdateSheet extends ConsumerWidget {
                       height: 56,
                       child: Material(
                         color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(AppRadius.ml),
                         child: InkWell(
                           onTap: () async {
                             AppHaptics.light();
@@ -355,7 +362,7 @@ class ApkUpdateSheet extends ConsumerWidget {
                               );
                             } catch (_) {}
                           },
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(AppRadius.ml),
                           child: Center(
                             child: Text(
                               l10n.updateOpenInWeb,
@@ -372,20 +379,20 @@ class ApkUpdateSheet extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppSpacing.s12),
                   Expanded(
                     child: SizedBox(
                       height: 56,
                       child: Material(
                         color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(AppRadius.ml),
                         child: InkWell(
                           onTap: () {
                             AppHaptics.light();
                             ref.read(apkUpdateProvider.notifier).dismiss();
                             Navigator.of(context).pop();
                           },
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(AppRadius.ml),
                           child: Center(
                             child: Text(
                               l10n.updateNoThanks,
@@ -432,7 +439,7 @@ class ApkUpdateSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              width: 18,
+              width: AppSpacing.s18,
               height: 18,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
@@ -440,7 +447,7 @@ class ApkUpdateSheet extends ConsumerWidget {
                 color: Colors.white,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.s12),
             Text(
               '${l10n.updateDownloading} (${l10n.cancel})',
               style: AppFonts.familyStyle(
@@ -458,14 +465,14 @@ class ApkUpdateSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(
-              width: 18,
+              width: AppSpacing.s18,
               height: 18,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 color: Colors.white,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.s12),
             Text(
               l10n.updateVerifying,
               style: AppFonts.familyStyle(
@@ -483,14 +490,14 @@ class ApkUpdateSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(
-              width: 18,
+              width: AppSpacing.s18,
               height: 18,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 color: Colors.white,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.s12),
             Text(
               l10n.updateWaitingForInstaller,
               style: AppFonts.familyStyle(
@@ -581,14 +588,14 @@ class ApkUpdateSheet extends ConsumerWidget {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF161616),
+          backgroundColor: AppColors.grey16,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
           title: Row(
             children: [
               const Icon(LucideIcons.info, color: Colors.white, size: 20),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppSpacing.s10),
               Expanded(
                 child: Text(
                   'Release Details',
@@ -615,7 +622,7 @@ class ApkUpdateSheet extends ConsumerWidget {
                 _detailRow('Package', asset.name),
                 _detailRow('Size', formatUpdateSize(asset.size)),
                 if (asset.sha256 != null) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: AppSpacing.s10),
                   Text(
                     'SHA-256 Checksum',
                     style: AppFonts.familyStyle(
@@ -624,15 +631,15 @@ class ApkUpdateSheet extends ConsumerWidget {
                       color: Colors.white54,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpacing.s4),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                      horizontal: AppSpacing.s10,
+                      vertical: AppSpacing.s6,
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
                     child: Row(
                       children: [
@@ -694,7 +701,7 @@ class ApkUpdateSheet extends ConsumerWidget {
                 },
                 child: Text(
                   l10n.updateOpenInWeb,
-                  style: const TextStyle(color: Color(0xFFC0E200)),
+                  style: const TextStyle(color: AppColors.lime),
                 ),
               ),
           ],
@@ -705,7 +712,7 @@ class ApkUpdateSheet extends ConsumerWidget {
 
   static Widget _detailRow(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.s4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -759,15 +766,15 @@ class _UpdateProgressStatus extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
               child: LinearProgressIndicator(
                 value: progress,
                 minHeight: 5,
                 backgroundColor: Colors.white10,
-                valueColor: const AlwaysStoppedAnimation(Color(0xFFC0E200)),
+                valueColor: const AlwaysStoppedAnimation(AppColors.lime),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.s8),
             Row(
               children: [
                 Expanded(
@@ -799,15 +806,15 @@ class _UpdateProgressStatus extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
               child: const LinearProgressIndicator(
                 value: null,
                 minHeight: 5,
                 backgroundColor: Colors.white10,
-                valueColor: AlwaysStoppedAnimation(Color(0xFFC0E200)),
+                valueColor: AlwaysStoppedAnimation(AppColors.lime),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.s8),
             Text(
               l10n.updateVerifying,
               style: AppFonts.familyStyle(
@@ -823,15 +830,15 @@ class _UpdateProgressStatus extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
               child: const LinearProgressIndicator(
                 value: null,
                 minHeight: 5,
                 backgroundColor: Colors.white10,
-                valueColor: AlwaysStoppedAnimation(Color(0xFFC0E200)),
+                valueColor: AlwaysStoppedAnimation(AppColors.lime),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.s8),
             Text(
               l10n.updateWaitingForInstaller,
               style: AppFonts.familyStyle(
@@ -856,7 +863,7 @@ class _UpdateProgressStatus extends StatelessWidget {
               ),
             ),
             if (detail != null && detail.isNotEmpty) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpacing.s4),
               Text(
                 detail,
                 maxLines: 2,

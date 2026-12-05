@@ -3,7 +3,6 @@ import 'package:looper_player/ui/widgets/common/player_scale.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_route.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_screen_style.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_styled_chrome.dart';
-
 import 'dart:io';
 import 'dart:async';
 import 'dart:math' as math;
@@ -43,6 +42,7 @@ import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/ui/android/player/expanded/player_lyric_line.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/ui/android/player/expanded/favorite_button.dart';
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/ui/android/player/expanded/styled_player_layout.dart'
     show
         PlayerLayoutStyle,
@@ -378,8 +378,8 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
     final double fade = controllerHeight - MediaQuery.paddingOf(context).bottom;
     return TweenAnimationBuilder<double>(
       tween: Tween(end: _showController ? 1.0 : 0.0),
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
+      duration: AppDurations.medium2,
+      curve: AppCurves.inOut,
       child: lyrics,
       builder: (context, t, child) => ShaderMask(
         blendMode: BlendMode.dstIn,
@@ -439,7 +439,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
 
     final topBar = Padding(
       key: const ValueKey('lyrics_top_bar'),
-      padding: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.only(bottom: AppSpacing.s18),
       child: Row(
         children: [
           circle(
@@ -448,9 +448,9 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
             onTap: _close,
           ),
           // Gaps keep the three pills from touching.
-          const SizedBox(width: 10),
+          const SizedBox(width: AppSpacing.s10),
           const Expanded(child: Center(child: _LyricsSourceChip())),
-          const SizedBox(width: 10),
+          const SizedBox(width: AppSpacing.s10),
           circle(
             icon: LucideIcons.ellipsisVertical,
             label: l10n.lyrics,
@@ -468,7 +468,8 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
       PlayerLayoutStyle.arc => BorderRadius.circular(10.s),
       PlayerLayoutStyle.card ||
       PlayerLayoutStyle.studio => BorderRadius.circular(5.s),
-      PlayerLayoutStyle.vista => BorderRadius.zero,
+      PlayerLayoutStyle.vista ||
+      PlayerLayoutStyle.immersive => BorderRadius.zero,
       PlayerLayoutStyle.disc => BorderRadius.circular(28.s),
       PlayerLayoutStyle.asymmetric => BorderRadius.circular(12.s),
       PlayerLayoutStyle.fullbleed => BorderRadius.circular(7.s),
@@ -495,7 +496,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
             ),
           ),
         ),
-        const SizedBox(width: 14),
+        const SizedBox(width: AppSpacing.s14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -512,7 +513,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                   ),
                 ),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: AppSpacing.s3),
               Hero(
                 tag: 'song_artist',
                 flightShuttleBuilder: _buildHeroTextShuttle,
@@ -532,7 +533,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
           ),
         ),
         AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
+          duration: AppDurations.medium1,
           transitionBuilder: (child, a) => FadeTransition(
             opacity: a,
             child: ScaleTransition(scale: a, child: child),
@@ -554,15 +555,20 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s20,
+        AppSpacing.s22,
+        AppSpacing.s20,
+        AppSpacing.s16,
+      ),
       child: Column(
         children: [
           AnimatedSize(
-            duration: const Duration(milliseconds: 350),
-            curve: Curves.easeInOutCubic,
+            duration: AppDurations.medium3,
+            curve: AppCurves.inOutCubic,
             alignment: Alignment.topCenter,
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
+              duration: AppDurations.medium1,
               child: showBar
                   ? topBar
                   : const SizedBox(
@@ -739,11 +745,31 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
         ? Padding(
             padding: lyricsStyle == LyricsScreenStyle.poster
                 ? (isRightControls
-                      ? const EdgeInsets.fromLTRB(24, 0, 0, 16)
-                      : const EdgeInsets.fromLTRB(0, 0, 24, 16))
+                      ? const EdgeInsets.fromLTRB(
+                          AppSpacing.s24,
+                          0,
+                          0,
+                          AppSpacing.s16,
+                        )
+                      : const EdgeInsets.fromLTRB(
+                          0,
+                          0,
+                          AppSpacing.s24,
+                          AppSpacing.s16,
+                        ))
                 : (isRightControls
-                      ? const EdgeInsets.fromLTRB(24, 18, 44, 16)
-                      : const EdgeInsets.fromLTRB(44, 18, 24, 16)),
+                      ? const EdgeInsets.fromLTRB(
+                          AppSpacing.s24,
+                          AppSpacing.s18,
+                          44,
+                          AppSpacing.s16,
+                        )
+                      : const EdgeInsets.fromLTRB(
+                          44,
+                          AppSpacing.s18,
+                          AppSpacing.s24,
+                          AppSpacing.s16,
+                        )),
             child: NotificationListener<ScrollNotification>(
               onNotification: (notification) {
                 if (notification is ScrollUpdateNotification &&
@@ -763,12 +789,12 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                 children: isRightControls
                     ? [
                         Expanded(child: buildLyricsBody()),
-                        const SizedBox(width: 28),
+                        const SizedBox(width: AppSpacing.s28),
                         sideColumn,
                       ]
                     : [
                         sideColumn,
-                        const SizedBox(width: 28),
+                        const SizedBox(width: AppSpacing.s28),
                         Expanded(child: buildLyricsBody()),
                       ],
               ),
@@ -798,7 +824,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                   if (isCustomLyricsStyle)
                     AnimatedOpacity(
                       opacity: _showController ? 1.0 : 0.2,
-                      duration: const Duration(milliseconds: 250),
+                      duration: AppDurations.medium1,
                       child: buildLyricsStyledHeader(
                         context: context,
                         ref: ref,
@@ -997,9 +1023,9 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                                 ? cardAccentBackgroundColor(
                                                     settings.accent,
                                                   )
-                                                : Theme.of(context)
-                                                      .colorScheme
-                                                      .surface,
+                                                : Theme.of(
+                                                    context,
+                                                  ).colorScheme.surface,
                                           ))),
                       );
                     },
@@ -1034,12 +1060,12 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                       offset: _showController
                           ? Offset.zero
                           : const Offset(0, 1),
-                      duration: const Duration(milliseconds: 350),
-                      curve: Curves.easeInOutCubic,
+                      duration: AppDurations.medium3,
+                      curve: AppCurves.inOutCubic,
                       child: AnimatedOpacity(
                         opacity: _showController ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeInOut,
+                        duration: AppDurations.medium2,
+                        curve: AppCurves.inOut,
                         child: IgnorePointer(
                           ignoring: !_showController,
                           child: Container(
@@ -1110,7 +1136,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                         // ExpressiveSlider Seek Bar (from android_expanded_player.dart)
                                         Padding(
                                           padding: const EdgeInsets.symmetric(
-                                            horizontal: 4,
+                                            horizontal: AppSpacing.s4,
                                           ),
                                           child: Consumer(
                                             builder: (context, ref, child) {
@@ -1198,7 +1224,9 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                         Padding(
                                           padding: EdgeInsets.symmetric(
                                             horizontal: 0,
-                                            vertical: isCompactHeight ? 4 : 14,
+                                            vertical: isCompactHeight
+                                                ? AppSpacing.s4
+                                                : AppSpacing.s14,
                                           ),
                                           child: Consumer(
                                             builder: (context, ref, child) {
@@ -1267,23 +1295,33 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                                       child: ValueListenableBuilder<int>(
                                                         valueListenable:
                                                             _prevTapPulse,
-                                                        builder: (context, tick, child) {
-                                                          return AnimatedTransportIcon(
-                                                            asset:
-                                                                AppIcons.prev,
-                                                            color: Colors.white,
-                                                            size: AppIcons
-                                                                .expandedPlayerMainControl
-                                                                .s,
-                                                            triggerKey: tick,
-                                                          );
-                                                        },
+                                                        builder:
+                                                            (
+                                                              context,
+                                                              tick,
+                                                              child,
+                                                            ) {
+                                                              return AnimatedTransportIcon(
+                                                                asset: AppIcons
+                                                                    .prev,
+                                                                color: Colors
+                                                                    .white,
+                                                                size: AppIcons
+                                                                    .expandedPlayerMainControl
+                                                                    .s,
+                                                                triggerKey:
+                                                                    tick,
+                                                              );
+                                                            },
                                                       ),
                                                     ),
-                                                    const SizedBox(width: 6),
+                                                    const SizedBox(
+                                                      width: AppSpacing.s6,
+                                                    ),
                                                     // Play/Pause
                                                     PremiumSection(
-                                                      heroTag: 'player_play_pause_btn',
+                                                      heroTag:
+                                                          'player_play_pause_btn',
                                                       borderRadius:
                                                           BorderRadius.circular(
                                                             12,
@@ -1323,7 +1361,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                                               milliseconds: 300,
                                                             ),
                                                         curve:
-                                                            Curves.easeOutBack,
+                                                            AppCurves.overshoot,
                                                         child: AnimatedPlayPauseIcon(
                                                           isPlaying: isPlaying,
                                                           // Dark on the accent while paused,
@@ -1346,7 +1384,9 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                                         ),
                                                       ),
                                                     ),
-                                                    const SizedBox(width: 6),
+                                                    const SizedBox(
+                                                      width: AppSpacing.s6,
+                                                    ),
                                                     // Next
                                                     PremiumSection(
                                                       heroTag:
@@ -1394,17 +1434,24 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                                       child: ValueListenableBuilder<int>(
                                                         valueListenable:
                                                             _nextTapPulse,
-                                                        builder: (context, tick, child) {
-                                                          return AnimatedTransportIcon(
-                                                            asset:
-                                                                AppIcons.next,
-                                                            color: Colors.white,
-                                                            size: AppIcons
-                                                                .expandedPlayerMainControl
-                                                                .s,
-                                                            triggerKey: tick,
-                                                          );
-                                                        },
+                                                        builder:
+                                                            (
+                                                              context,
+                                                              tick,
+                                                              child,
+                                                            ) {
+                                                              return AnimatedTransportIcon(
+                                                                asset: AppIcons
+                                                                    .next,
+                                                                color: Colors
+                                                                    .white,
+                                                                size: AppIcons
+                                                                    .expandedPlayerMainControl
+                                                                    .s,
+                                                                triggerKey:
+                                                                    tick,
+                                                              );
+                                                            },
                                                       ),
                                                     ),
                                                   ],
@@ -1428,8 +1475,8 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                     : (_showController ? bottomControllerHeight - 50.s : 50.s),
                 left: isSideLandscape ? (isRightControls ? 24.0 : null) : 0,
                 right: isSideLandscape ? (isRightControls ? null : 24.0) : 0,
-                duration: const Duration(milliseconds: 350),
-                curve: Curves.easeInOutCubic,
+                duration: AppDurations.medium3,
+                curve: AppCurves.inOutCubic,
                 child: Align(
                   alignment: isSideLandscape
                       ? (isRightControls
@@ -1438,12 +1485,12 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                       : Alignment.center,
                   child: AnimatedOpacity(
                     opacity: showResync ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeInOut,
+                    duration: AppDurations.medium2,
+                    curve: AppCurves.inOut,
                     child: AnimatedScale(
                       scale: showResync ? 1.0 : 0.8,
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeOutBack,
+                      duration: AppDurations.medium2,
+                      curve: AppCurves.overshoot,
                       child: IgnorePointer(
                         ignoring: !showResync,
                         child: GestureDetector(
@@ -1455,12 +1502,14 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                           },
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 8,
+                              horizontal: AppSpacing.s16,
+                              vertical: AppSpacing.s8,
                             ),
                             decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.xxxl,
+                              ),
                               boxShadow: [
                                 BoxShadow(
                                   color: Colors.black.withValues(alpha: 0.3),
@@ -1477,7 +1526,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                   size: 14,
                                   color: Colors.black,
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: AppSpacing.s8),
                                 Text(
                                   l10n.resync,
                                   style: AppFonts.jostStyle(
@@ -1536,7 +1585,7 @@ class _LyricsSourceChip extends ConsumerWidget {
     // Sized to its text: an aligned Container would stretch across the bar.
     return Container(
       height: 44.s,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(22.s),

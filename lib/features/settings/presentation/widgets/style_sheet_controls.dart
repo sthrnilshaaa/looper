@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 /// Small controls shared by the "style" sheets (progress bar, artwork
 /// visualizer): a section label, a labelled slider with its value, a switch
 /// row and a segmented choice, all in the settings screens' look.
@@ -15,7 +17,12 @@ class StyleSectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 20, 4, 6),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s4,
+        AppSpacing.s20,
+        AppSpacing.s4,
+        AppSpacing.s6,
+      ),
       child: Text(
         text.toUpperCase(),
         style: AppFonts.settingsStyle(
@@ -60,10 +67,15 @@ class StyleSliderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedOpacity(
-      duration: const Duration(milliseconds: 200),
+      duration: AppDurations.short4,
       opacity: enabled ? 1 : 0.4,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.s4,
+          AppSpacing.s8,
+          AppSpacing.s4,
+          0,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -82,7 +94,7 @@ class StyleSliderRow extends StatelessWidget {
                         ),
                       ),
                       if (subtitle != null) ...[
-                        const SizedBox(height: 2),
+                        const SizedBox(height: AppSpacing.s2),
                         Text(
                           subtitle!,
                           style: AppFonts.settingsStyle(
@@ -94,7 +106,7 @@ class StyleSliderRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.s12),
                 Text(
                   valueLabel,
                   style: AppFonts.settingsStyle(
@@ -152,14 +164,14 @@ class StyleSwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedOpacity(
-      duration: const Duration(milliseconds: 200),
+      duration: AppDurations.short4,
       opacity: enabled ? 1 : 0.4,
       // Its own Material: the sheet's tinted box would otherwise hide the
       // tile's ink (and trips ListTile's debug check).
       child: Material(
         type: MaterialType.transparency,
         child: SwitchListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.s4),
           title: Text(
             title,
             style: AppFonts.settingsStyle(
@@ -212,10 +224,10 @@ class StyleSegmentedChoice<T> extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
         border: Border.all(color: Colors.white10, width: 0.5),
       ),
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(AppSpacing.s3),
       child: Row(
         children: [
           for (final v in values)
@@ -228,12 +240,12 @@ class StyleSegmentedChoice<T> extends StatelessWidget {
                   onSelected(v);
                 },
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeInOut,
-                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  duration: AppDurations.medium1,
+                  curve: AppCurves.inOut,
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.s9),
                   decoration: BoxDecoration(
                     color: v == selected ? accent : Colors.transparent,
-                    borderRadius: BorderRadius.circular(17),
+                    borderRadius: BorderRadius.circular(AppRadius.xl),
                   ),
                   alignment: Alignment.center,
                   child: Text(

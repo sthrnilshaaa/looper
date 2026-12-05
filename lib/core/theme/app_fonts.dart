@@ -258,8 +258,7 @@ class AppFonts {
     final style = familyStyle(activeFamily);
 
     final delta = useNewFontLyrics ? activeWeightDelta : 0;
-    final weight =
-        fontWeight ?? getAdjustedWeight(FontWeight.w600, delta);
+    final weight = fontWeight ?? getAdjustedWeight(FontWeight.w600, delta);
 
     return style.copyWith(
       fontSize: fontSize,

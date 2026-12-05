@@ -11,6 +11,8 @@ import 'package:looper_player/features/settings/presentation/providers/settings_
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 /// The switched-on lyrics services in lookup order, as `A > B > C`.
 String lyricsServiceChain(AppSettings settings) =>
     LyricsFetcher.enabledProviders(
@@ -42,7 +44,12 @@ class _LyricsServicesSheet extends ConsumerWidget {
     final enabled = LyricsFetcher.enabledProviders(settings).toSet();
 
     return AppBottomSheetContainer(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s20,
+        AppSpacing.s16,
+        AppSpacing.s20,
+        AppSpacing.s24,
+      ),
       child: ConstrainedBox(
         // AppBottomSheetContainer lays its child out with unbounded height.
         constraints: BoxConstraints(
@@ -60,7 +67,7 @@ class _LyricsServicesSheet extends ConsumerWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.s6),
             Text(
               l10n.lyricsServicesDesc,
               style: AppFonts.settingsStyle(
@@ -68,7 +75,7 @@ class _LyricsServicesSheet extends ConsumerWidget {
                 fontSize: 13,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.s8),
             Text(
               lyricsServiceChain(settings),
               style: AppFonts.settingsStyle(
@@ -76,7 +83,7 @@ class _LyricsServicesSheet extends ConsumerWidget {
                 fontSize: 12,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.s12),
             Flexible(
               child: ReorderableListView.builder(
                 shrinkWrap: true,
@@ -95,21 +102,24 @@ class _LyricsServicesSheet extends ConsumerWidget {
                   final isOn = enabled.contains(id);
                   return Container(
                     key: ValueKey(id),
-                    margin: const EdgeInsets.symmetric(vertical: 4),
+                    margin: const EdgeInsets.symmetric(vertical: AppSpacing.s4),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.04),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(AppRadius.xl),
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.06),
                       ),
                     ),
                     child: ListTile(
                       dense: true,
-                      contentPadding: const EdgeInsets.only(left: 8, right: 8),
+                      contentPadding: const EdgeInsets.only(
+                        left: AppSpacing.s8,
+                        right: AppSpacing.s8,
+                      ),
                       leading: ReorderableDragStartListener(
                         index: index,
                         child: const Padding(
-                          padding: EdgeInsets.all(8),
+                          padding: EdgeInsets.all(AppSpacing.s8),
                           child: Icon(
                             LucideIcons.gripVertical,
                             color: Colors.white30,
@@ -147,7 +157,7 @@ class _LyricsServicesSheet extends ConsumerWidget {
                 },
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.s16),
             SizedBox(
               width: double.infinity,
               height: 48,
@@ -155,7 +165,7 @@ class _LyricsServicesSheet extends ConsumerWidget {
                 style: TextButton.styleFrom(
                   backgroundColor: accent,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppRadius.xl),
                   ),
                 ),
                 onPressed: () {

@@ -9,10 +9,15 @@ class AppIcons {
   static const String search = '${_base}search.svg';
   static const String settings = '${_base}settings.svg';
 
+  /// A tab icon's filled (selected) version: home.svg -> home_active.svg.
+  static String active(String tabIcon) =>
+      tabIcon.replaceFirst('.svg', '_active.svg');
+
   // Playback Controls
   static const String play = '${_base}play.svg';
   static const String pause = '${_base}pause.svg';
   static const String next = '${_base}next.svg';
+  static const String miniNext = '${_base}mini_next.svg';
   static const String prev = '${_base}previous.svg';
   static const String shuffle = '${_base}shuffle.svg';
   static const String shuffleHome = '${_base}shuffle_home.svg';

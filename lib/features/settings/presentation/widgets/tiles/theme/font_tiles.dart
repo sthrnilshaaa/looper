@@ -7,10 +7,13 @@ class UseNewFontTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.type),
       title: Text(l10n.useCustomFont, style: _tileTitleStyle()),
-      subtitle: Text(l10n.useCustomFontDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.useCustomFontDesc, style: _tileSubtitleStyle()),
+      ),
       value: settings.useNewFont,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateUseNewFont(value);
@@ -57,7 +60,8 @@ class FontWeightSelectionTile extends ConsumerWidget {
 }
 
 /// Letter spacing for all app text, -10% to +10% of the font size.
-class LetterSpacingTile extends ConsumerWidget {
+class LetterSpacingTile extends ConsumerWidget
+    implements SettingsStandaloneCard {
   const LetterSpacingTile({super.key});
 
   @override
@@ -82,65 +86,6 @@ class LetterSpacingTile extends ConsumerWidget {
   }
 }
 
-class UseNewFontLyricsTile extends ConsumerWidget {
-  const UseNewFontLyricsTile({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
-      secondary: const Icon(LucideIcons.type),
-      title: Text(l10n.useCustomFontLyrics, style: _tileTitleStyle()),
-      subtitle: Text(l10n.useCustomFontLyricsDesc, style: _tileSubtitleStyle()),
-      value: settings.useNewFontLyrics,
-      onChanged: (value) {
-        ref.read(settingsProvider.notifier).updateUseNewFontLyrics(value);
-      },
-    );
-  }
-}
-
-class LyricsFontFamilySelectionTile extends ConsumerWidget {
-  const LyricsFontFamilySelectionTile({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    final l10n = AppLocalizations.of(context)!;
-    return _FontFamilyTile(
-      title: l10n.lyricsFontFamily,
-      subtitle: l10n.activeLyricsFont(
-        settings.customFontFamilyLyrics ?? AppFonts.stackSansText,
-      ),
-      family: settings.customFontFamilyLyrics,
-      onChanged: (value) => ref
-          .read(settingsProvider.notifier)
-          .updateCustomFontFamilyLyrics(value),
-    );
-  }
-}
-
-class LyricsFontWeightSelectionTile extends ConsumerWidget {
-  const LyricsFontWeightSelectionTile({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    final l10n = AppLocalizations.of(context)!;
-    return _FontWeightTile(
-      title: l10n.lyricsFontWeight,
-      weights: const [400, 500, 600, 700, 800, 900],
-      baseWeight: 700,
-      delta: settings.activeLyricsFontWeightDelta,
-      accentColor: Colors.white,
-      onDelta: (value) => ref
-          .read(settingsProvider.notifier)
-          .updateActiveLyricsFontWeightDelta(value),
-    );
-  }
-}
-
 /// A font-family picker row: a dropdown of [AppFonts.selectableFamilies]
 /// showing [family], or Stack Sans Text when that is not one of them.
 class _FontFamilyTile extends StatelessWidget {
@@ -160,14 +105,13 @@ class _FontFamilyTile extends StatelessWidget {
   Widget build(BuildContext context) {
     const availableFonts = AppFonts.selectableFamilies;
     return ListTile(
-      leading: const Icon(LucideIcons.type),
       title: Text(title, style: _tileTitleStyle()),
       subtitle: Text(subtitle, style: _tileSubtitleStyle()),
-      trailing: DropdownButton<String>(
+      trailing: SettingsDropdown<String>(
         value: availableFonts.contains(family)
             ? family
             : AppFonts.stackSansText,
-        dropdownColor: const Color(0xFF1A1A1A),
+        dropdownColor: AppColors.grey1A,
         underline: const SizedBox(),
         items: availableFonts.map((font) {
           return DropdownMenuItem<String>(
@@ -214,7 +158,6 @@ class _FontWeightTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ListTile(
-          leading: const Icon(LucideIcons.bold),
           title: Text(title, style: _tileTitleStyle()),
           subtitle: Text(
             '${l10n.currentWeight}: $selectedWeight',
@@ -222,7 +165,10 @@ class _FontWeightTile extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.s16,
+            vertical: AppSpacing.s8,
+          ),
           child: SizedBox(
             height: 42,
             child: ListView.builder(
@@ -238,14 +184,16 @@ class _FontWeightTile extends StatelessWidget {
                     onDelta((w - baseWeight) ~/ 100);
                   },
                   child: Container(
-                    margin: const EdgeInsets.only(right: 8.0),
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    margin: const EdgeInsets.only(right: AppSpacing.s8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s16,
+                    ),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: isSelected
                           ? accentColor
                           : Colors.white.withValues(alpha: 0.04),
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(AppRadius.xxl),
                       border: Border.all(
                         color: isSelected
                             ? Colors.transparent

@@ -10,12 +10,16 @@ import 'package:looper_player/l10n/app_localizations.dart';
 import 'android_lyrics_screen.dart';
 import 'lyrics_screen_style.dart';
 
+import 'package:looper_player/core/motion/pause_when_offscreen.dart';
+import 'package:looper_player/core/theme/app_tokens.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
+
 /// Opens the full-screen Lyrics Style preview and selection screen.
 void openLyricsStylePicker(BuildContext context) {
   Navigator.of(context, rootNavigator: true).push(
     PageRouteBuilder<void>(
-      transitionDuration: const Duration(milliseconds: 320),
-      reverseTransitionDuration: const Duration(milliseconds: 240),
+      transitionDuration: AppDurations.medium2,
+      reverseTransitionDuration: AppDurations.medium1,
       pageBuilder: (_, _, _) => const LyricsStylePickerScreen(),
       transitionsBuilder: (_, a, _, child) =>
           FadeTransition(opacity: a, child: child),
@@ -59,6 +63,7 @@ class _LyricsStylePickerScreenState
   bool? _wasLandscape;
   late int _index;
   late final int _initialStyleIndex;
+  final ValueNotifier<bool> _scrolling = ValueNotifier(false);
 
   @override
   void initState() {
@@ -87,6 +92,7 @@ class _LyricsStylePickerScreenState
   @override
   void dispose() {
     _pages?.dispose();
+    _scrolling.dispose();
     super.dispose();
   }
 
@@ -108,13 +114,19 @@ class _LyricsStylePickerScreenState
     final PageController pages = _controllerFor(isLandscape);
     final Size frame = mq.size;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF080808),
+    return SheetBackdrop(
+      child: Scaffold(
+        backgroundColor: AppColors.grey08,
       body: SafeArea(
         child: Column(
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(16, isLandscape ? 10 : 16, 16, 0),
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.s16,
+                isLandscape ? AppSpacing.s10 : AppSpacing.s16,
+                AppSpacing.s16,
+                0,
+              ),
               child: Row(
                 children: [
                   _CircleButton(
@@ -146,7 +158,7 @@ class _LyricsStylePickerScreenState
                             .cycle();
                       },
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpacing.s8),
                   ],
                   // Every lyrics option, in a sheet over the preview.
                   _CircleButton(
@@ -158,18 +170,23 @@ class _LyricsStylePickerScreenState
                       title: l10n.lyrics,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  _CircleButton(
-                    icon: Icons.check_rounded,
-                    label: l10n.save,
-                    onTap: _save,
-                  ),
                 ],
               ),
             ),
             SizedBox(height: isLandscape ? 12 : 28),
             Expanded(
-              child: PageView.builder(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (n) {
+                  if (n.depth == 0) {
+                    if (n is ScrollStartNotification) {
+                      _scrolling.value = true;
+                    } else if (n is ScrollEndNotification) {
+                      _scrolling.value = false;
+                    }
+                  }
+                  return false;
+                },
+                child: PageView.builder(
                 key: ValueKey(isLandscape),
                 controller: pages,
                 itemCount: _styles.length,
@@ -196,34 +213,39 @@ class _LyricsStylePickerScreenState
                               AppHaptics.selection();
                               pages.animateToPage(
                                 i,
-                                duration: const Duration(milliseconds: 280),
-                                curve: Curves.easeOutCubic,
+                                duration: AppDurations.medium2,
+                                curve: AppCurves.standard,
                               );
                             }
                           },
                           child: AnimatedScale(
                             scale: isSelected || reduced ? 1.0 : 0.94,
                             duration: duration,
-                            curve: Curves.easeOutCubic,
+                            curve: AppCurves.standard,
                             child: AnimatedOpacity(
                               opacity: isSelected || reduced ? 1.0 : 0.65,
                               duration: duration,
-                              curve: Curves.easeOutCubic,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                foregroundDecoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: isAlreadySet
-                                        ? const Color(0xFF888888)
-                                        : Colors.transparent,
-                                    width: 2.0,
+                              curve: AppCurves.standard,
+                              child: FreezeWhileMoving(
+                                moving: _scrolling,
+                                tickerEnabled: isSelected,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.xxl,
+                                    ),
                                   ),
-                                ),
-                                child: TickerMode(
-                                  enabled: isSelected,
+                                  foregroundDecoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.xxl,
+                                    ),
+                                    border: Border.all(
+                                      color: isAlreadySet
+                                          ? AppColors.grey88
+                                          : Colors.transparent,
+                                      width: 2.0,
+                                    ),
+                                  ),
                                   child: _LyricsStylePreview(
                                     style: _styles[i],
                                     frame: frame,
@@ -238,6 +260,7 @@ class _LyricsStylePickerScreenState
                   );
                 },
               ),
+              ),
             ),
             SizedBox(height: isLandscape ? 10 : 18),
             Row(
@@ -246,27 +269,46 @@ class _LyricsStylePickerScreenState
                 for (int i = 0; i < _styles.length; i++)
                   AnimatedContainer(
                     duration: duration,
-                    curve: Curves.easeOutCubic,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    curve: AppCurves.standard,
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s3,
+                    ),
                     width: i == _index ? 16 : 8,
                     height: 4,
                     decoration: BoxDecoration(
                       color: i == _index
                           ? Colors.white
                           : Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(AppRadius.xxs),
                     ),
                   ),
               ],
+            ),
+            SizedBox(height: isLandscape ? 8 : 16),
+            FilledButton.icon(
+              onPressed: _save,
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.black,
+                minimumSize: const Size(140, 44),
+              ),
+              icon: const Icon(Icons.check_rounded, size: 20),
+              label: Text(
+                l10n.save,
+                style: AppFonts.jostStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
             SizedBox(height: isLandscape ? 8 : 20),
           ],
         ),
       ),
+      ),
     );
   }
 }
-
 
 class _CircleButton extends StatelessWidget {
   final IconData icon;
@@ -306,7 +348,7 @@ class _LyricsStylePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(AppRadius.xxl),
       child: FittedBox(
         child: SizedBox.fromSize(
           size: frame,

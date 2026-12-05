@@ -6,7 +6,6 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/utils/motion.dart';
 import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
@@ -15,6 +14,7 @@ import 'package:looper_player/features/artwork/presentation/widgets/animated_art
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/ui/android/shell/smooth_blur.dart';
+import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
 
 /// The song's art, blurred, filling its box. The blur is drawn once per song
@@ -33,7 +33,8 @@ class BlurredBackgroundArt extends ConsumerWidget {
 
   /// Blur strength in logical pixels of the box, saturation (0 = grey,
   /// 1 = unchanged) and edge mode of the baked image.
-  final double sigma;
+  /// Null follows Now Playing > Player blur.
+  final double? sigma;
   final double saturation;
   final TileMode tileMode;
 
@@ -65,7 +66,7 @@ class BlurredBackgroundArt extends ConsumerWidget {
     required this.song,
     this.zoom = 1.0,
     this.motion = true,
-    this.sigma = _kSigma,
+    this.sigma,
     this.saturation = 1.0,
     this.tileMode = TileMode.clamp,
     this.resolution,
@@ -81,9 +82,8 @@ class BlurredBackgroundArt extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final path = song.artPath;
-    final effectiveSigma = sigma == _kSigma
-        ? ref.watch(settingsProvider.select((s) => s.playerBlurSigma))
-        : sigma;
+    final double effectiveSigma =
+        sigma ?? ref.watch(settingsProvider.select((s) => s.playerBlurSigma));
     final Widget staticArt = (path != null && path.isNotEmpty)
         ? RepaintBoundary(
             child: LayoutBuilder(
@@ -133,6 +133,9 @@ class BlurredBackgroundArt extends ConsumerWidget {
       mediaSource: mediaSource,
       staticFallback: staticArt,
       fit: BoxFit.cover,
+      // The video replaces the blurred still: blur it the same, or Dynamic
+      // Theming's background turns sharp once motion art starts.
+      videoBlurSigma: effectiveSigma,
     );
   }
 }
@@ -307,7 +310,6 @@ class _BlurredArtImageState extends State<_BlurredArtImage>
   }
 }
 
-const double _kSigma = 18; // blur strength, in logical pixels
 const double _kLongSide = 256; // pixels on the cached image's long side
 final LinkedHashMap<String, Future<ui.Image?>> _cache = LinkedHashMap();
 
@@ -446,7 +448,7 @@ Future<ui.Image?> _render(
   try {
     final Uint8List bytes;
     if (path.startsWith('http://') || path.startsWith('https://')) {
-      final file = await DefaultCacheManager().getSingleFile(path);
+      final file = await artFile(path);
       bytes = await file.readAsBytes();
     } else {
       bytes = await File(path).readAsBytes();

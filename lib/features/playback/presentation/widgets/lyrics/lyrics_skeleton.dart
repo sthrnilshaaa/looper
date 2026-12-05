@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/android/player/lyrics/lyrics_screen_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
@@ -5,6 +6,8 @@ import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/ui/widgets/common/app_skeleton.dart';
 import 'package:skeletonizer/skeletonizer.dart';
+
+import 'package:looper_player/core/theme/app_tokens.dart';
 
 /// Shimmering stand-in for [AdvancedLyricRenderer] while lyrics load.
 ///
@@ -41,10 +44,12 @@ class LyricsSkeleton extends ConsumerWidget {
       _ => TextAlign.center,
     };
     final style = AppFonts.getLyricsStyle(
-      useNewFontLyrics: settings.useNewFontLyrics,
+      // The family null-checks itself: null = the style's font (Text panel).
+      useNewFontLyrics: true,
       family: settings.customFontFamilyLyrics,
       weightDelta: settings.customFontWeightLyricsDelta,
-      activeWeightDelta: settings.activeLyricsFontWeightDelta,
+      activeWeightDelta: 0,
+      fontWeight: lyricsWeightOverrideOf(settings),
       isActive: false,
       fontSize: 30,
       height: 1.15,
@@ -64,7 +69,7 @@ class LyricsSkeleton extends ConsumerWidget {
           for (final line in _lines)
             Padding(
               // The renderer's 8 around each line plus the 8 inside it.
-              padding: const EdgeInsets.symmetric(vertical: 16),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.s16),
               child: Text(line, style: style, textAlign: textAlign),
             ),
         ],

@@ -10,11 +10,7 @@ extension _CollectionHeader on CollectionDetailView {
       ..clearSnackBars()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            UiUtils.isDesktop
-                ? l10n.addSongsToPlaylistHintDesktop
-                : l10n.addSongsToPlaylistHint,
-          ),
+          content: Text(l10n.addSongsToPlaylistHint),
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 5),
         ),
@@ -69,7 +65,7 @@ extension _CollectionHeader on CollectionDetailView {
   /// The small cover in [CollectionHeroBar].
   Widget _miniCover(Playlist? playlist, String? art, String? imageUrl) {
     const size = 42.0;
-    final radius = BorderRadius.circular(4);
+    final radius = BorderRadius.circular(AppRadius.xs);
     if (playlist != null) {
       return PlaylistArtwork(
         songPaths: playlist.songPaths,
@@ -114,7 +110,7 @@ extension _CollectionHeader on CollectionDetailView {
       playbackProvider.select((s) => s.isShuffle && s.queueSourceKey == key),
     );
     Widget round(IconData icon, VoidCallback onTap, String label) => Padding(
-      padding: const EdgeInsets.only(left: 12),
+      padding: const EdgeInsets.only(left: AppSpacing.s12),
       child: HeroRoundButton(
         icon: icon,
         size: 48,
@@ -141,7 +137,7 @@ extension _CollectionHeader on CollectionDetailView {
             },
           ),
           Padding(
-            padding: const EdgeInsets.only(left: 12),
+            padding: const EdgeInsets.only(left: AppSpacing.s12),
             child: Semantics(
               toggled: isShuffle,
               child: HeroRoundButton(
@@ -150,7 +146,7 @@ extension _CollectionHeader on CollectionDetailView {
                 semanticLabel: l10n.shuffleTitle,
                 fill: isShuffle
                     ? Colors.white.withValues(alpha: 0.24)
-                    : const Color(0x17FFFFFF),
+                    : AppColors.white9,
                 onTap: () {
                   AppHaptics.light();
                   ref

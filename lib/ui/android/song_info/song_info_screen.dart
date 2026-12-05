@@ -20,6 +20,8 @@ import 'package:intl/intl.dart';
 import 'package:looper_player/ui/android/widgets/audio_analysis/audio_analysis_widget.dart';
 import 'package:looper_player/ui/android/widgets/premium_section.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 class SongInfoScreen extends ConsumerStatefulWidget {
   final Song song;
 
@@ -101,12 +103,17 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
                       ),
                       child: SingleChildScrollView(
                         physics: const LooperScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.s20,
+                          AppSpacing.s10,
+                          AppSpacing.s20,
+                          AppSpacing.s30,
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _buildHeroSection(primaryColor),
-                            const SizedBox(height: 32),
+                            const SizedBox(height: AppSpacing.s32),
 
                             // FutureBuilder for FFprobe Metadata
                             FutureBuilder<AudioAnalysis?>(
@@ -193,7 +200,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 24),
+                                    const SizedBox(height: AppSpacing.s24),
 
                                     // File info card
                                     _buildInfoSection(
@@ -233,11 +240,11 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
                                 );
                               },
                             ),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: AppSpacing.s24),
 
                             // Lyrics card
                             _buildLyricsSection(),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: AppSpacing.s24),
 
                             // Live audio quality analysis card
                             Text(
@@ -249,7 +256,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
                                 letterSpacing: 1.5,
                               ),
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: AppSpacing.s12),
                             AudioAnalysisCard(filePath: widget.song.path),
                           ],
                         ),
@@ -268,12 +275,15 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
   Widget _buildTopBar(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s10,
+        vertical: AppSpacing.s8,
+      ),
       child: Row(
         children: [
           PremiumSection(
             useExpanded: false,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(AppRadius.xxl),
             width: 44,
             height: 44,
             onTap: () => Navigator.pop(context),
@@ -283,7 +293,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
               size: 20,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.s12),
           Text(
             l10n.songDetails,
             style: AppFonts.jostStyle(
@@ -304,7 +314,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
       children: [
         Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(AppRadius.xxl),
             boxShadow: [
               BoxShadow(
                 color: primaryColor.withValues(alpha: 0.3),
@@ -314,11 +324,15 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: SongArtwork(song: widget.song, size: 120),
+            borderRadius: BorderRadius.circular(AppRadius.xxl),
+            child: SongArtwork(
+              song: widget.song,
+              size: 120,
+              showIndicator: false,
+            ),
           ),
         ),
-        const SizedBox(width: 20),
+        const SizedBox(width: AppSpacing.s20),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -333,12 +347,12 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpacing.s6),
               Text(
                 widget.song.artist ?? context.l10n.unknownArtist,
                 style: AppFonts.jostStyle(color: Colors.white70, fontSize: 16),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpacing.s4),
               Text(
                 widget.song.album ?? context.l10n.unknownAlbum,
                 style: AppFonts.jostStyle(
@@ -364,10 +378,10 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
 
         if (isLoading) {
           return ClipRRect(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(AppRadius.xxxl),
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(AppSpacing.s24),
               color: Colors.white.withValues(alpha: 0.04),
               child: const AppLoadingIndicator(),
             ),
@@ -386,7 +400,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
             : lines.take(5).toList();
 
         return ClipRRect(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(AppRadius.xxxl),
           child: _buildCard(
             icon: LucideIcons.fileKey,
             title: l10n.lyrics,
@@ -401,18 +415,20 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
                 ),
               ),
               if (hasManyLines) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.s16),
                 Divider(color: Colors.white.withValues(alpha: 0.08)),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.s8),
                 InkWell(
                   onTap: () {
                     setState(() {
                       _lyricsExpanded = !_lyricsExpanded;
                     });
                   },
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.s8,
+                    ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -424,7 +440,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
                             fontSize: 13,
                           ),
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: AppSpacing.s4),
                         Icon(
                           _lyricsExpanded
                               ? Icons.keyboard_arrow_up
@@ -455,7 +471,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppRadius.xxxl),
         border: Border.all(
           color: Colors.white.withValues(alpha: 0.08),
           width: 1,
@@ -470,7 +486,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(AppSpacing.s24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -481,7 +497,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
                   color: Colors.white.withValues(alpha: 0.5),
                   size: 20,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.s12),
                 Text(
                   title,
                   style: AppFonts.jostStyle(
@@ -491,12 +507,12 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
                   ),
                 ),
                 if (isLoading) ...[
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppSpacing.s12),
                   const AppLoadingIndicator(size: 24),
                 ],
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.s20),
             ...children,
           ],
         ),
@@ -517,7 +533,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
       children: [
         ...items.map(
           (item) => Padding(
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.only(bottom: AppSpacing.s16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -530,7 +546,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
                     letterSpacing: 1.2,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpacing.s4),
                 Text(
                   item.value,
                   style: AppFonts.jostStyle(color: Colors.white, fontSize: 14),
@@ -554,7 +570,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
 
     return RepaintBoundary(
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppRadius.xxxl),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
           child: card,

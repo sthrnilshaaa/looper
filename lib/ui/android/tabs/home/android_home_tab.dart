@@ -15,6 +15,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:isar_community/isar.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/theme/app_icons.dart';
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/services/storage/db_service.dart';
 import 'package:looper_player/core/providers/navigation_provider.dart';
 import 'package:looper_player/core/utils/responsive.dart';
@@ -755,12 +756,6 @@ class _AndroidHomeTabState extends ConsumerState<AndroidHomeTab>
                   HomeTopBar(
                     blur: useBlur,
                     scrolled: _scrolled,
-                    onSearch: () {
-                      AppHaptics.light();
-                      ref
-                          .read(appNavigationProvider.notifier)
-                          .setItem(NavItem.search);
-                    },
                     onProfile: () {
                       AppHaptics.light();
                       ref

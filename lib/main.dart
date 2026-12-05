@@ -8,6 +8,7 @@ import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -310,6 +311,7 @@ class MyApp extends ConsumerWidget {
         navigatorObservers: [
           ...AppAmbitReporter.navigatorObservers,
           ActivityNavObserver('root'),
+          SheetBackdrop.observer,
         ],
         scaffoldMessengerKey: scaffoldMessengerKey,
         debugShowCheckedModeBanner: false,
@@ -363,7 +365,7 @@ class MyApp extends ConsumerWidget {
           scale: settings?.desktopUiScale ?? 1.0,
           child: child!,
         ),
-        home: buildHome(),
+        home: SheetBackdrop(child: buildHome()),
       );
     }
 

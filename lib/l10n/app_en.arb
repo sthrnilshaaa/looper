@@ -2161,5 +2161,71 @@
   "playerStyleVista": "Vista",
   "m3StyledIcons": "Styled control icons",
   "m3StyledIconsDesc": "Use the designed previous, play/pause and next icons of the other player styles",
-  "sortTrackNumber": "Track number"
+  "sortTrackNumber": "Track number",
+  "appIcon": "App icons",
+  "settingsShowDescriptions": "Show descriptions",
+  "appIconChanged": "Home screen icon changed. It can take a few seconds to update.",
+  "appIconDefault": "Default",
+  "appIconLime": "Lime",
+  "appIconWhite": "White",
+  "appIconRed": "Red",
+  "appIconDark": "Dark",
+  "appIconHeadphones": "{color} headphones",
+  "appIconPlay": "{color} play",
+  "@appIconPlay": {
+    "placeholders": {
+      "color": {
+        "type": "String"
+      }
+    }
+  },
+  "@appIconHeadphones": {
+    "placeholders": {
+      "color": {
+        "type": "String"
+      }
+    }
+  },
+  "sliderLow": "Low",
+  "enableBlur": "Enable blur",
+  "playerBlurIntensityShort": "Blur intensity",
+  "playerBackgroundIntensity": "Background intensity",
+  "sliderMax": "Max",
+  "playerBackground": "Background",
+  "playerBackgroundBlack": "Black",
+  "playerBackgroundBlur": "Blur",
+  "playerBackgroundAccent": "Accent",
+  "lyricsBackground": "Background",
+  "lyricsBgPlain": "Plain",
+  "lyricsBgAccentGradient": "Accent gradient",
+  "lyricsBgArtworkColors": "Artwork colours",
+  "lyricsBgBlurredArtwork": "Blurred artwork",
+  "playerStyleImmersive": "Immersive",
+  "accountUseForOnline": "Use my account for online",
+  "accountUseForOnlineDesc": "Personal home, likes and library from your account. Turn off to browse anonymously like before signing in; you stay signed in.",
+  "blurIntensityNavbar": "Navbar Blur",
+  "blurIntensityNavbarDesc": "Intensity of the frosted blur on the navigation bar",
+  "likeCelebrationAnimation": "Like celebration animation",
+  "likeCelebrationAnimationDesc": "Animate the star to screen center with wavy ripples when liking a song",
+  "showRemainingTime": "Show Remaining Time",
+  "showRemainingTimeDesc": "Display time left instead of total song duration",
+  "fullAccentColors": "Full Accent",
+  "fullAccentColorsDesc": "Replace all white controls, progress bar, and volume with the accent color",
+  "supportSheetBackdrop": "Support This Project",
+  "supportSheetTitle": "Support Looper's development!",
+  "supportSheetStarGithub": "Star on GitHub",
+  "supportSheetNoThanks": "No, thanks",
+  "supportSheetDontShowAgain": "Don't show again",
+  "navbarStyleDock": "Dock",
+  "appBackgroundPureBlack": "Pure Black",
+  "appBackgroundDark": "Dark",
+  "appBackgroundBlur": "Blur",
+  "appBackgroundGradient": "Gradient",
+  "blurStyle": "Blur Style",
+  "blurStyleDesc": "Which player's blur fills the background",
+  "blurStyleDefault": "Style default",
+  "blurStyleClassic": "Classic",
+  "blurStyleStudio": "Studio",
+  "blurStyleVista": "Vista",
+  "blurStyleExpressive": "Expressive"
 }

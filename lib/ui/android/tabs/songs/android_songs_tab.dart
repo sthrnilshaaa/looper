@@ -27,7 +27,7 @@ class AndroidSongsTab extends ConsumerStatefulWidget {
 
 class _AndroidSongsTabState extends ConsumerState<AndroidSongsTab> {
   late final ScrollController _scrollController;
-  bool _isButtonVisible = true;
+  final ValueNotifier<bool> _isButtonVisible = ValueNotifier<bool>(true);
 
   // The skeleton was on screen in this tab: the list then cross-fades in
   // over it and skips its row wave.
@@ -63,29 +63,18 @@ class _AndroidSongsTabState extends ConsumerState<AndroidSongsTab> {
   void dispose() {
     _scrollController.removeListener(_scrollListener);
     _scrollController.dispose();
+    _isButtonVisible.dispose();
     super.dispose();
   }
 
   void _scrollListener() {
     final currentOffset = _scrollController.offset;
     if (currentOffset <= 0) {
-      if (!_isButtonVisible) {
-        setState(() {
-          _isButtonVisible = true;
-        });
-      }
+      _isButtonVisible.value = true;
     } else if (currentOffset > _lastOffset && currentOffset > 50) {
-      if (_isButtonVisible) {
-        setState(() {
-          _isButtonVisible = false;
-        });
-      }
+      _isButtonVisible.value = false;
     } else if (currentOffset < _lastOffset) {
-      if (!_isButtonVisible) {
-        setState(() {
-          _isButtonVisible = true;
-        });
-      }
+      _isButtonVisible.value = true;
     }
     _lastOffset = currentOffset;
   }
@@ -112,7 +101,11 @@ class _AndroidSongsTabState extends ConsumerState<AndroidSongsTab> {
     // so far; rows below it stay skeletons until their part arrives.
     final bool loadingInParts = !isInitialized && loadingSongs.isNotEmpty;
     final songs = loadingInParts ? loadingSongs : fullSongs;
-    final settings = ref.watch(settingsProvider);
+    final transparentBg = ref.watch(
+      settingsProvider.select(
+        (s) => s.enableDynamicTheming || s.keepBackgroundGradient,
+      ),
+    );
     // Only the presence of a current song matters here (to make room for the
     // mini player), so select a bool instead of the Song object - otherwise
     // this whole (potentially large) list rebuilds on every track change.
@@ -140,9 +133,7 @@ class _AndroidSongsTabState extends ConsumerState<AndroidSongsTab> {
       child: songs.isEmpty
           ? EmptyLibraryView(title: l10n.noSongsFound)
           : Container(
-              color:
-                  (settings.enableDynamicTheming ||
-                      settings.keepBackgroundGradient)
+              color: transparentBg
                   ? Colors.transparent
                   : Theme.of(context).colorScheme.surface,
               child: Stack(
@@ -171,57 +162,57 @@ class _AndroidSongsTabState extends ConsumerState<AndroidSongsTab> {
                   Positioned(
                     bottom: 0,
                     right: 0,
-                    child: AnimatedSlide(
-                      duration: const Duration(milliseconds: 300),
-                      offset: _isButtonVisible
-                          ? Offset.zero
-                          : const Offset(0, 2),
-                      child: AnimatedOpacity(
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _isButtonVisible,
+                      builder: (context, visible, child) => AnimatedSlide(
                         duration: const Duration(milliseconds: 300),
-                        opacity: _isButtonVisible ? 1.0 : 0.0,
-                        child: AnimatedPadding(
-                          duration: const Duration(milliseconds: 250),
-                          curve: Curves.easeInOut,
-                          padding: EdgeInsets.only(
-                            bottom: hasCurrentSong ? 200 : 120,
-                            right: 40,
+                        offset: visible ? Offset.zero : const Offset(0, 2),
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 300),
+                          opacity: visible ? 1.0 : 0.0,
+                          child: child,
+                        ),
+                      ),
+                      child: AnimatedPadding(
+                        duration: const Duration(milliseconds: 250),
+                        curve: Curves.easeInOut,
+                        padding: EdgeInsets.only(
+                          bottom: hasCurrentSong ? 200 : 120,
+                          right: 40,
+                        ),
+                        child: PremiumSection(
+                          width: 48,
+                          height: 48,
+                          borderRadius: BorderRadius.circular(48),
+                          useBlur: true,
+                          useExpanded: false,
+                          // forceNoBlur: true,
+                          backgroundColor: Colors.white.withValues(alpha: 0.04),
+                          onTap: () {
+                            AppHaptics.medium();
+                            if (songs.isNotEmpty) {
+                              // Shuffles the whole library, waiting for
+                              // it if it is still loading.
+                              final playback = ref.read(
+                                playbackProvider.notifier,
+                              );
+                              ref
+                                  .read(libraryProvider.notifier)
+                                  .loadedSongs()
+                                  .then((all) {
+                                    if (all.isEmpty) return;
+                                    playback.setPlaylist(
+                                      List<Song>.from(all)..shuffle(),
+                                      initialIndex: 0,
+                                    );
+                                  });
+                            }
+                          },
+                          child: SvgPicture.asset(
+                            AppIcons.shuffleHome,
+                            width: 40,
                           ),
-                          child: PremiumSection(
-                            width: 48,
-                            height: 48,
-                            borderRadius: BorderRadius.circular(48),
-                            useBlur: true,
-                            useExpanded: false,
-                            // forceNoBlur: true,
-                            backgroundColor: Colors.white.withValues(
-                              alpha: 0.04,
-                            ),
-                            onTap: () {
-                              AppHaptics.medium();
-                              if (songs.isNotEmpty) {
-                                // Shuffles the whole library, waiting for
-                                // it if it is still loading.
-                                final playback = ref.read(
-                                  playbackProvider.notifier,
-                                );
-                                ref
-                                    .read(libraryProvider.notifier)
-                                    .loadedSongs()
-                                    .then((all) {
-                                      if (all.isEmpty) return;
-                                      playback.setPlaylist(
-                                        List<Song>.from(all)..shuffle(),
-                                        initialIndex: 0,
-                                      );
-                                    });
-                              }
-                            },
-                            child: SvgPicture.asset(
-                              AppIcons.shuffleHome,
-                              width: 40,
-                            ),
-                            // Icon(LucideIcons.shuffle, color: Colors.white, size: 18),
-                          ),
+                          // Icon(LucideIcons.shuffle, color: Colors.white, size: 18),
                         ),
                       ),
                     ),

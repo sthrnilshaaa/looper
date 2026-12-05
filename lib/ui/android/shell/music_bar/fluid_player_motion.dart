@@ -1,9 +1,10 @@
 import 'dart:ui' show Offset, Rect, Size, lerpDouble;
 
-import 'package:flutter/animation.dart' show Curve, Curves;
-import 'package:flutter/physics.dart' show SpringDescription;
+import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
 import 'package:looper_player/core/motion/rubber_band.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
 export 'package:looper_player/core/motion/rubber_band.dart';
 
 /// Geometry and motion of the Fluid Player (the slide-to-expand player), as
@@ -35,9 +36,23 @@ class FluidPlayerGeometry {
   /// the navbar at a tab root, or just the system inset elsewhere).
   final double restingBottom;
 
-  static const double miniHeight = 72.0;
-  static const double miniMargin = 16.0;
-  static const double panelRadius = 36.0;
+  static const double miniHeight = 66.0;
+  static const double miniMargin = 15.0;
+  static const double panelRadius = 15.0;
+
+  /// The mini bar's artwork thumbnail, shared by the bar itself and the
+  /// morph that flies it into the expanded player. Compact is the 56dp bar
+  /// on short (landscape) windows.
+  static const double miniArtLeft = 11.0;
+  static double miniArtSize({bool compact = false}) => compact ? 40.0 : 47.0;
+  static double miniArtTop({bool compact = false}) => compact ? 8.0 : 9.5;
+  static double miniArtRadius({bool compact = false, bool round = false}) =>
+      round ? miniArtSize(compact: compact) / 2 : (compact ? 7.0 : 8.0);
+
+  /// Collapsed panel radius: [panelRadius], or half the bar's height for
+  /// the pill shape.
+  static double restRadius({bool pill = false}) =>
+      pill ? miniHeight / 2 : panelRadius;
 
   /// Progress threshold where the panel corners begin smoothing from [panelRadius]
   /// down to 0 at full expansion. During flight (p <= 0.94), corners remain constant
@@ -49,13 +64,14 @@ class FluidPlayerGeometry {
   /// smoothly via an easeInOut curve to 0 at full expansion (p = 1.0) so square-corner
   /// devices have seamless edge-to-edge coverage while any small drag restores
   /// the rounded floating card appearance.
-  static double panelRadiusAt(double p) {
+  static double panelRadiusAt(double p, {bool pill = false}) {
+    final double panelRadius = restRadius(pill: pill);
     if (p <= panelCornerProgressThreshold) return panelRadius;
     if (p >= 1.0) return 0.0;
     final double t =
         (p - panelCornerProgressThreshold) /
         (1.0 - panelCornerProgressThreshold);
-    final double curved = Curves.easeInOut.transform(t);
+    final double curved = AppCurves.inOut.transform(t);
     return lerpDouble(panelRadius, 0.0, curved)!;
   }
 
@@ -120,7 +136,7 @@ class FluidPlayerGeometry {
   double progressVelocity(double pixelsPerSecondDy) =>
       -pixelsPerSecondDy / travel;
 
-  /// Rect of the morphing album art: from the mini bar's 50dp (or 40dp compact) thumbnail
+  /// Rect of the morphing album art: from the mini bar's thumbnail
   /// (riding the panel) to the expanded player's artwork rect.
   Rect morphArtRect(
     double p,
@@ -134,18 +150,22 @@ class FluidPlayerGeometry {
       stretch: stretch,
       horizontalOffset: horizontalOffset,
     );
-    final double miniSize = compact ? 40.0 : 50.0;
-    final double miniTop = compact ? 8.0 : 11.0;
+    final double miniSize = miniArtSize(compact: compact);
+    final double miniTop = miniArtTop(compact: compact);
     final double size = lerpDouble(miniSize, expandedArt.width, p)!;
-    final double left = panel.left + 12.0 + (expandedArt.left - 12.0) * p;
+    final double left =
+        panel.left + miniArtLeft + (expandedArt.left - miniArtLeft) * p;
     final double top = panel.top + miniTop + (expandedArt.top - miniTop) * p;
     return Rect.fromLTWH(left, top, size, size);
   }
 
   /// Corner radius of the morphing art: the mini thumbnail's 32 (or 26 compact)
   /// to the expanded artwork's 12.
-  static double morphArtRadius(double p, {bool compact = false}) =>
-      lerpDouble(compact ? 26.0 : 32.0, 12.0, p)!;
+  static double morphArtRadius(
+    double p, {
+    bool compact = false,
+    bool round = false,
+  }) => lerpDouble(miniArtRadius(compact: compact, round: round), 12.0, p)!;
 
   Offset miniOrigin(
     double p, {
@@ -171,7 +191,7 @@ class FluidSectionMotion {
   final bool slide;
 
   static const double distance = 48.0;
-  static const Curve curve = Curves.easeOutCubic;
+  static const Curve curve = AppCurves.standard;
 
   // Bottom-up, following the panel as it grows upward and uncovers the lower
   // controls first. Every section is fully in place well before p = 1.
@@ -201,7 +221,7 @@ abstract final class FluidBarBlur {
   static const double end = 0.15;
 
   static double _t(double p) =>
-      Curves.easeInOut.transform((p / end).clamp(0.0, 1.0).toDouble());
+      AppCurves.inOut.transform((p / end).clamp(0.0, 1.0).toDouble());
 
   static double amount(double p) => 1.0 - _t(p);
 
@@ -279,5 +299,103 @@ class FluidHorizontalSwipe {
     required double threshold,
   }) {
     return projectedOffset.abs() >= threshold;
+  }
+}
+
+/// Pan for the Fluid Player that, while [eager] is true at touch-down, claims
+/// a mostly-downward move after 10 px: the plain pan needs 36 px, so the
+/// player's inner drags (18 px: artwork swipe, lyric scroll) used to win a
+/// fast swipe-down. Upward and sideways moves still go to the inner drags.
+class FluidPlayerPanRecognizer extends PanGestureRecognizer {
+  FluidPlayerPanRecognizer({super.debugOwner});
+
+  /// Set by a child on touch-down when its own vertical drag must keep a
+  /// downward move (the arc scrubber, a scrolled lyric list). Read and
+  /// cleared on the next touch-down.
+  static bool childClaimsDown = false;
+
+  bool Function() eager = _never;
+  static bool _never() => false;
+
+  Offset _moved = Offset.zero;
+  bool _watching = false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _moved = Offset.zero;
+    _watching = !childClaimsDown && eager();
+    childClaimsDown = false;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    super.handleEvent(event);
+    if (!_watching || event is! PointerMoveEvent) return;
+    _moved += event.delta;
+    if (_moved.dy > 10 && _moved.dy >= _moved.dx.abs()) {
+      _watching = false;
+      resolve(GestureDisposition.accepted);
+    }
+  }
+}
+
+/// Wraps a scrollable inside the player: once it is scrolled, a downward drag
+/// scrolls it back up instead of starting the eager swipe-down.
+class FluidScrollKeepsDown extends StatefulWidget {
+  const FluidScrollKeepsDown({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<FluidScrollKeepsDown> createState() => _FluidScrollKeepsDownState();
+}
+
+class _FluidScrollKeepsDownState extends State<FluidScrollKeepsDown> {
+  bool _scrolled = false;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) {
+      if (_scrolled) FluidPlayerPanRecognizer.childClaimsDown = true;
+    },
+    child: NotificationListener<ScrollNotification>(
+      onNotification: (n) {
+        if (n.depth == 0) _scrolled = n.metrics.extentBefore > 0;
+        return false;
+      },
+      child: widget.child,
+    ),
+  );
+}
+
+/// Horizontal drag for the player's cover swipe that steps aside when the
+/// first 6 px are mostly vertical. The plain one only looks at the sideways
+/// part, so a fast diagonal swipe-down skipped the song instead of closing.
+class FluidSideSwipeRecognizer extends HorizontalDragGestureRecognizer {
+  FluidSideSwipeRecognizer({super.debugOwner});
+
+  Offset _moved = Offset.zero;
+  bool _deciding = false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _moved = Offset.zero;
+    _deciding = true;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (_deciding && event is PointerMoveEvent) {
+      _moved += event.delta;
+      if (_moved.distance > 6) {
+        _deciding = false;
+        if (_moved.dy.abs() > _moved.dx.abs()) {
+          resolve(GestureDisposition.rejected);
+          return;
+        }
+      }
+    }
+    super.handleEvent(event);
   }
 }

@@ -10,12 +10,14 @@ class ProgressBarStyleTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.slidersHorizontal),
       title: Text(l10n.progressBarStyle, style: _tileTitleStyle()),
-      subtitle: Text(l10n.progressBarStyleDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.progressBarStyleDesc, style: _tileSubtitleStyle()),
+      ),
       trailing: const Icon(
         LucideIcons.chevronRight,
-        color: Colors.white38,
+        color: Colors.white,
         size: 20,
       ),
       onTap: () {
@@ -39,7 +41,6 @@ class ArtworkVisualizerTile extends ConsumerWidget {
       ),
     );
     return ListTile(
-      leading: const Icon(LucideIcons.audioLines),
       title: Text(l10n.artworkVisualizer, style: _tileTitleStyle()),
       subtitle: Text(
         type == ArtworkVisualizerType.none
@@ -49,58 +50,13 @@ class ArtworkVisualizerTile extends ConsumerWidget {
       ),
       trailing: const Icon(
         LucideIcons.chevronRight,
-        color: Colors.white38,
+        color: Colors.white,
         size: 20,
       ),
       onTap: () {
         AppHaptics.light();
         showArtworkVisualizerSheet(context);
       },
-    );
-  }
-}
-
-/// Desktop's progress bar has no style sheet, only flat or squiggly.
-class FlatProgressBarTile extends ConsumerWidget {
-  const FlatProgressBarTile({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
-      secondary: const Icon(LucideIcons.sliders),
-      title: Text(l10n.flatProgressBar, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.disableSquigglyProgressBar,
-        style: _tileSubtitleStyle(),
-      ),
-      value: ref.watch(settingsProvider.select((s) => s.disableSquiggle)),
-      onChanged: (value) =>
-          ref.read(settingsProvider.notifier).updateDisableSquiggle(value),
-    );
-  }
-}
-
-/// Desktop's lyrics text size.
-class LyricsSizeTile extends ConsumerWidget {
-  const LyricsSizeTile({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context)!;
-    final scale = ref.watch(settingsProvider.select((s) => s.lyricsFontScale));
-    return SettingsSliderTile(
-      icon: LucideIcons.languages,
-      title: l10n.lyricsSize,
-      subtitle: l10n.lyricsSizeDesc,
-      value: LyricsScale.normalize(scale) * 100,
-      min: LyricsScale.min * 100,
-      max: LyricsScale.max * 100,
-      divisions: 19,
-      suffix: '%',
-      onChanged: (val) => ref
-          .read(settingsProvider.notifier)
-          .updateLyricsFontScale((val / 10).round() / 10),
     );
   }
 }
@@ -112,15 +68,42 @@ class PlainTimestampsTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.clock),
       title: Text(l10n.plainTimestamps, style: _tileTitleStyle()),
-      subtitle: Text(l10n.useStaticTextTimestamps, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.useStaticTextTimestamps, style: _tileSubtitleStyle()),
+      ),
       value: settings.disableAnimatedDuration,
       onChanged: (value) {
         ref
             .read(settingsProvider.notifier)
             .updateDisableAnimatedDuration(value);
+      },
+    );
+  }
+}
+
+class ShowRemainingTimeTile extends ConsumerWidget {
+  const ShowRemainingTimeTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final showRemaining = ref.watch(
+      settingsProvider.select((s) => s.showRemainingTime ?? false),
+    );
+    final l10n = AppLocalizations.of(context)!;
+    return SettingsSwitchTile(
+      secondary: const Icon(LucideIcons.timer),
+      title: Text(l10n.showRemainingTime, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.showRemainingTimeDesc, style: _tileSubtitleStyle()),
+      ),
+      value: showRemaining,
+      onChanged: (value) {
+        ref.read(settingsProvider.notifier).updateShowRemainingTime(value);
       },
     );
   }
@@ -133,10 +116,13 @@ class ShowQualityBadgeTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.info),
       title: Text(l10n.showQualityBadge, style: _tileTitleStyle()),
-      subtitle: Text(l10n.showQualityBadgeDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.showQualityBadgeDesc, style: _tileSubtitleStyle()),
+      ),
       value: settings.showQualityBadge,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateShowQualityBadge(value);
@@ -152,13 +138,42 @@ class KeepScreenAwakeTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.sun),
       title: Text(l10n.keepScreenAwake, style: _tileTitleStyle()),
-      subtitle: Text(l10n.keepScreenAwakeDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.keepScreenAwakeDesc, style: _tileSubtitleStyle()),
+      ),
       value: settings.keepScreenAwake ?? true,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateKeepScreenAwake(value);
+      },
+    );
+  }
+}
+
+class LikeCelebrationAnimationTile extends ConsumerWidget {
+  const LikeCelebrationAnimationTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(
+      settingsProvider.select((s) => s.likeCelebrationAnimation ?? true),
+    );
+    final l10n = AppLocalizations.of(context)!;
+    return SettingsSwitchTile(
+      secondary: const Icon(LucideIcons.sparkles),
+      title: Text(l10n.likeCelebrationAnimation, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.likeCelebrationAnimationDesc, style: _tileSubtitleStyle()),
+      ),
+      value: enabled,
+      onChanged: (value) {
+        ref
+            .read(settingsProvider.notifier)
+            .updateLikeCelebrationAnimation(value);
       },
     );
   }
@@ -171,10 +186,13 @@ class HighRefreshRateTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.gauge),
       title: Text(l10n.highRefreshRate, style: _tileTitleStyle()),
-      subtitle: Text(l10n.highRefreshRateDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.highRefreshRateDesc, style: _tileSubtitleStyle()),
+      ),
       value: settings.forceHighRefreshRate ?? true,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateForceHighRefreshRate(value);
@@ -191,10 +209,13 @@ class GroupArtistByAlbumTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.libraryBig),
       title: Text(l10n.groupByAlbum, style: _tileTitleStyle()),
-      subtitle: Text(l10n.groupByAlbumDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.groupByAlbumDesc, style: _tileSubtitleStyle()),
+      ),
       value: settings.artistGroupByAlbum,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateArtistGroupByAlbum(value);
@@ -211,12 +232,12 @@ class ShowAlbumNextToArtistTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.disc3),
       title: Text(l10n.showAlbumNextToArtist, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.showAlbumNextToArtistDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.showAlbumNextToArtistDesc, style: _tileSubtitleStyle()),
       ),
       value: settings.showAlbumNextToArtist,
       onChanged: (value) {
@@ -235,12 +256,12 @@ class ShowAlbumInQuickPicksTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.sparkles),
       title: Text(l10n.showAlbumInQuickPicks, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.showAlbumInQuickPicksDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.showAlbumInQuickPicksDesc, style: _tileSubtitleStyle()),
       ),
       value: settings.showAlbumInQuickPicks,
       onChanged: (value) {
@@ -258,12 +279,14 @@ class QualityBadgeStyleTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     return ListTile(
-      leading: const Icon(LucideIcons.badgeCheck),
       title: Text(l10n.qualityBadgeStyle, style: _tileTitleStyle()),
-      subtitle: Text(l10n.qualityBadgeStyleDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.qualityBadgeStyleDesc, style: _tileSubtitleStyle()),
+      ),
       trailing: const Icon(
         LucideIcons.chevronRight,
-        color: Colors.white38,
+        color: Colors.white,
         size: 20,
       ),
       onTap: () {
@@ -283,12 +306,12 @@ class SegmentedUtilityButtonsTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.columns4),
       title: Text(l10n.segmentedUtilityButtons, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.segmentedUtilityButtonsDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.segmentedUtilityButtonsDesc, style: _tileSubtitleStyle()),
       ),
       value: settings.segmentedUtilityButtons,
       onChanged: (value) {
@@ -308,10 +331,13 @@ class PlayerLyricLineTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.micVocal),
       title: Text(l10n.playerLyricLine, style: _tileTitleStyle()),
-      subtitle: Text(l10n.playerLyricLineDesc, style: _tileSubtitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.playerLyricLineDesc, style: _tileSubtitleStyle()),
+      ),
       value: settings.playerLyricLine,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updatePlayerLyricLine(value);
@@ -321,7 +347,7 @@ class PlayerLyricLineTile extends ConsumerWidget {
 }
 
 /// Portrait Now Playing layout: classic, arc or linear.
-class PlayerStyleTile extends ConsumerWidget {
+class PlayerStyleTile extends ConsumerWidget implements SettingsStandaloneCard {
   const PlayerStyleTile({super.key});
 
   @override
@@ -332,8 +358,8 @@ class PlayerStyleTile extends ConsumerWidget {
         ? 'classic'
         : settings.playerStyle;
     final options = [
-      ('studio', l10n.playerStyleStudio),
       ('vista', l10n.playerStyleVista),
+      ('immersive', l10n.playerStyleImmersive),
       ('arc', l10n.playerStyleArc),
       ('card', l10n.playerStyleCard),
       ('disc', l10n.playerStyleDisc),
@@ -346,7 +372,7 @@ class PlayerStyleTile extends ConsumerWidget {
       ('m3burst', l10n.playerStyleM3Burst),
       ('classic', l10n.playerStyleClassic),
     ];
-    final styleTile = _PlayerStylesCard(
+    return _PlayerStylesCard(
       current: current,
       options: options,
       onSelect: (value) {
@@ -354,105 +380,285 @@ class PlayerStyleTile extends ConsumerWidget {
         ref.read(settingsProvider.notifier).updatePlayerStyle(value);
       },
     );
-    if (current == 'classic') return styleTile;
-    // Studio: only its own background blur (the design's dark blur).
-    // Studio / Vista: the same backgrounds, but always white controls.
-    final studioLike =
-        current == 'studio' || current == 'vista' || current == 'linear';
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        styleTile,
-        SwitchListTile(
-          secondary: const Icon(LucideIcons.moon),
-          title: Text(l10n.cardBlackBackground, style: _tileTitleStyle()),
-          subtitle: Text(
-            l10n.cardBlackBackgroundDesc,
-            style: _tileSubtitleStyle(),
+  }
+}
+
+/// Style-specific background, accent, and control-icon toggles for non-classic
+/// player styles. Shared by [PlayerStyleTile] and the style picker's sheet.
+/// [part] picks the background options (true), the rest (false) or all
+/// (null), so the Now Playing screen can group them as the design does.
+List<Widget> buildPlayerStyleOptionTiles(
+  BuildContext context,
+  WidgetRef ref,
+  AppSettings settings,
+  String playerStyle, {
+  bool? part,
+}) {
+  final current = playerStyle.isEmpty ? 'classic' : playerStyle;
+  if (current == 'classic') return const [];
+  final l10n = AppLocalizations.of(context)!;
+  final background = <Widget>[
+    const PlayerBackgroundTile(),
+    if (!settings.cardBlackBackground) ...[
+      if (settings.cardAccentBackground) ...[
+        const EnablePlayerGradientTile(),
+        if (settings.enablePlayerGradient) const AnimatePlayerGradientTile(),
+      ],
+      // Blur needs no switch of its own: picking it turns the blur on.
+    ],
+  ];
+  final rest = <Widget>[
+    // Separate toggle: accent color for active lyric line (and full accent
+    // child toggle for controls, progress bar, and volume).
+    Builder(
+      builder: (ctx) => SettingsSwitchTile(
+        secondary: const Icon(LucideIcons.palette),
+        title: Text(l10n.cardAccentColors, style: _tileTitleStyle()),
+        subtitle: settingsDesc(
+          ctx,
+          Text(l10n.cardAccentColorsDesc, style: _tileSubtitleStyle()),
+        ),
+        value: settings.cardAccentColors || settings.playerStyleAccent,
+        onChanged: (value) {
+          AppHaptics.selection();
+          ref.read(settingsProvider.notifier).updateCardAccentColors(value);
+        },
+      ),
+    ),
+    if (settings.cardAccentColors || settings.playerStyleAccent)
+      Builder(
+        builder: (ctx) => SettingsSwitchTile(
+          secondary: const Icon(LucideIcons.paintBucket),
+          title: Text(l10n.fullAccentColors, style: _tileTitleStyle()),
+          subtitle: settingsDesc(
+            ctx,
+            Text(l10n.fullAccentColorsDesc, style: _tileSubtitleStyle()),
           ),
-          value: settings.cardBlackBackground,
+          value: settings.fullAccentColors ?? false,
           onChanged: (value) {
             AppHaptics.selection();
-            ref
-                .read(settingsProvider.notifier)
-                .updateCardBlackBackground(value);
+            ref.read(settingsProvider.notifier).updateFullAccentColors(value);
           },
         ),
-        if (!settings.cardBlackBackground) ...[
-          SwitchListTile(
-            secondary: const Icon(LucideIcons.paintBucket),
-            title: Text(l10n.cardAccentBackground, style: _tileTitleStyle()),
-            subtitle: Text(
-              l10n.cardAccentBackgroundDesc,
-              style: _tileSubtitleStyle(),
-            ),
-            value: settings.cardAccentBackground,
-            onChanged: (value) {
-              AppHaptics.selection();
-              ref
-                  .read(settingsProvider.notifier)
-                  .updateCardAccentBackground(value);
-            },
+      ),
+    // Only while an M3 style (m3wavy / m3scallop / m3clover / m3burst) is in use.
+    if (current.startsWith('m3'))
+      Builder(
+        builder: (ctx) => SettingsSwitchTile(
+          secondary: const Icon(LucideIcons.circlePlay),
+          title: Text(l10n.m3StyledIcons, style: _tileTitleStyle()),
+          subtitle: settingsDesc(
+            ctx,
+            Text(l10n.m3StyledIconsDesc, style: _tileSubtitleStyle()),
           ),
-          if (settings.cardAccentBackground) ...[
-            const EnablePlayerGradientTile(),
-            if (settings.enablePlayerGradient)
-              const AnimatePlayerGradientTile(),
-          ] else ...[
-            SwitchListTile(
-              secondary: const Icon(LucideIcons.sparkles),
-              title: Text(
-                l10n.playerStyleBlurBackground,
-                style: _tileTitleStyle(),
-              ),
-              subtitle: Text(
-                l10n.playerStyleBlurBackgroundDesc,
-                style: _tileSubtitleStyle(),
-              ),
-              value: settings.playerStyleBlur,
-              onChanged: (value) {
-                AppHaptics.selection();
-                ref
-                    .read(settingsProvider.notifier)
-                    .updatePlayerStyleBlur(value);
-              },
-            ),
-          ],
-        ],
-        // Separate toggle: accent color for lyrics line + progress bar.
-        if (!studioLike)
-          SwitchListTile(
-            secondary: const Icon(LucideIcons.palette),
-            title: Text(l10n.cardAccentColors, style: _tileTitleStyle()),
-            subtitle: Text(
-              l10n.cardAccentColorsDesc,
-              style: _tileSubtitleStyle(),
-            ),
-            value: settings.cardAccentColors || settings.playerStyleAccent,
-            onChanged: (value) {
-              AppHaptics.selection();
-              ref.read(settingsProvider.notifier).updateCardAccentColors(value);
-            },
-          ),
-        // Only while an M3 style (m3wavy / m3scallop / m3clover / m3burst) is in use.
-        if (settings.playerStyle.startsWith('m3'))
-          SwitchListTile(
-            secondary: const Icon(LucideIcons.circlePlay),
-            title: Text(l10n.m3StyledIcons, style: _tileTitleStyle()),
-            subtitle: Text(l10n.m3StyledIconsDesc, style: _tileSubtitleStyle()),
-            value: settings.m3StyledIcons,
-            onChanged: (value) {
-              AppHaptics.selection();
-              ref.read(settingsProvider.notifier).updateM3StyledIcons(value);
-            },
-          ),
-      ],
+          value: settings.m3StyledIcons,
+          onChanged: (value) {
+            AppHaptics.selection();
+            ref.read(settingsProvider.notifier).updateM3StyledIcons(value);
+          },
+        ),
+      ),
+  ];
+  return switch (part) {
+    true => background,
+    false => rest,
+    null => [...background, ...rest],
+  };
+}
+
+/// Background picker (Figma "Now Playing setting"): Black, Blur or Accent,
+/// the three states the black / accent background switches made.
+class PlayerBackgroundTile extends ConsumerWidget
+    implements SettingsStandaloneCard {
+  const PlayerBackgroundTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final s = ref.watch(settingsProvider);
+    final n = ref.read(settingsProvider.notifier);
+    final current = s.cardBlackBackground
+        ? 0
+        : s.cardAccentBackground
+        ? 2
+        : 1;
+    final labels = [
+      l10n.playerBackgroundBlack,
+      l10n.playerBackgroundBlur,
+      l10n.playerBackgroundAccent,
+    ];
+    Future<void> pick(int i) async {
+      await n.updateCardBlackBackground(i == 0);
+      if (i == 0) return;
+      await n.updateCardAccentBackground(i == 2);
+      if (i == 1 && !s.playerStyleBlur) await n.updatePlayerStyleBlur(true);
+    }
+
+    return BackgroundThumbPicker(
+      title: l10n.playerBackground,
+      labels: labels,
+      current: current,
+      onPick: pick,
+      painter: _BackgroundThumbPainter.new,
     );
   }
 }
 
+/// A row of tall thumbnails with a check on the picked one (Figma "Now
+/// Playing setting" Background). Shared by the player and lyrics pickers.
+class BackgroundThumbPicker extends StatelessWidget
+    implements SettingsStandaloneCard {
+  const BackgroundThumbPicker({
+    super.key,
+    required this.title,
+    required this.labels,
+    required this.current,
+    required this.onPick,
+    required this.painter,
+  });
+
+  final String title;
+  final List<String> labels;
+  final int current;
+  final ValueChanged<int> onPick;
+  final CustomPainter Function(int kind) painter;
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsPickerCard(
+      title: title,
+      value: labels[current],
+      divider: false,
+      bottomPadding: 0,
+      child: SizedBox(
+        height: 140,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(left: AppSpacing.s21),
+          itemCount: labels.length,
+          separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.s22),
+          itemBuilder: (context, i) => Semantics(
+            button: true,
+            selected: i == current,
+            label: labels[i],
+            child: GestureDetector(
+              onTap: () {
+                AppHaptics.selection();
+                onPick(i);
+              },
+              child: SizedBox(
+                width: 99,
+                child: OverflowBox(
+                  alignment: Alignment.topCenter,
+                  maxHeight: double.infinity,
+                  child: SizedBox(
+                    width: 99,
+                    height: 157,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: CustomPaint(painter: painter(i)),
+                        ),
+                        Positioned(
+                          left: 36.5,
+                          top: 64,
+                          child: AnimatedScale(
+                            scale: i == current ? 1 : 0.6,
+                            duration: AppDurations.short4,
+                            curve: AppCurves.overshoot,
+                            child: AnimatedOpacity(
+                              opacity: i == current ? 1 : 0,
+                              duration: AppDurations.short4,
+                              child: Container(
+                                width: 26,
+                                height: 26,
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.check_rounded,
+                                  size: 18,
+                                  color: AppColors.grey18,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A player skeleton on black, on a blurred dark tint, or on the accent.
+class _BackgroundThumbPainter extends CustomPainter {
+  const _BackgroundThumbPainter(this.kind);
+
+  final int kind;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Figma "Now Playing setting" fills, over the #181819 card.
+    final bg = switch (kind) {
+      0 => Colors.black,
+      1 => Color.alphaBlend(const Color(0x14EAA7FF), AppColors.grey18),
+      _ => Color.alphaBlend(AppColors.purple30, AppColors.grey18),
+    };
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        Offset.zero & size,
+        topLeft: const Radius.circular(AppRadius.xxl),
+        topRight: const Radius.circular(AppRadius.xxl),
+      ),
+      Paint()..color = bg,
+    );
+    final bar = Paint()
+      ..color = kind == 0 ? AppColors.grey38 : AppColors.grey61a30;
+    void r(double x, double y, double w, double h, Paint p) => canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(x, y, w, h),
+        const Radius.circular(AppRadius.xxs),
+      ),
+      p,
+    );
+    const art = Rect.fromLTWH(10, 11, 79, 79);
+    r(
+      art.left,
+      art.top,
+      art.width,
+      art.height,
+      kind == 2
+          ? (Paint()
+              ..shader = const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF77489E), Color(0xFFAA33BF)],
+              ).createShader(art))
+          : (Paint()..color = AppColors.grey38),
+    );
+    r(10, 98, 64, 6, bar);
+    r(10, 108, 28, 4, bar);
+    r(10, 120, 79, 4, bar);
+    for (final x in [24.0, 44.0, 64.0]) {
+      r(x, 134, 12, 12, bar);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BackgroundThumbPainter old) => old.kind != kind;
+}
+
 /// How that line changes to the next: cube, rolling, flip or blur.
-class PlayerLyricLineTransitionTile extends ConsumerWidget {
+class PlayerLyricLineTransitionTile extends ConsumerWidget
+    implements SettingsStandaloneCard {
   const PlayerLyricLineTransitionTile({super.key});
 
   @override
@@ -469,29 +675,39 @@ class PlayerLyricLineTransitionTile extends ConsumerWidget {
       ('flip', l10n.lyricLineTransitionFlip),
       ('blur', l10n.lyricLineTransitionBlur),
     ];
-    return ListTile(
-      leading: const Icon(LucideIcons.box),
-      title: Text(l10n.playerLyricLineTransition, style: _tileTitleStyle()),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final (value, label) in options)
-              ChoiceChip(
-                label: Text(label),
-                selected: current == value,
-                showCheckmark: false,
-                selectedColor: Colors.white.withValues(alpha: 0.15),
-                onSelected: (_) {
+    return SettingsPickerCard(
+      title: l10n.playerLyricLineTransition,
+      value: options.firstWhere((o) => o.$1 == current).$2,
+      child: SizedBox(
+        height: 64,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(left: AppSpacing.s20),
+          itemCount: options.length,
+          separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.s11),
+          itemBuilder: (context, i) {
+            final (value, label) = options[i];
+            return Semantics(
+              button: true,
+              selected: current == value,
+              label: label,
+              child: GestureDetector(
+                onTap: () {
                   AppHaptics.selection();
                   ref
                       .read(settingsProvider.notifier)
                       .updatePlayerLyricLineTransition(value);
                 },
+                child: SizedBox(
+                  width: 120,
+                  child: LyricLineTransitionSkeleton(
+                    kind: value,
+                    selected: current == value,
+                  ),
+                ),
               ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -505,12 +721,12 @@ class EnablePlayerGradientTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.sparkles),
       title: Text(l10n.enablePlayerGradient, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.enablePlayerGradientDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.enablePlayerGradientDesc, style: _tileSubtitleStyle()),
       ),
       value: settings.enablePlayerGradient,
       onChanged: (value) {
@@ -527,38 +743,16 @@ class AnimatePlayerGradientTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.audioWaveform),
       title: Text(l10n.animatePlayerGradient, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.animatePlayerGradientDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.animatePlayerGradientDesc, style: _tileSubtitleStyle()),
       ),
       value: settings.animatePlayerGradient,
       onChanged: (value) {
         ref.read(settingsProvider.notifier).updateAnimatePlayerGradient(value);
-      },
-    );
-  }
-}
-
-class KeepBackgroundGradientTile extends ConsumerWidget {
-  const KeepBackgroundGradientTile({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
-    final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
-      secondary: const Icon(LucideIcons.layers),
-      title: Text(l10n.keepBackgroundGradient, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.keepBackgroundGradientDesc,
-        style: _tileSubtitleStyle(),
-      ),
-      value: settings.keepBackgroundGradient,
-      onChanged: (value) {
-        ref.read(settingsProvider.notifier).updateKeepBackgroundGradient(value);
       },
     );
   }
@@ -571,12 +765,12 @@ class AnimateBackgroundGradientTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
-    return SwitchListTile(
+    return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.waves),
       title: Text(l10n.animateBackgroundGradient, style: _tileTitleStyle()),
-      subtitle: Text(
-        l10n.animateBackgroundGradientDesc,
-        style: _tileSubtitleStyle(),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.animateBackgroundGradientDesc, style: _tileSubtitleStyle()),
       ),
       value: settings.animateBackgroundGradient,
       onChanged: (value) {
@@ -608,113 +802,45 @@ class _PlayerStylesCard extends StatelessWidget {
     final label = options
         .firstWhere((o) => o.$1 == current, orElse: () => options.first)
         .$2;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.fromLTRB(21, 20, 20, 25),
-      decoration: BoxDecoration(
-        color: const Color(0xFF101010),
-        borderRadius: BorderRadius.circular(15),
+    return SettingsPickerCard(
+      title: l10n.playerStyle,
+      value: label,
+      // Tall thumbnails run off the card's bottom edge (design).
+      bottomPadding: 0,
+      onTitleTap: () => Navigator.of(context, rootNavigator: true).push(
+        PageRouteBuilder<void>(
+          transitionDuration: AppDurations.medium2,
+          reverseTransitionDuration: AppDurations.medium1,
+          pageBuilder: (_, _, _) => const PlayerStylePickerScreen(),
+          transitionsBuilder: (_, a, _, child) =>
+              FadeTransition(opacity: a, child: child),
+        ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => Navigator.of(context, rootNavigator: true).push(
-              PageRouteBuilder<void>(
-                transitionDuration: const Duration(milliseconds: 320),
-                reverseTransitionDuration: const Duration(milliseconds: 240),
-                pageBuilder: (_, _, _) => const PlayerStylePickerScreen(),
-                transitionsBuilder: (_, a, _, child) =>
-                    FadeTransition(opacity: a, child: child),
-              ),
-            ),
-            child: SizedBox(
-              height: 20,
-              child: Row(
-                children: [
-                  const CustomPaint(
-                    size: Size(15, 20),
-                    painter: _PhoneIconPainter(),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(text: '${l10n.playerStyle} › '),
-                          TextSpan(
-                            text: label,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.2),
-                            ),
-                          ),
-                        ],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFonts.jostStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(
-                    LucideIcons.chevronRight,
-                    color: Colors.white,
-                    size: 18,
-                  ),
-                ],
+      child: SizedBox(
+        height: 162,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(left: AppSpacing.s21),
+          clipBehavior: Clip.none,
+          itemCount: options.length,
+          separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.s22),
+          itemBuilder: (context, i) => SizedBox(
+            width: 99,
+            child: OverflowBox(
+              alignment: Alignment.topCenter,
+              maxHeight: double.infinity,
+              child: SizedBox(
+                width: 99,
+                child: _StyleThumb(
+                  index: _thumbFor(options[i].$1),
+                  label: options[i].$2,
+                  selected: options[i].$1 == current,
+                  onTap: () => onSelect(options[i].$1),
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 18),
-          Container(height: 1, color: const Color(0x05FFFFFF)),
-          const SizedBox(height: 20),
-          SizedBox(
-            height: 132,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: options.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (context, i) {
-                final selected = options[i].$1 == current;
-                return SizedBox(
-                  width: 68,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _StyleThumb(
-                        index: i,
-                        label: options[i].$2,
-                        selected: selected,
-                        onTap: () => onSelect(options[i].$1),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        options[i].$2,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: AppFonts.jostStyle(
-                          color: selected
-                              ? Colors.white
-                              : Colors.white.withValues(alpha: 0.48),
-                          fontSize: 11,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -735,7 +861,7 @@ class _StyleThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(10);
+    const radius = AppRadius.sheetTop;
     return Semantics(
       button: true,
       selected: selected,
@@ -745,16 +871,14 @@ class _StyleThumb extends StatelessWidget {
         child: AspectRatio(
           aspectRatio: 67.25 / 107,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            decoration: BoxDecoration(
-              color: selected ? Colors.transparent : const Color(0x0DD9D9D9),
+            duration: AppDurations.short4,
+            curve: AppCurves.standard,
+            decoration: const BoxDecoration(
+              color: AppColors.grey26,
               borderRadius: radius,
-              border: Border.all(
-                color: selected ? Colors.white : Colors.transparent,
-                width: 2,
-              ),
             ),
+            // Sketches reach into the 20 px corners.
+            clipBehavior: Clip.antiAlias,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -762,22 +886,22 @@ class _StyleThumb extends StatelessWidget {
                 Center(
                   child: AnimatedScale(
                     scale: selected ? 1 : 0.6,
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutBack,
+                    duration: AppDurations.short4,
+                    curve: AppCurves.overshoot,
                     child: AnimatedOpacity(
                       opacity: selected ? 1 : 0,
-                      duration: const Duration(milliseconds: 180),
+                      duration: AppDurations.short4,
                       child: Container(
-                        width: 15,
-                        height: 15,
+                        width: 26,
+                        height: 26,
                         decoration: const BoxDecoration(
                           color: Colors.white,
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
                           Icons.check_rounded,
-                          size: 11,
-                          color: Color(0xFF101010),
+                          size: 18,
+                          color: AppColors.grey18,
                         ),
                       ),
                     ),
@@ -792,6 +916,23 @@ class _StyleThumb extends StatelessWidget {
   }
 }
 
+/// [_StyleThumbPainter] sketch for a style id (the list order differs).
+int _thumbFor(String style) => switch (style) {
+  'arc' => 1,
+  'immersive' || 'linear' => 2,
+  'card' => 3,
+  'disc' => 4,
+  'asymmetric' => 5,
+  'fullbleed' => 6,
+  'capsule' => 7,
+  'm3wavy' => 8,
+  'm3scallop' => 9,
+  'm3clover' => 10,
+  'm3burst' => 11,
+  'vista' || 'studio' => 12,
+  _ => 0, // classic: square cover over centred titles
+};
+
 /// The skeleton of each style, drawn in the design's 67.25 × 107 box.
 class _StyleThumbPainter extends CustomPainter {
   const _StyleThumbPainter(this.index);
@@ -799,13 +940,18 @@ class _StyleThumbPainter extends CustomPainter {
   final int index;
 
   static const _w = 67.25;
-  static const _fill = Color(0x1AD9D9D9);
+  static const _fill = AppColors.grey61a30;
 
   @override
   void paint(Canvas canvas, Size size) {
     final k = size.width / _w;
     canvas.scale(k);
     final p = Paint()..color = _fill;
+    final stroke = Paint()
+      ..color = _fill
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
     void r(double x, double y, double w, double h, [double rad = 3]) =>
         canvas.drawRRect(
           RRect.fromRectAndRadius(
@@ -814,19 +960,68 @@ class _StyleThumbPainter extends CustomPainter {
           ),
           p,
         );
-    // Centred title, artist and a pair of controls (Classic, Linear).
-    void centred() {
-      r(5.53, 72, 29.48, 6);
-      r(5.53, 82, 57.12, 6);
-      r(23.95, 93, 9.21, 6);
-      r(34.09, 93, 9.21, 6);
+
+    void polarShape(
+      Offset c,
+      double radius,
+      int lobes,
+      double amp,
+      double phase,
+    ) {
+      const steps = 64;
+      final path = Path();
+      for (var i = 0; i <= steps; i++) {
+        final a = (i / steps) * math.pi * 2;
+        final rad = radius * (1 - amp + amp * math.cos(lobes * (a - phase)));
+        final pt = Offset(c.dx + rad * math.cos(a), c.dy + rad * math.sin(a));
+        if (i == 0) {
+          path.moveTo(pt.dx, pt.dy);
+        } else {
+          path.lineTo(pt.dx, pt.dy);
+        }
+      }
+      path.close();
+      canvas.drawPath(path, p);
     }
 
-    // Lines on the left and a column of buttons on the right (Arc, Card).
-    void sided() {
+    void wavyBar(double x, double y, double w) {
+      final path = Path();
+      const segs = 16;
+      for (var i = 0; i <= segs; i++) {
+        final t = i / segs;
+        final px = x + w * t;
+        final py = y + math.sin(t * math.pi * 6) * 1.4;
+        if (i == 0) {
+          path.moveTo(px, py);
+        } else {
+          path.lineTo(px, py);
+        }
+      }
+      canvas.drawPath(path, stroke..strokeWidth = 2.2);
+    }
+
+    // Studio / Vista / Immersive bottom: left title+artist + star, seekbar,
+    // 3 transport icons, bottom utility pill.
+    void studioDeck() {
+      r(6.5, 62, 34, 5.5, 2);
+      r(6.5, 70, 22, 4, 2);
+      canvas.drawCircle(const Offset(57.5, 68), 4.5, p);
+      r(6.5, 78.5, 54.25, 2.5, 1.25);
+      canvas.drawCircle(const Offset(18.5, 88), 3.5, p);
+      canvas.drawCircle(const Offset(33.6, 88), 5.0, p);
+      canvas.drawCircle(const Offset(48.7, 88), 3.5, p);
+      r(14.5, 97, 38.25, 6.5, 3.25);
+    }
+
+    // Lines on the left and a column of buttons on the right (Arc, Card, Disc,
+    // Asymmetric, FullBleed, Capsule).
+    void sided({double? seekY}) {
       r(6.45, 65, 29.48, 6);
       r(6.45, 73, 20.27, 6);
       r(6.45, 82, 24.87, 6);
+      if (seekY != null) {
+        r(6.45, seekY, 45, 2.5, 1.25);
+      }
       r(6.45, 95, 9.21, 6);
       for (final y in [64.0, 73.0, 82.0, 95.0]) {
         r(57.12, y, 5.53, 6, 2.76);
@@ -834,15 +1029,27 @@ class _StyleThumbPainter extends CustomPainter {
     }
 
     switch (index) {
-      case 0: // Classic: square cover.
-        r(5.53, 6, 57.12, 62);
-        centred();
+      case 0: // Classic: square cover, centred title/artist, seekbar, 3 controls.
+        r(5.53, 6, 57.12, 54, 5);
+        r(16.6, 65, 34, 5.5, 2);
+        r(22.6, 73, 22, 4, 2);
+        r(8, 82, 51.25, 2.5, 1.25);
+        canvas.drawCircle(const Offset(26, 83.25), 3.2, p);
+        canvas.drawCircle(const Offset(17.5, 94.5), 4, p);
+        canvas.drawCircle(const Offset(33.6, 94.5), 6.2, p);
+        canvas.drawCircle(const Offset(49.7, 94.5), 4, p);
       case 1: // Arc: cover rounding into the arc seek bar under it.
         final art = Path()
           ..moveTo(3.68, 7)
-          ..arcToPoint(const Offset(6.68, 4), radius: const Radius.circular(3))
+          ..arcToPoint(
+            const Offset(6.68, 4),
+            radius: const Radius.circular(AppRadius.xxs),
+          )
           ..lineTo(60.57, 4)
-          ..arcToPoint(const Offset(63.57, 7), radius: const Radius.circular(3))
+          ..arcToPoint(
+            const Offset(63.57, 7),
+            radius: const Radius.circular(AppRadius.xxs),
+          )
           ..lineTo(63.57, 20.06)
           ..arcToPoint(
             const Offset(3.68, 20.06),
@@ -854,27 +1061,23 @@ class _StyleThumbPainter extends CustomPainter {
           Path()
             ..moveTo(8.4, 46.3)
             ..quadraticBezierTo(33.6, 72, 58.8, 46.3),
-          Paint()
-            ..color = _fill
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 4.2
-            ..strokeCap = StrokeCap.round,
+          stroke..strokeWidth = 4.2,
         );
         sided();
-      case 2: // Linear: fading top cover + bottom bar.
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            const Rect.fromLTWH(5.25, 6, 57, 54),
-            const Radius.circular(3),
-          ),
+      case 2: // Immersive: full-bleed fading top cover + studio deck.
+        canvas.drawRect(
+          const Rect.fromLTWH(0, 0, 67.25, 58),
           Paint()
             ..shader = const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x1AD9D9D9), Color(0x00737373)],
-            ).createShader(const Rect.fromLTWH(5.25, 6, 57, 54)),
+              colors: [Color(0x55737373), AppColors.grey73Clear],
+            ).createShader(const Rect.fromLTWH(0, 0, 67.25, 58)),
         );
-        sided();
+        studioDeck();
+      case 12: // Vista: framed rounded square art + studio deck.
+        r(6.5, 6, 54.25, 50, 3);
+        studioDeck();
       case 3: // Card: floating square card + mid seek.
         r(6.5, 9, 54, 48, 3);
         r(6.5, 60, 54, 3, 1.5);
@@ -886,100 +1089,90 @@ class _StyleThumbPainter extends CustomPainter {
           0.4,
           2.34,
           false,
-          Paint()
-            ..color = _fill
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 3.2
-            ..strokeCap = StrokeCap.round,
+          stroke..strokeWidth = 3.2,
         );
         sided();
       case 5: // Asymmetric: left-bleed art + sculpted corner.
         canvas.drawRRect(
           RRect.fromRectAndCorners(
             const Rect.fromLTWH(0, 0, 50, 56),
-            bottomRight: const Radius.circular(14),
+            bottomRight: const Radius.circular(AppRadius.xl),
           ),
           p,
         );
         r(6.5, 60, 54, 3, 1.5);
         sided();
-      case 6: // FullBleed: edge-to-edge fading cover.
+      case 6: // FullBleed: edge-to-edge fading cover + bottom seekbar.
         canvas.drawRect(
-          const Rect.fromLTWH(0, 0, 67.25, 62),
+          const Rect.fromLTWH(0, 0, 67.25, 60),
           Paint()
             ..shader = const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x22D9D9D9), Color(0x00737373)],
-            ).createShader(const Rect.fromLTWH(0, 0, 67.25, 62)),
+              colors: [Color(0x4D737373), AppColors.grey73Clear],
+            ).createShader(const Rect.fromLTWH(0, 0, 67.25, 60)),
         );
-        sided();
+        sided(seekY: 90);
       case 7: // Capsule: stadium-rounded cover + thick pill bar.
         r(7.5, 8, 52, 48, 18);
         r(6.5, 59, 54, 4.5, 2.25);
         sided();
-      case 8 || 9 || 10 || 11: // M3 Expressive: organic art + bottom deck.
-        if (index == 8) {
-          r(8.5, 8, 50, 48, 12);
-        } else {
-          canvas.drawCircle(const Offset(33.6, 32), 24, p);
-        }
-        r(8, 63, 36, 6, 2);
-        r(8, 72, 24, 4, 2);
-        r(8, 81, 51, 4, 2);
-        r(25, 91, 17, 10, 4);
-        canvas.drawCircle(const Offset(14, 96), 4.5, p);
-        canvas.drawCircle(const Offset(53, 96), 4.5, p);
+      case 8: // M3 Wavy: squircle art + wavy seekbar + circle-pill-circle controls.
+        r(8.5, 8, 50, 48, 12);
+        r(8, 63, 36, 5.5, 2);
+        r(8, 71, 24, 4, 2);
+        wavyBar(8, 82, 51);
+        canvas.drawCircle(const Offset(14.5, 95), 5.5, p);
+        r(23.5, 89.5, 20, 11, 5.5);
+        canvas.drawCircle(const Offset(52.5, 95), 5.5, p);
+      case 9: // M3 Scallop: 12-lobe scallop art + thick seekbar + 3-piece pill row.
+        polarShape(const Offset(33.6, 32), 25, 12, 0.06, 0);
+        r(8, 63, 36, 5.5, 2);
+        r(8, 71, 24, 4, 2);
+        r(8, 79.5, 51, 5.5, 2.75);
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            const Rect.fromLTWH(8, 89, 13, 11),
+            topLeft: const Radius.circular(5.5),
+            bottomLeft: const Radius.circular(5.5),
+            topRight: const Radius.circular(AppRadius.xxs),
+            bottomRight: const Radius.circular(AppRadius.xxs),
+          ),
+          p,
+        );
+        r(23, 89, 21, 11, 3);
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            const Rect.fromLTWH(46, 89, 13, 11),
+            topLeft: const Radius.circular(AppRadius.xxs),
+            bottomLeft: const Radius.circular(AppRadius.xxs),
+            topRight: const Radius.circular(5.5),
+            bottomRight: const Radius.circular(5.5),
+          ),
+          p,
+        );
+      case 10: // M3 Clover: 4-lobe clover art + gapped seekbar + single wide pill dock.
+        polarShape(const Offset(33.6, 32), 26, 4, 0.16, math.pi / 4);
+        r(8, 63, 36, 5.5, 2);
+        r(8, 71, 24, 4, 2);
+        r(8, 80, 26, 4, 2);
+        r(36, 80, 23, 4, 2);
+        r(7, 88.5, 53.25, 12, 6);
+      case 11: // M3 Burst: 8-point burst art + wavy seekbar + burst play FAB.
+        polarShape(const Offset(33.6, 32), 25, 8, 0.09, 0);
+        r(8, 63, 36, 5.5, 2);
+        r(8, 71, 24, 4, 2);
+        wavyBar(8, 82, 51);
+        canvas.drawCircle(const Offset(14.5, 95), 4.5, p);
+        polarShape(const Offset(33.6, 95), 7.5, 12, 0.12, 0);
+        canvas.drawCircle(const Offset(52.5, 95), 4.5, p);
       default:
         r(5.53, 6, 57.12, 62);
-        centred();
+        r(16.6, 72, 34, 6);
+        r(22.6, 82, 22, 5);
     }
   }
 
   @override
   bool shouldRepaint(_StyleThumbPainter old) => old.index != index;
-}
-
-/// The phone outline with a tiny player inside, before "Player Styles".
-class _PhoneIconPainter extends CustomPainter {
-  const _PhoneIconPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(0.65, 0.65, 13.7, 18.7),
-        const Radius.circular(6.5),
-      ),
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.3,
-    );
-    final dim = Paint()..color = const Color(0x33D9D9D9);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(3, 3, 9, 8),
-        const Radius.circular(2),
-      ),
-      dim,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(3, 13, 5, 1),
-        const Radius.circular(0.5),
-      ),
-      dim,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(3, 15, 9, 1),
-        const Radius.circular(0.5),
-      ),
-      dim,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_PhoneIconPainter old) => false;
 }

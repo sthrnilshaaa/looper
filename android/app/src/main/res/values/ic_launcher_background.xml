@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#242424</color>
+    <color name="ic_launcher_background">#D4D4D4</color>
+    <color name="ic_launcher_dark_headphones_background">#1A1A1A</color>
+    <color name="ic_launcher_dark_peek_background">#1A1A1A</color>
+    <color name="ic_launcher_dark_play_background">#191919</color>
+    <color name="ic_launcher_light_play_background">#FDFBFF</color>
+    <color name="ic_launcher_lime_headphones_background">#C0E200</color>
+    <color name="ic_launcher_lime_peek_background">#C0E200</color>
+    <color name="ic_launcher_lime_play_background">#C0E200</color>
+    <color name="ic_launcher_red_headphones_background">#D92B2B</color>
+    <color name="ic_launcher_red_peek_background">#D92B2B</color>
+    <color name="ic_launcher_red_play_background">#D92B2B</color>
+    <color name="ic_launcher_white_headphones_background">#FDFAFF</color>
+    <color name="ic_launcher_white_peek_background">#FDFAFF</color>
 </resources>

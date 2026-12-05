@@ -22,9 +22,11 @@ import 'package:looper_player/ui/widgets/common/mochy_card_row.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
+import 'package:looper_player/ui/widgets/sheets/support_us_sheet.dart';
 
 import '../../widgets/settings_widgets.dart';
 import '../../widgets/tiles/theme/theme_settings_tiles.dart';
+import 'package:looper_player/features/settings/domain/settings_visibility.dart';
 import '../../widgets/tiles/dashboard_settings_tiles.dart';
 import '../../widgets/tiles/playback_settings_tiles.dart';
 import '../../widgets/tiles/audio_playback_settings_tiles.dart';
@@ -32,13 +34,10 @@ import '../../widgets/tiles/library_settings_tiles.dart';
 import '../../widgets/tiles/about_settings_tiles.dart';
 import '../../widgets/lyrics_services_sheet.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
-import '../account_view.dart';
-import '../settings_category_screen.dart';
+import 'package:looper_player/core/theme/app_tokens.dart';
 export '../settings_category_screen.dart';
 
 part 'settings_view.g.dart';
-part 'pulsing_heart.dart';
-part 'support_us_dialog.dart';
 part 'settings_search.dart';
 part 'settings_category_group.dart';
 
@@ -51,10 +50,7 @@ class SupportUsSheetVisible extends _$SupportUsSheetVisible {
 }
 
 class SettingsView extends ConsumerStatefulWidget {
-  const SettingsView({super.key, this.selectedCategoryId});
-
-  /// Row shown as selected when a category is open beside this list.
-  final String? selectedCategoryId;
+  const SettingsView({super.key});
 
   @override
   ConsumerState<SettingsView> createState() => _SettingsViewState();
@@ -102,14 +98,6 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
     // sounds, where music comes from, then app chores and info.
     final groups = <List<_CategoryEntry>>[
       [
-        if (UiUtils.isDesktop)
-          entry(
-            'account',
-            l10n.account,
-            l10n.accountSettings,
-            LucideIcons.userRound,
-            SettingsIcons.userCircle,
-          ),
         entry(
           'theme',
           l10n.catPlayerInterface,
@@ -175,107 +163,116 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       ],
     ];
 
-    return PopScope(
-      canPop: true,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) {
-          if (ref.read(appNavigationProvider).activeItem == NavItem.settings) {
-            ref.read(appNavigationProvider.notifier).goBack();
+    return SettingsDescriptions(
+      child: PopScope(
+        canPop: true,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) {
+            if (ref.read(appNavigationProvider).activeItem ==
+                NavItem.settings) {
+              ref.read(appNavigationProvider.notifier).goBack();
+            }
           }
-        }
-      },
-      // Not Colors.transparent on either widget below - this subtree is
-      // reached via a non-opaque PageRoute (_createPremiumRoute) meant to
-      // let the black root screen underneath show through, but that
-      // compositing isn't reliable on every device/renderer combo (seen as
-      // a white/native-window-background flash on some devices). Painting
-      // an explicit opaque background here removes the dependency on that
-      // compositing entirely.
-      child: Theme(
-        data: settingsTheme(Theme.of(context)),
-        child: Material(
-          // Desktop embeds this page in the shell, over its artwork background.
-          color: UiUtils.isDesktop ? Colors.transparent : colorScheme.surface,
-          child: Scaffold(
-            backgroundColor: UiUtils.isDesktop
-                ? Colors.transparent
-                : colorScheme.surface,
-            body: SafeArea(
-              // In landscape the list is capped to a readable width and
-              // centered instead of stretching every tile edge-to-edge.
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: Responsive.isLandscape(MediaQuery.sizeOf(context))
-                        ? 640
-                        : double.infinity,
-                  ),
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
-                        child: SettingsHeader(
-                          title: l10n.settings,
-                          centerTitle: !UiUtils.isDesktop,
-                          onBack: UiUtils.isDesktop ? null : _back,
+        },
+        // Not Colors.transparent on either widget below - this subtree is
+        // reached via a non-opaque PageRoute (_createPremiumRoute) meant to
+        // let the black root screen underneath show through, but that
+        // compositing isn't reliable on every device/renderer combo (seen as
+        // a white/native-window-background flash on some devices). Painting
+        // an explicit opaque background here removes the dependency on that
+        // compositing entirely.
+        child: Theme(
+          data: settingsTheme(Theme.of(context)),
+          child: Material(
+            color: colorScheme.surface,
+            child: Scaffold(
+              backgroundColor: colorScheme.surface,
+              body: SafeArea(
+                // In landscape the list is capped to a readable width and
+                // centered instead of stretching every tile edge-to-edge.
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth:
+                          Responsive.isLandscape(MediaQuery.sizeOf(context))
+                          ? 640
+                          : double.infinity,
+                    ),
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.s22,
+                            AppSpacing.s12,
+                            AppSpacing.s22,
+                            AppSpacing.s12,
+                          ),
+                          child: SettingsHeader(
+                            title: l10n.settings,
+                            centerTitle: true,
+                            onBack: _back,
+                            trailing: const SettingsInfoButton(),
+                          ),
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 22),
-                        child: _SearchField(
-                          controller: _searchController,
-                          focusNode: _searchFocus,
-                          hint: l10n.settingsSearchShort,
-                          onChanged: () => setState(() {}),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.s22,
+                          ),
+                          child: _SearchField(
+                            controller: _searchController,
+                            focusNode: _searchFocus,
+                            hint: l10n.settingsSearchShort,
+                            onChanged: () => setState(() {}),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 15),
-                      Expanded(
-                        child: _isSearching
-                            ? _buildSearchResults(context, ref, settings, l10n)
-                            : ListView(
-                                padding: const EdgeInsets.fromLTRB(
-                                  22,
-                                  0,
-                                  22,
-                                  140,
-                                ),
-                                physics: const LooperScrollPhysics(),
-                                children: [
-                                  if (UiUtils.isDesktop) ...[
-                                    const AccountSummary(),
-                                    const SizedBox(height: 17),
-                                  ],
-                                  for (final group in groups)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 11,
-                                      ),
-                                      child: SettingsGroupCard(
-                                        children: [
-                                          for (final e in group)
-                                            SettingsNavRow(
-                                              icon: e.icon,
-                                              title: e.title,
-                                              subtitle: e.subtitle,
-                                              selected:
-                                                  e.id ==
-                                                  widget.selectedCategoryId,
-                                              onTap: () => _openCategory(
-                                                context,
-                                                e.id,
-                                                e.title,
-                                                colorScheme,
-                                                useBlur,
+                        const SizedBox(height: AppSpacing.s15),
+                        Expanded(
+                          child: _isSearching
+                              ? SettingsDescriptions.always(
+                                  child: _buildSearchResults(
+                                    context,
+                                    ref,
+                                    settings,
+                                    l10n,
+                                  ),
+                                )
+                              : ListView(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    AppSpacing.s22,
+                                    0,
+                                    AppSpacing.s22,
+                                    140,
+                                  ),
+                                  physics: const LooperScrollPhysics(),
+                                  children: [
+                                    for (final group in groups)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: AppSpacing.s11,
+                                        ),
+                                        child: SettingsGroupCard(
+                                          children: [
+                                            for (final e in group)
+                                              SettingsNavRow(
+                                                icon: e.icon,
+                                                title: e.title,
+                                                subtitle: e.subtitle,
+                                                onTap: () => _openCategory(
+                                                  context,
+                                                  e.id,
+                                                  e.title,
+                                                  colorScheme,
+                                                  useBlur,
+                                                ),
                                               ),
-                                            ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                ],
-                              ),
-                      ),
-                    ],
+                                  ],
+                                ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -312,10 +309,13 @@ class _SearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 55,
-      padding: const EdgeInsets.only(left: 21, right: 8),
+      padding: const EdgeInsets.only(
+        left: AppSpacing.s21,
+        right: AppSpacing.s8,
+      ),
       decoration: BoxDecoration(
-        color: SettingsCardTint.of(context, kSettingsCard),
-        borderRadius: BorderRadius.circular(UiUtils.isDesktop ? 10 : 15),
+        color: settingsCardColor(context),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Row(
         children: [

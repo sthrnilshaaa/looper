@@ -258,7 +258,6 @@ class _AndroidSearchTabState extends ConsumerState<AndroidSearchTab> {
                       onChanged: _onChanged,
                       onSubmitted: (_) => _remember(),
                       onClear: _clearQuery,
-                      onBack: _back,
                     ),
             ),
             SizedBox(

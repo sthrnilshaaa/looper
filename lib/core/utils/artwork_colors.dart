@@ -119,9 +119,11 @@ Color lyricsActiveColor(Color color, {double intensity = 0}) {
   Hct hct = Hct.fromInt(boostChroma(readableOnDark(color), t).toARGB32());
   final double greyness = ((10 - hct.chroma) / 6).clamp(0.0, 1.0);
   final double minTone = 58 + (88 - 58) * greyness;
-  if (hct.tone < minTone) {
-    hct = Hct.from(hct.hue, hct.chroma, minTone);
-  }
+  // Scale tone with intensity so 0%..100% produces a visible brightness/vibrancy
+  // difference even when the source color is already saturated or near-grey.
+  final double baseTone = hct.tone < minTone ? minTone : hct.tone;
+  final double targetTone = (baseTone + (t - 0.35) * 28).clamp(38.0, 96.0);
+  hct = Hct.from(hct.hue, hct.chroma, targetTone);
   return Color(hct.toInt());
 }
 

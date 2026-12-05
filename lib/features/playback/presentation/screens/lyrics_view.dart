@@ -24,6 +24,8 @@ import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/services/haptics/haptic_snack_bar.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 enum LyricsSyncMode {
   line,
   word,
@@ -102,9 +104,9 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
               // a word-sync upgrade) update the renderer in place instead
               // of fading it out and back in.
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 280),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
+                duration: AppDurations.medium2,
+                switchInCurve: AppCurves.standard,
+                switchOutCurve: AppCurves.exit,
                 layoutBuilder: (current, previous) => Stack(
                   fit: StackFit.expand,
                   children: [...previous, ?current],
@@ -114,11 +116,7 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
                     : lyricsState.rawLrc == null
                     ? KeyedSubtree(
                         key: const ValueKey('empty'),
-                        child: _buildNoLyricsState(
-                          context,
-                          l10n,
-                          primaryColor,
-                        ),
+                        child: _buildNoLyricsState(context, l10n, primaryColor),
                       )
                     : AdvancedLyricRenderer(
                         key: const ValueKey('lyrics'),
@@ -152,7 +150,7 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
 
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -198,10 +196,10 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
                     right: 4,
                     bottom: 4,
                     child: Container(
-                      padding: const EdgeInsets.all(6),
+                      padding: const EdgeInsets.all(AppSpacing.s6),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFF1E1E1E),
+                        color: AppColors.grey1E,
                         border: Border.all(
                           color: Colors.black.withValues(alpha: 0.4),
                           width: 2,
@@ -217,7 +215,7 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.s24),
             Text(
               l10n.lyricsNotAvailable,
               textAlign: TextAlign.center,
@@ -228,7 +226,7 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.s8),
             Text(
               l10n.lyricsNotAvailableHint,
               textAlign: TextAlign.center,
@@ -237,7 +235,7 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
                 fontSize: 13,
               ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: AppSpacing.s28),
             if (song != null)
               _ImportLyricsButton(
                 onTap: () => _importLyricsFile(context, song),
@@ -283,10 +281,10 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
   Widget _buildModeSelector([bool isShort = false]) {
     final l10n = AppLocalizations.of(context)!;
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(AppSpacing.s4),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(32),
+        borderRadius: BorderRadius.circular(AppRadius.x5l),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -334,20 +332,23 @@ class _ImportLyricsButton extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(AppRadius.x4l),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.s20,
+            vertical: AppSpacing.s12,
+          ),
           decoration: BoxDecoration(
             color: primary.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(AppRadius.x4l),
             border: Border.all(color: primary.withValues(alpha: 0.4)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(LucideIcons.filePlus, size: 18, color: primary),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.s8),
               Text(
                 l10n.importLyricsFile,
                 style: AppFonts.jostStyle(
@@ -383,14 +384,14 @@ class _ModeButton extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: EdgeInsets.symmetric(
-          horizontal: isShort ? 12 : 20,
-          vertical: isShort ? 6 : 10,
+          horizontal: isShort ? AppSpacing.s12 : AppSpacing.s20,
+          vertical: isShort ? AppSpacing.s6 : AppSpacing.s10,
         ),
         decoration: BoxDecoration(
           color: isSelected
               ? Theme.of(context).colorScheme.primary
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(AppRadius.x4l),
         ),
         child: Text(
           label,

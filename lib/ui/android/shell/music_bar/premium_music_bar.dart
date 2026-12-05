@@ -1,28 +1,24 @@
 import 'package:looper_player/core/services/orientation_policy.dart';
-
 import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:looper_player/core/utils/song_metadata.dart';
 import 'package:flutter/material.dart' hide RepeatMode;
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:looper_player/core/utils/motion.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
-import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/features/settings/domain/app_defaults.dart';
-import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
-import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
-import 'package:looper_player/features/artwork/domain/animated_artwork_models.dart';
-import 'package:looper_player/features/artwork/presentation/widgets/animated_artwork_widget.dart';
+import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/ui/android/player/expanded/android_expanded_player.dart';
 import 'package:looper_player/ui/android/player/expanded/gesture_artwork.dart';
 import 'package:looper_player/ui/android/player/expanded/styled_player_layout.dart';
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 import 'package:looper_player/core/utils/responsive.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
+import 'package:looper_player/core/utils/music_bar_motion_log.dart';
 import 'package:looper_player/core/theme/app_icons.dart';
 import 'package:looper_player/ui/widgets/player/animated_play_pause_icon.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
@@ -31,16 +27,20 @@ import 'package:looper_player/core/providers/player_expand_focus.dart';
 import 'package:looper_player/core/providers/player_expand_provider.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 
-import 'fluid_player_motion.dart';
-import '../../widgets/premium_section.dart';
-
+import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
 import 'package:looper_player/ui/android/shell/bar_styles.dart';
 import 'package:looper_player/features/playback/presentation/widgets/lyrics/advanced_lyric_line/advanced_lyric_line.dart'
     show artworkRawColorProvider;
+import 'fluid_player_motion.dart';
+import '../../widgets/premium_section.dart';
 
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/ui/widgets/common/song_playback_overlay.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
+import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
+import 'package:looper_player/features/artwork/domain/animated_artwork_models.dart';
+import 'package:looper_player/features/artwork/presentation/widgets/animated_artwork_widget.dart';
+import 'package:looper_player/core/theme/app_tokens.dart';
 part 'mini_player_content.dart';
 
 class PremiumMusicBar extends ConsumerStatefulWidget {
@@ -59,6 +59,16 @@ enum _FluidDragAxis { none, vertical, horizontal }
 
 class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     with TickerProviderStateMixin {
+  /// The mini bar's dark glass (#262626 at 50%, over a backdrop blur).
+  static const Color barColor = Color(0x80262626);
+
+  /// Lighter tint for the Blur Music Bar setting (Dynamic Theming off).
+  static const Color translucentBarColor = Color(0x40262626);
+
+  /// Frosted Music Bar: 2.7's light white frost over a soft blur.
+  static const Color frostBarColor = AppColors.white5;
+  static const double frostBlurSigma = 3.0;
+
   late AnimationController _dragController;
   late final ValueNotifier<double> _expandProgress;
   // Animates restingBottom changes (navbar shown/hidden) - same 300ms
@@ -72,17 +82,6 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
   Offset _dragOffset = Offset.zero;
   late final AnimationController _barX;
   late final AnimationController _barY;
-
-  /// The mini bar's dark glass (#262626 at 50%, over a backdrop blur).
-  static const Color barColor = Color(0x80262626);
-
-  /// Lighter tint for the Blur Music Bar setting (Dynamic Theming off).
-  static const Color translucentBarColor = Color(0x40262626);
-
-  /// Frosted Music Bar: 2.7's light white frost over a soft blur.
-  static const Color frostBarColor = Color(0x0DFFFFFF);
-  static const double frostBlurSigma = 3.0;
-
   static const double _barStretchX = 120.0;
   static const double _barStretchY = 60.0;
   static final SpringDescription _barBounceSpring =
@@ -110,11 +109,17 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
   // Giggle haptic played for this pull past the open end (once per drag).
   bool _giggled = false;
   late final AnimationController _miniHorizontalController;
+  // Flips only when crossing p = 0.01 / kFluidHandoff so mini-bar blurs
+  // (sections, bare) can pause during motion without rebuilding per frame.
+  late final ValueNotifier<bool> _isFluidMoving;
 
   @override
   void initState() {
     super.initState();
     _expandProgress = ref.read(playerExpandProgressProvider);
+    _isFluidMoving = ValueNotifier<bool>(
+      _expandProgress.value > 0.01 && _expandProgress.value < kFluidHandoff,
+    );
     OrientationPolicy.attach(_expandProgress);
     // Unbounded: values past 0..1 are the finger's (or a bounce's) overshoot
     // beyond an end, shown as rubber-band stretch (FluidPlayerGeometry
@@ -132,11 +137,11 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     _restFrom = _restTo = widget.restingBottom;
     _dismissController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 240),
+      duration: AppDurations.medium1,
     );
     _restController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 300),
+      duration: AppDurations.medium2,
       value: 1.0,
     );
   }
@@ -154,7 +159,7 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
   double get _restingBottom => lerpDouble(
     _restFrom,
     _restTo,
-    Curves.easeInOut.transform(_restController.value),
+    AppCurves.inOut.transform(_restController.value),
   )!;
 
   // Settles the Fluid Player open/closed on a spring started from the
@@ -172,37 +177,66 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     double velocity = 0.0,
     bool allowBounce = true,
     bool fromTap = false,
+    int? motionSeq,
   }) {
     final double r = _dragController.value;
     final double v = velocity.clamp(-8.0, 8.0).toDouble();
     final bool bounce =
         allowBounce && r >= 0.0 && r <= 1.0 && r != target && !Motion.reduced;
-    _dragController.animateWith(
-      SpringSimulation(
-        !bounce
-            ? fluidPlayerSpring
-            : target == 1.0
-            ? (fromTap ? fluidPlayerTapOpenSpring : fluidPlayerOpenBounceSpring)
-            : fluidPlayerCloseBounceSpring,
-        r,
-        target,
-        v,
-        snapToEnd: true,
-      ),
-    );
+    _dragController
+        .animateWith(
+          SpringSimulation(
+            !bounce
+                ? fluidPlayerSpring
+                : target == 1.0
+                ? (fromTap
+                      ? fluidPlayerTapOpenSpring
+                      : fluidPlayerOpenBounceSpring)
+                : fluidPlayerCloseBounceSpring,
+            r,
+            target,
+            v,
+            snapToEnd: true,
+          ),
+        )
+        .then(
+          (_) => MusicBarMotionLog.markActionCompleted(
+            motionSeq,
+            finalProgress: _dragController.value,
+            interrupted: false,
+          ),
+          onError: (_) => MusicBarMotionLog.markActionCompleted(
+            motionSeq,
+            finalProgress: _dragController.value,
+            interrupted: true,
+          ),
+        );
   }
 
   // Drag-down dismiss of the collapsed mini bar (as in the classic bar):
   // it slides the rest of the way off the bottom and fades, then the queue
   // is cleared. Reset to rest once the bar has gone (see build).
-  void _dismiss(FluidPlayerGeometry geometry) {
+  void _dismiss(FluidPlayerGeometry geometry, {int? motionSeq}) {
     _dragController.stop();
     _dismissFrom = -geometry.stretchOf(_dragController.value);
+    MusicBarMotionLog.noteHapticFeedback('dismiss_medium');
     AppHaptics.medium();
-    _dismissController.forward(from: 0.0).then((_) {
-      if (!mounted) return;
-      ref.read(playbackProvider.notifier).clearQueue();
-    });
+    _dismissController.forward(from: 0.0).then(
+      (_) {
+        MusicBarMotionLog.markActionCompleted(
+          motionSeq,
+          finalProgress: _dragController.value,
+          interrupted: false,
+        );
+        if (!mounted) return;
+        ref.read(playbackProvider.notifier).clearQueue();
+      },
+      onError: (_) => MusicBarMotionLog.markActionCompleted(
+        motionSeq,
+        finalProgress: _dragController.value,
+        interrupted: true,
+      ),
+    );
   }
 
   // Release target: from inside a stretch, always back to the stretched end
@@ -213,8 +247,8 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     if (r > 1.0) return 1.0;
     if (r < 0.0) return 0.0;
     if (pixelsPerSecondDy < -200) return 1.0;
-    if (pixelsPerSecondDy > 200) return 0.0;
-    return r > 0.4 ? 1.0 : 0.0;
+    if (pixelsPerSecondDy > 150) return 0.0;
+    return r > 0.72 ? 1.0 : 0.0;
   }
 
   // Runs every animation frame / drag event. Only feeds the shared notifier -
@@ -222,8 +256,13 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
   void _onExpandTick() {
     final double next = FluidPlayerGeometry.progressOf(_dragController.value);
     if (next == _expandProgress.value) return;
+    MusicBarMotionLog.noteVisualFeedback();
     dismissFocusWhenPlayerExpands(_expandProgress.value, next);
     _expandProgress.value = next;
+    final bool moving = next > 0.01 && next < kFluidHandoff;
+    if (_isFluidMoving.value != moving) {
+      _isFluidMoving.value = moving;
+    }
   }
 
   @visibleForTesting
@@ -307,6 +346,7 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
 
   @override
   void dispose() {
+    _isFluidMoving.dispose();
     _dragController.dispose();
     _miniHorizontalController.dispose();
     _restController.dispose();
@@ -342,22 +382,35 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
 
   void _pushExpandedPlayer(BuildContext context, dynamic settings) async {
     if (settings.enableSlideGesture) {
-      _settle(1.0, fromTap: true);
+      // TODO(temp): remove temporary musicbar motion capture.
+      final seq = MusicBarMotionLog.logInstantAction(
+        kind: 'fluid_tap_open',
+        outcome: 'expand',
+        startProgress: _dragController.value,
+        settleTarget: 1.0,
+      );
+      _settle(1.0, fromTap: true, motionSeq: seq);
     } else {
       if (_isPushing) return;
       _isPushing = true;
+      MusicBarMotionLog.logInstantAction(
+        kind: 'classic_tap_open',
+        outcome: 'expand',
+        startProgress: 0.0,
+        settleTarget: 1.0,
+      );
       _triggerHaptic();
       await Navigator.of(context).push(
         PageRouteBuilder(
           pageBuilder: (context, animation, secondaryAnimation) =>
               const AndroidExpandedPlayer(),
-          transitionDuration: const Duration(milliseconds: 420),
-          reverseTransitionDuration: const Duration(milliseconds: 360),
+          transitionDuration: AppDurations.medium4,
+          reverseTransitionDuration: AppDurations.medium3,
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return FadeTransition(
               opacity: CurvedAnimation(
                 parent: animation,
-                curve: Curves.easeInOutCubic,
+                curve: AppCurves.inOutCubic,
               ),
               child: child,
             );
@@ -374,23 +427,16 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
     final settings = ref.watch(settingsProvider);
     final useBlur = settings.enableDynamicTheming;
-    // The bar's own blur: Frosted Music Bar, Dynamic Theming's, or Blur
-    // Music Bar without it.
-    final bool frosted = settings.frostedMusicBar;
-    final barBlur = frosted || settings.musicBarShouldBlur;
-    // Frosted without Dynamic Theming, at the default intensity, keeps its
-    // light 3px frost. With Dynamic Theming the bar gets the full music bar
-    // blur (Blur Intensity slider): the 3px frost read as no blur at all.
-    final double barBlurSigma =
-        frosted &&
-            !settings.enableDynamicTheming &&
-            settings.musicBarBlurIntensity == AppDefaults.musicBarBlurIntensity
-        ? frostBlurSigma
-        : settings.musicBarBlurSigma;
     final motionSettings = ref.watch(animatedArtworkSettingsProvider);
     final motionArt = song != null
         ? ref.watch(animatedArtworkForSongProvider(song)).asData?.value
         : null;
+    final hasMotion =
+        motionSettings.immersiveBackground &&
+        motionSettings.mode != AnimatedArtworkMode.never &&
+        motionArt != null &&
+        motionArt.hasMotion &&
+        (motionArt.bestTallMedia != null || motionArt.bestSquareMedia != null);
     // The expanded panel's background; playerDynamicBackground gives it the
     // art without app-wide Dynamic Theming.
     final showArtBackground =
@@ -398,7 +444,14 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     ref.listen<int>(playerCollapseTriggerProvider, (prev, next) {
       if (settings.enableSlideGesture) {
         _isDragging = false;
-        _settle(0.0);
+        // TODO(temp): remove temporary musicbar motion capture.
+        final seq = MusicBarMotionLog.logInstantAction(
+          kind: 'fluid_collapse_trigger',
+          outcome: 'collapse',
+          startProgress: _dragController.value,
+          settleTarget: 0.0,
+        );
+        _settle(0.0, motionSeq: seq);
       }
     });
 
@@ -415,20 +468,31 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     }
 
     final barStyle = MusicBarStyle.fromSetting(settings.musicBarStyle);
+    final bool isPillLike =
+        barStyle == MusicBarStyle.pill || barStyle == MusicBarStyle.artglow;
+    final bool isRoundArt = barStyle != MusicBarStyle.bare;
 
     if (!settings.enableSlideGesture) {
       final Size windowSize = MediaQuery.sizeOf(context);
       // Landscape phones are short - shrink the bar to match PremiumNavbar's
       // own compact height (see navbarHeight in android_main_screen.dart, kept
-      // in sync with this) instead of the portrait-tuned 72dp.
+      // in sync with this) instead of the portrait-tuned height.
       final bool isCompact = Responsive.isShort(windowSize);
-      final double barHeight = isCompact ? 56.0 : 72.0;
+      final double barHeight = isCompact
+          ? 56.0
+          : FluidPlayerGeometry.miniHeight;
 
       final Widget bar = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
         child: GestureDetector(
           onPanStart: (details) {
             _isDragging = true;
+            // TODO(temp): remove temporary musicbar motion capture.
+            MusicBarMotionLog.startAction(
+              kind: 'classic_pan',
+              startProgress: 0.0,
+              globalPosition: details.globalPosition,
+            );
             // Catching the bar mid-bounce continues from where it is.
             _barX.stop();
             _barY.stop();
@@ -441,28 +505,45 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
             _dragOffset += details.delta;
             _barX.value = _band(_dragOffset.dx, _barStretchX);
             _barY.value = _band(_dragOffset.dy, _barStretchY);
+            MusicBarMotionLog.recordSample(
+              dx: details.delta.dx,
+              dy: details.delta.dy,
+              progress: 0.0,
+              globalPosition: details.globalPosition,
+            );
           },
           onPanEnd: (details) {
             _isDragging = false;
             final dx = _dragOffset.dx;
             final dy = _dragOffset.dy;
 
+            String outcome = 'noop';
             if (dy > 70 && dy.abs() > dx.abs()) {
+              outcome = 'dismiss';
               AppHaptics.medium();
               ref.read(playbackProvider.notifier).clearQueue();
             } else if (dy < -70 && dy.abs() > dx.abs()) {
+              outcome = 'expand';
               _pushExpandedPlayer(context, settings);
             } else if (dx.abs() > dy.abs()) {
               if (dx > 70) {
+                outcome = 'prev';
                 _triggerHaptic();
                 ref.read(playbackProvider.notifier).skipPrevious();
               } else if (dx < -70) {
+                outcome = 'next';
                 _triggerHaptic();
                 ref.read(playbackProvider.notifier).skipNext();
               }
             }
 
             final Offset v = details.velocity.pixelsPerSecond;
+            MusicBarMotionLog.endAction(
+              outcome: outcome,
+              endProgress: outcome == 'expand' ? 1.0 : 0.0,
+              endVx: v.dx,
+              endVy: v.dy,
+            );
             _springBarBack(
               v.dx * rubberBandSlope(dx.abs(), _barStretchX),
               v.dy * rubberBandSlope(dy.abs(), _barStretchY),
@@ -472,21 +553,13 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
           onPanCancel: () {
             _isDragging = false;
             _dragOffset = Offset.zero;
+            MusicBarMotionLog.endAction(outcome: 'cancel', endProgress: 0.0);
             _springBarBack(0.0, 0.0);
           },
+          // Play and next take their own taps; the rest opens the player.
           onTapUp: (details) {
             if (_isDragging) return;
-
-            final RenderBox box = context.findRenderObject() as RenderBox;
-            final localX = details.localPosition.dx;
-            final width = box.size.width;
-
-            if (localX > width * 0.75) {
-              AppHaptics.light();
-              ref.read(playbackProvider.notifier).togglePlay();
-            } else {
-              _pushExpandedPlayer(context, settings);
-            }
+            _pushExpandedPlayer(context, settings);
           },
           child: AnimatedBuilder(
             animation: Listenable.merge([_barX, _barY]),
@@ -515,13 +588,15 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                 child: _buildMiniPlayerContent(
                   song,
                   isPlaying,
-                  barBlur,
-                  frosted
-                      ? frostBarColor
+                  settings.frostedMusicBar || settings.musicBarShouldBlur,
+                  settings.frostedMusicBar
+                      ? PremiumMusicBarState.frostBarColor
                       : settings.blurMusicBar && !settings.enableDynamicTheming
-                      ? translucentBarColor
+                      ? PremiumMusicBarState.translucentBarColor
                       : null,
-                  barBlurSigma,
+                  settings.frostedMusicBar
+                      ? PremiumMusicBarState.frostBlurSigma
+                      : 16.0,
                   settings,
                   compact: isCompact,
                 ),
@@ -558,9 +633,10 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     // the panel's top edge ~500dp up the screen. The clip also limits hit
     // testing to the panel, so the transparent rest of the layer never
     // swallows touches meant for the screen behind it.
-    final bool isBlurActive = barBlur;
-    // Blur over the page with no Dynamic Theming background: it hands over
-    // to the opaque player background early in the open (FluidBarBlur).
+    // An animated cover only matters once the player
+    // is open; the mini bar sits over Home, not over it.
+    final bool frosted = settings.frostedMusicBar;
+    final bool isBlurActive = frosted || settings.musicBarShouldBlur;
     final bool barGlass =
         isBlurActive &&
         !settings.enableDynamicTheming &&
@@ -568,10 +644,18 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     final Color minimizedBgColor = barStyle != MusicBarStyle.pill
         ? Colors.transparent
         : frosted
-        ? frostBarColor
+        ? PremiumMusicBarState.frostBarColor
         : isBlurActive
-        ? (settings.enableDynamicTheming ? barColor : translucentBarColor)
+        ? (settings.enableDynamicTheming
+              ? PremiumMusicBarState.barColor
+              : PremiumMusicBarState.translucentBarColor)
         : Theme.of(context).colorScheme.surfaceContainer;
+    final double customBarSigma = settings.musicBarBlurSigma;
+    final double barBlurSigma =
+        frosted &&
+            settings.musicBarBlurIntensity == AppDefaults.musicBarBlurIntensity
+        ? PremiumMusicBarState.frostBlurSigma
+        : customBarSigma;
     final Size windowSize = MediaQuery.sizeOf(context);
     final double musicDarkness = settings.musicDarkness.isNaN
         ? 0.62
@@ -593,16 +677,16 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
           : PlayerBackgroundSwitcher(
               child: () {
                 if (showArtBackground) {
-                  return Stack(
+                  final kind =
+                      playerBlurOverride(ref, ArtBlurStyle.classic) ??
+                      ArtBlurStyle.classic;
+                  return ArtBlurBackground(
                     // Same key across songs: the art crossfades inside itself.
-                    key: const ValueKey('art'),
-                    fit: StackFit.expand,
-                    children: [
-                      BlurredBackgroundArt(song: song, crossfade: true),
-                      ColoredBox(
-                        color: Colors.black.withValues(alpha: musicDarkness),
-                      ),
-                    ],
+                    key: ValueKey(('art', kind)),
+                    song: song,
+                    style: kind,
+                    darkness: musicDarkness,
+                    classicZoom: 1.0,
                   );
                 } else if (settings.enablePlayerGradient) {
                   return SizedBox.expand(
@@ -629,18 +713,13 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
       behavior: HitTestBehavior.opaque,
       onTapUp: (details) {
         if (_isDragging) return;
-        if (details.localPosition.dx > _geometry(windowSize).miniWidth * 0.75) {
-          AppHaptics.light();
-          ref.read(playbackProvider.notifier).togglePlay();
-        } else {
-          _pushExpandedPlayer(context, settings);
-        }
+        _pushExpandedPlayer(context, settings);
       },
       child: RepaintBoundary(
         child: _buildMiniPlayerContent(
           song,
           isPlaying,
-          barBlur,
+          isBlurActive,
           Colors.transparent,
           barBlurSigma,
           settings,
@@ -701,9 +780,7 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     final bool isImmersive =
         styledArt ||
         ref.watch(
-          animatedArtworkSettingsProvider.select(
-            (s) => s.immersiveBackground && s.mode != AnimatedArtworkMode.never,
-          ),
+          animatedArtworkSettingsProvider.select((s) => s.immersiveBackground),
         );
     final Rect expandedArtRect = isImmersive
         ? expandedSlotRect
@@ -717,9 +794,9 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     // alive by the always-mounted real artwork - and the morph, remounted at
     // the start of every collapse, paints on its first frame (no blank
     // frame after a cache eviction) with the same pixels as the real art.
+    Widget? morphImage;
     // At rest the bar shows a still cover: a video or the playing bars there
     // redrew the whole screen, backdrop blur included, on every frame.
-    Widget? morphImage;
     Widget? morphStill;
     if (song.artPath != null) {
       final double dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
@@ -759,199 +836,313 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     return Listener(
       onPointerDown: (event) {
         if (_dismissController.isAnimating) return;
-        if (_dragController.isAnimating) {
+        final bool caught = _dragController.isAnimating;
+        // TODO(temp): remove temporary musicbar motion capture.
+        MusicBarMotionLog.notePointerDown(caughtAnimation: caught);
+        if (caught) {
           _dragController.stop();
           _catchPointer = event.pointer;
         }
       },
       onPointerUp: (event) => _releaseCatch(event.pointer),
       onPointerCancel: (event) => _releaseCatch(event.pointer),
-      child: GestureDetector(
+      child: RawGestureDetector(
         // Only the drag lives up here; taps are handled by the mini bar and
         // the expanded player's own controls.
-        onPanStart: (details) {
-          _isDragging = true;
-          _dragAxis = _FluidDragAxis.none;
-          _accumulatedDx = 0.0;
-          _accumulatedDy = 0.0;
-          _expandedHorizontalDx = 0.0;
-          _hapticTriggered = false;
-          _giggled = false;
-          _dragController.stop();
-          _miniHorizontalController.stop();
-        },
-        onPanUpdate: (details) {
-          final double r = _dragController.value;
-          final bool isCollapsed = r <= 0.05;
-          final bool isExpanded = r >= 0.95;
+        gestures: {
+          FluidPlayerPanRecognizer:
+              GestureRecognizerFactoryWithHandlers<FluidPlayerPanRecognizer>(
+                () => FluidPlayerPanRecognizer(debugOwner: this),
+                (r) => r
+                  ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
+                  ..eager = (() => _dragController.value >= 0.95)
+                  ..onStart = (details) {
+                    _isDragging = true;
+                    _dragAxis = _FluidDragAxis.none;
+                    _accumulatedDx = 0.0;
+                    _accumulatedDy = 0.0;
+                    _expandedHorizontalDx = 0.0;
+                    _hapticTriggered = false;
+                    _giggled = false;
+                    _dragController.stop();
+                    _miniHorizontalController.stop();
+                    // TODO(temp): remove temporary musicbar motion capture.
+                    MusicBarMotionLog.startAction(
+                      kind: 'fluid_drag',
+                      startProgress: _dragController.value,
+                      globalPosition: details.globalPosition,
+                    );
+                  }
+                  ..onUpdate = (details) {
+                    final double r = _dragController.value;
+                    final bool isCollapsed = r <= 0.05;
+                    final bool isExpanded = r >= 0.95;
 
-          if (_dragAxis == _FluidDragAxis.none) {
-            _accumulatedDx += details.delta.dx;
-            _accumulatedDy += details.delta.dy;
-            const double kTouchSlop = 8.0;
-            if (_accumulatedDx.abs() > kTouchSlop ||
-                _accumulatedDy.abs() > kTouchSlop) {
-              if (_accumulatedDx.abs() > _accumulatedDy.abs() &&
-                  (isCollapsed || isExpanded)) {
-                _dragAxis = _FluidDragAxis.horizontal;
-                if (isCollapsed) {
-                  _miniHorizontalOffset = _accumulatedDx;
-                  _miniHorizontalController.value = _miniHorizontalOffset;
-                } else {
-                  _expandedHorizontalDx = _accumulatedDx;
-                }
-              } else {
-                _dragAxis = _FluidDragAxis.vertical;
-                final double travel = _geometry(windowSize).travel;
-                _dragController.value -= _accumulatedDy / travel;
-              }
-            }
-            return;
-          }
+                    if (_dragAxis == _FluidDragAxis.none) {
+                      _accumulatedDx += details.delta.dx;
+                      _accumulatedDy += details.delta.dy;
+                      const double kTouchSlop = 8.0;
+                      if (_accumulatedDx.abs() > kTouchSlop ||
+                          _accumulatedDy.abs() > kTouchSlop) {
+                        if (_accumulatedDx.abs() > _accumulatedDy.abs() &&
+                            isCollapsed) {
+                          _dragAxis = _FluidDragAxis.horizontal;
+                          _miniHorizontalOffset = _accumulatedDx;
+                          _miniHorizontalController.value =
+                              _miniHorizontalOffset;
+                        } else {
+                          _dragAxis = _FluidDragAxis.vertical;
+                          final double travel = _geometry(windowSize).travel;
+                          _dragController.value -= _accumulatedDy / travel;
+                        }
+                      }
+                      MusicBarMotionLog.recordSample(
+                        dx: details.delta.dx,
+                        dy: details.delta.dy,
+                        progress: _dragController.value,
+                        axis: _dragAxis.name,
+                        globalPosition: details.globalPosition,
+                      );
+                      return;
+                    }
 
-          if (_dragAxis == _FluidDragAxis.vertical) {
-            final FluidPlayerGeometry g = _geometry(windowSize);
-            _dragController.value -= details.delta.dy / g.travel;
-            if (!_giggled &&
-                g.stretchOf(_dragController.value) > g.stretchOpenMax * 0.6) {
-              _giggled = true;
-              AppHaptics.giggle();
-            }
-          } else if (_dragAxis == _FluidDragAxis.horizontal) {
-            final playbackState = ref.read(playbackProvider);
-            final queue = playbackState.queue;
-            final currentPath = playbackState.currentSong?.path;
-            final currentIndex = queue.indexWhere((s) => s.path == currentPath);
-            final bool hasNext =
-                playbackState.repeatMode == RepeatMode.all ||
-                (currentIndex >= 0 && currentIndex < queue.length - 1);
-            final bool hasPrev =
-                playbackState.repeatMode == RepeatMode.all || currentIndex > 0;
+                    if (_dragAxis == _FluidDragAxis.vertical) {
+                      final FluidPlayerGeometry g = _geometry(windowSize);
+                      _dragController.value -= details.delta.dy / g.travel;
+                      if (!_giggled &&
+                          g.stretchOf(_dragController.value) >
+                              g.stretchOpenMax * 0.6) {
+                        _giggled = true;
+                        MusicBarMotionLog.noteHapticFeedback('giggle');
+                        AppHaptics.giggle();
+                      }
+                    } else if (_dragAxis == _FluidDragAxis.horizontal) {
+                      final playbackState = ref.read(playbackProvider);
+                      final queue = playbackState.queue;
+                      final currentPath = playbackState.currentSong?.path;
+                      final currentIndex = queue.indexWhere(
+                        (s) => s.path == currentPath,
+                      );
+                      final bool hasNext =
+                          playbackState.repeatMode == RepeatMode.all ||
+                          (currentIndex >= 0 &&
+                              currentIndex < queue.length - 1);
+                      final bool hasPrev =
+                          playbackState.repeatMode == RepeatMode.all ||
+                          currentIndex > 0;
 
-            if (isCollapsed) {
-              final double finger = _miniHorizontalOffset + details.delta.dx;
-              final bool isBlocked =
-                  (finger < 0 && !hasNext) || (finger > 0 && !hasPrev);
-              final double travelLimit = _geometry(windowSize).miniWidth * 0.25;
+                      if (isCollapsed) {
+                        final double finger =
+                            _miniHorizontalOffset + details.delta.dx;
+                        final bool isBlocked =
+                            (finger < 0 && !hasNext) ||
+                            (finger > 0 && !hasPrev);
+                        final double travelLimit =
+                            _geometry(windowSize).miniWidth * 0.25;
 
-              _miniHorizontalOffset = FluidHorizontalSwipe.computeOffset(
-                fingerDx: finger,
-                isBlocked: isBlocked,
-                limit: travelLimit,
-              );
-              _miniHorizontalController.value = _miniHorizontalOffset;
+                        _miniHorizontalOffset =
+                            FluidHorizontalSwipe.computeOffset(
+                              fingerDx: finger,
+                              isBlocked: isBlocked,
+                              limit: travelLimit,
+                            );
+                        _miniHorizontalController.value = _miniHorizontalOffset;
 
-              final double threshold = FluidHorizontalSwipe.threshold(
-                _geometry(windowSize).miniWidth,
-              );
-              if (_miniHorizontalOffset.abs() >= threshold &&
-                  !_hapticTriggered) {
-                _hapticTriggered = true;
-                AppHaptics.light();
-              }
-            } else if (isExpanded) {
-              final PlayerLayoutStyle style = PlayerLayoutStyle.fromSetting(
-                ref.read(settingsProvider.select((s) => s.playerStyle)),
-              );
-              if (style == PlayerLayoutStyle.classic) {
-                _expandedHorizontalDx += details.delta.dx;
-                const double threshold = 70.0;
-                if (_expandedHorizontalDx.abs() >= threshold &&
-                    !_hapticTriggered) {
-                  _hapticTriggered = true;
-                  AppHaptics.light();
-                }
-              }
-            }
-          }
-        },
-        onPanEnd: (details) {
-          _isDragging = false;
-          final FluidPlayerGeometry geometry = _geometry(windowSize);
-          final double vx = details.velocity.pixelsPerSecond.dx;
-          final double dy = details.velocity.pixelsPerSecond.dy;
+                        final double threshold = FluidHorizontalSwipe.threshold(
+                          _geometry(windowSize).miniWidth,
+                        );
+                        if (_miniHorizontalOffset.abs() >= threshold &&
+                            !_hapticTriggered) {
+                          _hapticTriggered = true;
+                          MusicBarMotionLog.noteHapticFeedback('mini_horiz');
+                          AppHaptics.light();
+                        }
+                      } else if (isExpanded) {
+                        final PlayerLayoutStyle style =
+                            PlayerLayoutStyle.fromSetting(
+                              ref.read(
+                                settingsProvider.select((s) => s.playerStyle),
+                              ),
+                            );
+                        if (style == PlayerLayoutStyle.classic) {
+                          _expandedHorizontalDx += details.delta.dx;
+                          const double threshold = 70.0;
+                          if (_expandedHorizontalDx.abs() >= threshold &&
+                              !_hapticTriggered) {
+                            _hapticTriggered = true;
+                            AppHaptics.light();
+                          }
+                        }
+                      }
+                    }
+                    MusicBarMotionLog.recordSample(
+                      dx: details.delta.dx,
+                      dy: details.delta.dy,
+                      progress: _dragController.value,
+                      axis: _dragAxis.name,
+                      globalPosition: details.globalPosition,
+                    );
+                  }
+                  ..onEnd = (details) {
+                    _isDragging = false;
+                    final FluidPlayerGeometry geometry = _geometry(windowSize);
+                    final double vx = details.velocity.pixelsPerSecond.dx;
+                    final double dy = details.velocity.pixelsPerSecond.dy;
 
-          if (_dragAxis == _FluidDragAxis.horizontal) {
-            final double r = _dragController.value;
-            final bool isCollapsed = r <= 0.05;
-            final bool isExpanded = r >= 0.95;
+                    if (_dragAxis == _FluidDragAxis.horizontal) {
+                      final double r = _dragController.value;
+                      final bool isCollapsed = r <= 0.05;
+                      final bool isExpanded = r >= 0.95;
 
-            final playbackState = ref.read(playbackProvider);
-            final queue = playbackState.queue;
-            final currentPath = playbackState.currentSong?.path;
-            final currentIndex = queue.indexWhere((s) => s.path == currentPath);
-            final bool hasNext =
-                playbackState.repeatMode == RepeatMode.all ||
-                (currentIndex >= 0 && currentIndex < queue.length - 1);
-            final bool hasPrev =
-                playbackState.repeatMode == RepeatMode.all || currentIndex > 0;
+                      final playbackState = ref.read(playbackProvider);
+                      final queue = playbackState.queue;
+                      final currentPath = playbackState.currentSong?.path;
+                      final currentIndex = queue.indexWhere(
+                        (s) => s.path == currentPath,
+                      );
+                      final bool hasNext =
+                          playbackState.repeatMode == RepeatMode.all ||
+                          (currentIndex >= 0 &&
+                              currentIndex < queue.length - 1);
+                      final bool hasPrev =
+                          playbackState.repeatMode == RepeatMode.all ||
+                          currentIndex > 0;
 
-            if (isCollapsed) {
-              final double threshold = FluidHorizontalSwipe.threshold(
-                geometry.miniWidth,
-              );
-              final double projected = FluidHorizontalSwipe.projectedOffset(
-                offset: _miniHorizontalOffset,
-                velocityX: vx,
-              );
+                      if (isCollapsed) {
+                        final double threshold = FluidHorizontalSwipe.threshold(
+                          geometry.miniWidth,
+                        );
+                        final double projected =
+                            FluidHorizontalSwipe.projectedOffset(
+                              offset: _miniHorizontalOffset,
+                              velocityX: vx,
+                            );
 
-              if (projected < -threshold && hasNext) {
-                _commitMiniSwipe(
-                  direction: -1,
-                  geometry: geometry,
-                  velocityX: vx,
-                );
-              } else if (projected > threshold && hasPrev) {
-                _commitMiniSwipe(
-                  direction: 1,
-                  geometry: geometry,
-                  velocityX: vx,
-                );
-              } else {
-                _settleMiniHorizontal(velocityX: vx);
-              }
-              return;
-            } else if (isExpanded) {
-              final PlayerLayoutStyle style = PlayerLayoutStyle.fromSetting(
-                ref.read(settingsProvider.select((s) => s.playerStyle)),
-              );
-              if (style == PlayerLayoutStyle.classic) {
-                const double threshold = 70.0;
-                final double projected = FluidHorizontalSwipe.projectedOffset(
-                  offset: _expandedHorizontalDx,
-                  velocityX: vx,
-                );
-                if (projected < -threshold && hasNext) {
-                  AppHaptics.medium();
-                  ref.read(playbackProvider.notifier).skipNext();
-                } else if (projected > threshold && hasPrev) {
-                  AppHaptics.medium();
-                  ref.read(playbackProvider.notifier).skipPrevious(force: true);
-                }
-              }
-              _expandedHorizontalDx = 0.0;
-              return;
-            }
-          }
+                        if (projected < -threshold && hasNext) {
+                          MusicBarMotionLog.endAction(
+                            outcome: 'mini_swipe_next',
+                            endProgress: r,
+                            endVx: vx,
+                            endVy: dy,
+                          );
+                          _commitMiniSwipe(
+                            direction: -1,
+                            geometry: geometry,
+                            velocityX: vx,
+                          );
+                        } else if (projected > threshold && hasPrev) {
+                          MusicBarMotionLog.endAction(
+                            outcome: 'mini_swipe_prev',
+                            endProgress: r,
+                            endVx: vx,
+                            endVy: dy,
+                          );
+                          _commitMiniSwipe(
+                            direction: 1,
+                            geometry: geometry,
+                            velocityX: vx,
+                          );
+                        } else {
+                          MusicBarMotionLog.endAction(
+                            outcome: 'mini_swipe_snap_back',
+                            endProgress: r,
+                            endVx: vx,
+                            endVy: dy,
+                          );
+                          _settleMiniHorizontal(velocityX: vx);
+                        }
+                        return;
+                      } else if (isExpanded) {
+                        final PlayerLayoutStyle style =
+                            PlayerLayoutStyle.fromSetting(
+                              ref.read(
+                                settingsProvider.select((s) => s.playerStyle),
+                              ),
+                            );
+                        String expandedSwipeOutcome = 'expanded_swipe_noop';
+                        if (style == PlayerLayoutStyle.classic) {
+                          const double threshold = 70.0;
+                          final double projected =
+                              FluidHorizontalSwipe.projectedOffset(
+                                offset: _expandedHorizontalDx,
+                                velocityX: vx,
+                              );
+                          if (projected < -threshold && hasNext) {
+                            expandedSwipeOutcome = 'expanded_swipe_next';
+                            AppHaptics.medium();
+                            ref.read(playbackProvider.notifier).skipNext();
+                          } else if (projected > threshold && hasPrev) {
+                            expandedSwipeOutcome = 'expanded_swipe_prev';
+                            AppHaptics.medium();
+                            ref
+                                .read(playbackProvider.notifier)
+                                .skipPrevious(force: true);
+                          }
+                        }
+                        MusicBarMotionLog.endAction(
+                          outcome: expandedSwipeOutcome,
+                          endProgress: r,
+                          endVx: vx,
+                          endVy: dy,
+                        );
+                        _expandedHorizontalDx = 0.0;
+                        return;
+                      }
+                    }
 
-          // Pushed down past the collapsed bar: far enough (finger 70 px,
-          // like the classic bar) or flicked down -> dismiss the player.
-          final double r = _dragController.value;
-          if (r < 0.0 && (-r * geometry.travel > 70.0 || dy > 700.0)) {
-            _dismiss(geometry);
-            return;
-          }
-          _settle(_releaseTarget(dy), velocity: geometry.progressVelocity(dy));
-        },
-        onPanCancel: () {
-          if (!_isDragging) return;
-          _isDragging = false;
-          if (_dragAxis == _FluidDragAxis.horizontal) {
-            _settleMiniHorizontal();
-            _expandedHorizontalDx = 0.0;
-            return;
-          }
-          _settle(_releaseTarget(0.0), allowBounce: false);
+                    // Pushed down past the collapsed bar: far enough (finger 70 px,
+                    // like the classic bar) or flicked down -> dismiss the player.
+                    final double r = _dragController.value;
+                    final double progVel = geometry.progressVelocity(dy);
+                    if (r < 0.0 &&
+                        (-r * geometry.travel > 70.0 || dy > 700.0)) {
+                      final seq = MusicBarMotionLog.endAction(
+                        outcome: 'dismiss',
+                        endProgress: r,
+                        endVx: vx,
+                        endVy: dy,
+                        progressVelocity: progVel,
+                        settleTarget: 0.0,
+                      );
+                      _dismiss(geometry, motionSeq: seq);
+                      return;
+                    }
+                    final double target = _releaseTarget(dy);
+                    final seq = MusicBarMotionLog.endAction(
+                      outcome: target >= 0.5 ? 'expand' : 'collapse',
+                      endProgress: r,
+                      endVx: vx,
+                      endVy: dy,
+                      progressVelocity: progVel,
+                      settleTarget: target,
+                    );
+                    _settle(
+                      target,
+                      velocity: progVel,
+                      motionSeq: seq,
+                    );
+                  }
+                  ..onCancel = () {
+                    if (!_isDragging) return;
+                    _isDragging = false;
+                    if (_dragAxis == _FluidDragAxis.horizontal) {
+                      MusicBarMotionLog.endAction(
+                        outcome: 'cancel_horizontal',
+                        endProgress: _dragController.value,
+                      );
+                      _settleMiniHorizontal();
+                      _expandedHorizontalDx = 0.0;
+                      return;
+                    }
+                    final double target = _releaseTarget(0.0);
+                    final seq = MusicBarMotionLog.endAction(
+                      outcome: 'cancel',
+                      endProgress: _dragController.value,
+                      settleTarget: target,
+                    );
+                    _settle(target, allowBounce: false, motionSeq: seq);
+                  },
+              ),
         },
         child: AnimatedBuilder(
           animation: _dismissController,
@@ -959,7 +1150,7 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
             final double t = _dismissController.value;
             if (t == 0.0) return child!;
             return Opacity(
-              opacity: 1.0 - Curves.easeIn.transform(t),
+              opacity: 1.0 - AppCurves.easeIn.transform(t),
               child: child,
             );
           },
@@ -974,20 +1165,28 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
               final double r = _dragController.value;
               final double p = FluidPlayerGeometry.progressOf(r);
               final FluidPlayerGeometry geometry = _geometry(windowSize);
-              final double dismissT = Curves.easeInCubic.transform(
+              final double dismissT = AppCurves.exit.transform(
                 _dismissController.value,
               );
               final double stretch = dismissT > 0
                   ? -lerpDouble(_dismissFrom, geometry.dismissTravel, dismissT)!
                   : geometry.stretchOf(r);
-              final double lift = stretch > 0 ? stretch : 0.0;
+              // Whole device pixels: a fractional lift leaves the immersive
+              // art's faded bottom edge mid-pixel, and that row shows as a line.
+              final double dpr = MediaQuery.devicePixelRatioOf(context);
+              final double lift = stretch > 0
+                  ? (stretch * dpr).roundToDouble() / dpr
+                  : 0.0;
               final double hOffset = _miniHorizontalOffset * (1.0 - p);
               final Rect panel = geometry.panelRect(
                 p,
                 stretch: stretch,
                 horizontalOffset: hOffset,
               );
-              final double cornerRadius = FluidPlayerGeometry.panelRadiusAt(p);
+              final double cornerRadius = FluidPlayerGeometry.panelRadiusAt(
+                p,
+                pill: isPillLike,
+              );
               final RRect panelRRect = RRect.fromRectAndRadius(
                 panel,
                 Radius.circular(cornerRadius),
@@ -997,10 +1196,11 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Shadow + hairline border of the panel. Fades out in the
-                  // first 20% so the blurred shadow isn't redrawn across a
-                  // screen-sized rect for the whole motion.
-                  if (p < kFluidHandoff)
+                  // Shadow + hairline border of the panel. Only the pill style
+                  // owns a unified panel surface; sections/artglow/bare render
+                  // their own rest chrome and don't need a shadow/blur mounted
+                  // mid-gesture at p > 0.01.
+                  if (p < kFluidHandoff && barStyle == MusicBarStyle.pill)
                     Positioned.fromRect(
                       rect: panel,
                       child: IgnorePointer(
@@ -1048,7 +1248,12 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                 // 1. Minimized background. Faded through its color and
                                 // blur strength rather than an Opacity: a BackdropFilter
                                 // under an Opacity forces an extra offscreen pass.
-                                if (p < kFluidHandoff)
+                                // Only pill owns this panel-wide surface; the other
+                                // styles have Colors.transparent here, so mounting a
+                                // BackdropFilter over them at p > 0.01 only ran a
+                                // wasted full-screen blur for the entire motion.
+                                if (p < kFluidHandoff &&
+                                    barStyle == MusicBarStyle.pill)
                                   Positioned.fill(
                                     key: const ValueKey('fluid_bg_minimized'),
                                     child: () {
@@ -1164,8 +1369,9 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                 if (morphImage != null && p < kFluidHandoff)
                                   () {
                                     if (isImmersive) {
-                                      // Styled layouts draw their own full art, so no
-                                      // morphing rounded rectangle or drop shadow.
+                                      // In immersive mode, the artwork fills the top
+                                      // of the expanded player (ImmersiveHeroArt) without
+                                      // a morphing rounded rectangle or drop shadow.
                                       // The mini-bar thumbnail simply fades out with
                                       // the mini-bar content (p < 0.34) riding the panel.
                                       if (p >= 0.34) {
@@ -1173,12 +1379,14 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                       }
                                       final double miniFade = (1.0 - p * 3.0)
                                           .clamp(0.0, 1.0);
-                                      final double miniSize = isCompact
-                                          ? 40.0
-                                          : 50.0;
-                                      final double miniTop = isCompact
-                                          ? 8.0
-                                          : 11.0;
+                                      final double miniSize =
+                                          FluidPlayerGeometry.miniArtSize(
+                                            compact: isCompact,
+                                          );
+                                      final double miniTop =
+                                          FluidPlayerGeometry.miniArtTop(
+                                            compact: isCompact,
+                                          );
                                       final Offset origin = geometry.miniOrigin(
                                         p,
                                         stretch: stretch,
@@ -1186,7 +1394,9 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                       );
                                       return Positioned(
                                         key: const ValueKey('fluid_morph_art'),
-                                        left: origin.dx + 12.0,
+                                        left:
+                                            origin.dx +
+                                            FluidPlayerGeometry.miniArtLeft,
                                         top: origin.dy + miniTop,
                                         width: miniSize,
                                         height: miniSize,
@@ -1194,10 +1404,12 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                           child: Opacity(
                                             opacity: miniFade,
                                             child: ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    isCompact ? 26.0 : 32.0,
-                                                  ),
+                                              borderRadius: BorderRadius.circular(
+                                                FluidPlayerGeometry.miniArtRadius(
+                                                  compact: isCompact,
+                                                  round: isRoundArt,
+                                                ),
+                                              ),
                                               child: p > 0.01
                                                   ? morphImage!
                                                   : morphStill!,
@@ -1248,6 +1460,7 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                                 FluidPlayerGeometry.morphArtRadius(
                                                       p,
                                                       compact: isCompact,
+                                                      round: isRoundArt,
                                                     ) /
                                                     scale,
                                               ),
@@ -1277,6 +1490,7 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                                 FluidPlayerGeometry.morphArtRadius(
                                                       p,
                                                       compact: isCompact,
+                                                      round: isRoundArt,
                                                     ) /
                                                     scale,
                                               ),
@@ -1310,7 +1524,15 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     if (_catchPointer != pointer) return;
     _catchPointer = null;
     if (_isDragging) return;
-    _settle(_releaseTarget(0.0), allowBounce: false);
+    final double target = _releaseTarget(0.0);
+    // TODO(temp): remove temporary musicbar motion capture.
+    final seq = MusicBarMotionLog.logInstantAction(
+      kind: 'fluid_catch_release',
+      outcome: target >= 0.5 ? 'expand' : 'collapse',
+      startProgress: _dragController.value,
+      settleTarget: target,
+    );
+    _settle(target, allowBounce: false, motionSeq: seq);
   }
 
   FluidPlayerGeometry _geometry(Size windowSize) => FluidPlayerGeometry(
@@ -1404,7 +1626,7 @@ class _ThanksStrip extends StatelessWidget {
     Widget heart(double size, double delay) {
       final double h = ((t - delay) / (1 - delay)).clamp(0.0, 1.0).toDouble();
       return Transform.scale(
-        scale: Curves.easeOutBack.transform(h),
+        scale: AppCurves.overshoot.transform(h),
         child: Icon(
           Icons.favorite_rounded,
           size: size,
@@ -1422,7 +1644,7 @@ class _ThanksStrip extends StatelessWidget {
           child: Opacity(
             opacity: t,
             child: Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: AppSpacing.s8),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1431,7 +1653,7 @@ class _ThanksStrip extends StatelessWidget {
                     spacing: 8,
                     children: [heart(14, 0.3), heart(22, 0.0), heart(14, 0.3)],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpacing.s4),
                   Text(
                     context.l10n.thanksForUsingLooper,
                     style: TextStyle(

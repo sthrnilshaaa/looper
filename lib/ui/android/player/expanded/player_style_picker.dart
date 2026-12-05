@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'dart:async';
 
 import 'package:looper_player/features/settings/presentation/screens/settings_category_screen.dart';
@@ -11,14 +13,19 @@ import 'package:looper_player/features/settings/presentation/providers/settings_
 import 'package:looper_player/l10n/app_localizations.dart';
 
 import 'android_expanded_player.dart';
+import 'expressive_player_widgets.dart';
 import 'styled_player_layout.dart';
+
+import 'package:looper_player/core/motion/pause_when_offscreen.dart';
+import 'package:looper_player/core/theme/app_tokens.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 
 /// Opens the full-screen Player Style picker.
 void openPlayerStylePicker(BuildContext context) {
   Navigator.of(context, rootNavigator: true).push(
     PageRouteBuilder<void>(
-      transitionDuration: const Duration(milliseconds: 320),
-      reverseTransitionDuration: const Duration(milliseconds: 240),
+      transitionDuration: AppDurations.medium2,
+      reverseTransitionDuration: AppDurations.medium1,
       pageBuilder: (_, _, _) => const PlayerStylePickerScreen(),
       transitionsBuilder: (_, a, _, child) =>
           FadeTransition(opacity: a, child: child),
@@ -96,7 +103,10 @@ class PlayerStylePickerScreen extends ConsumerStatefulWidget {
 
 class _PlayerStylePickerScreenState
     extends ConsumerState<PlayerStylePickerScreen> {
-  static const _styles = PlayerLayoutStyle.values;
+  // Studio is hidden from the picker; anyone already on it keeps it.
+  static final _styles = PlayerLayoutStyle.values
+      .where((s) => s != PlayerLayoutStyle.studio)
+      .toList();
   // Figma: 270-wide cards with 30 gaps on a 402 frame.
   static const double _cardFraction = 270 / 402;
   static const double _gapFraction = 30 / 402;
@@ -105,13 +115,17 @@ class _PlayerStylePickerScreenState
   bool? _wasLandscape;
   late int _index;
   late final int _initialStyleIndex;
+  final ValueNotifier<bool> _scrolling = ValueNotifier(false);
 
   @override
   void initState() {
     super.initState();
-    _initialStyleIndex = PlayerLayoutStyle.fromSetting(
-      ref.read(settingsProvider).playerStyle,
-    ).index;
+    _initialStyleIndex = math.max(
+      0,
+      _styles.indexOf(
+        PlayerLayoutStyle.fromSetting(ref.read(settingsProvider).playerStyle),
+      ),
+    );
     _index = _initialStyleIndex;
   }
 
@@ -133,6 +147,7 @@ class _PlayerStylePickerScreenState
   @override
   void dispose() {
     _pages?.dispose();
+    _scrolling.dispose();
     super.dispose();
   }
 
@@ -150,6 +165,7 @@ class _PlayerStylePickerScreenState
     PlayerLayoutStyle.m3burst => l10n.playerStyleM3Burst,
     PlayerLayoutStyle.studio => l10n.playerStyleStudio,
     PlayerLayoutStyle.vista => l10n.playerStyleVista,
+    PlayerLayoutStyle.immersive => l10n.playerStyleImmersive,
   };
 
   void _save() {
@@ -171,13 +187,19 @@ class _PlayerStylePickerScreenState
     // Previews match the phone's current orientation & aspect ratio in real time.
     final Size frame = mq.size;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF080808),
+    return SheetBackdrop(
+      child: Scaffold(
+        backgroundColor: AppColors.grey08,
       body: SafeArea(
         child: Column(
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(16, isLandscape ? 10 : 16, 16, 0),
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.s16,
+                isLandscape ? AppSpacing.s10 : AppSpacing.s16,
+                AppSpacing.s16,
+                0,
+              ),
               child: Row(
                 children: [
                   _CircleButton(
@@ -204,20 +226,26 @@ class _PlayerStylePickerScreenState
                       context,
                       categoryId: 'now_playing',
                       title: l10n.nowPlaying,
+                      playerStyleOverride: _styles[_index].name,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  _CircleButton(
-                    icon: Icons.check_rounded,
-                    label: l10n.save,
-                    onTap: _save,
                   ),
                 ],
               ),
             ),
             SizedBox(height: isLandscape ? 12 : 32),
             Expanded(
-              child: PageView.builder(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (n) {
+                  if (n.depth == 0) {
+                    if (n is ScrollStartNotification) {
+                      _scrolling.value = true;
+                    } else if (n is ScrollEndNotification) {
+                      _scrolling.value = false;
+                    }
+                  }
+                  return false;
+                },
+                child: PageView.builder(
                 key: ValueKey(isLandscape),
                 controller: pages,
                 itemCount: _styles.length,
@@ -244,34 +272,39 @@ class _PlayerStylePickerScreenState
                               AppHaptics.selection();
                               pages.animateToPage(
                                 i,
-                                duration: const Duration(milliseconds: 280),
-                                curve: Curves.easeOutCubic,
+                                duration: AppDurations.medium2,
+                                curve: AppCurves.standard,
                               );
                             }
                           },
                           child: AnimatedScale(
                             scale: isSelected || reduced ? 1.0 : 0.94,
                             duration: duration,
-                            curve: Curves.easeOutCubic,
+                            curve: AppCurves.standard,
                             child: AnimatedOpacity(
                               opacity: isSelected || reduced ? 1.0 : 0.65,
                               duration: duration,
-                              curve: Curves.easeOutCubic,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                foregroundDecoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: isAlreadySet
-                                        ? const Color(0xFF888888)
-                                        : Colors.transparent,
-                                    width: 2.0,
+                              curve: AppCurves.standard,
+                              child: FreezeWhileMoving(
+                                moving: _scrolling,
+                                tickerEnabled: isSelected,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.xxl,
+                                    ),
                                   ),
-                                ),
-                                child: TickerMode(
-                                  enabled: isSelected,
+                                  foregroundDecoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.xxl,
+                                    ),
+                                    border: Border.all(
+                                      color: isAlreadySet
+                                          ? AppColors.grey88
+                                          : Colors.transparent,
+                                      width: 2.0,
+                                    ),
+                                  ),
                                   child: _StylePreview(
                                     style: _styles[i],
                                     frame: frame,
@@ -286,6 +319,7 @@ class _PlayerStylePickerScreenState
                   );
                 },
               ),
+              ),
             ),
             SizedBox(height: isLandscape ? 10 : 18),
             Row(
@@ -294,27 +328,46 @@ class _PlayerStylePickerScreenState
                 for (int i = 0; i < _styles.length; i++)
                   AnimatedContainer(
                     duration: duration,
-                    curve: Curves.easeOutCubic,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    curve: AppCurves.standard,
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s3,
+                    ),
                     width: i == _index ? 16 : 8,
                     height: 4,
                     decoration: BoxDecoration(
                       color: i == _index
                           ? Colors.white
                           : Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(AppRadius.xxs),
                     ),
                   ),
               ],
+            ),
+            SizedBox(height: isLandscape ? 8 : 16),
+            FilledButton.icon(
+              onPressed: _save,
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.black,
+                minimumSize: const Size(140, 44),
+              ),
+              icon: const Icon(Icons.check_rounded, size: 20),
+              label: Text(
+                l10n.save,
+                style: AppFonts.jostStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
             SizedBox(height: isLandscape ? 8 : 20),
           ],
         ),
       ),
+      ),
     );
   }
 }
-
 
 class _CircleButton extends StatelessWidget {
   final IconData icon;
@@ -357,7 +410,7 @@ class _StylePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(AppRadius.xxl),
       child: FittedBox(
         child: SizedBox.fromSize(
           size: frame,
@@ -365,6 +418,7 @@ class _StylePreview extends StatelessWidget {
             data: mq.copyWith(size: frame),
             child: ProviderScope(
               overrides: [
+                previewPlayerStyleProvider.overrideWithValue(style.name),
                 playerArtworkRectProvider.overrideWith(PlayerArtworkRect.new),
                 playerExpandProgressProvider.overrideWith((ref) {
                   final n = ValueNotifier<double>(1.0);

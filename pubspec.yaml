@@ -4,7 +4,7 @@ description: "Looper Player - A powerful music player."
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
-version: 3.2.0+2060
+version: 3.3.0+2061
 
 environment:
   sdk: ^3.11.0
@@ -100,7 +100,7 @@ flutter_launcher_icons:
   android: true
   ios: false
   image_path: "assets/branding/launcher_icon.png"
-  adaptive_icon_background: "#242424" #55DF69"
+  adaptive_icon_background: "#D4D4D4"
   adaptive_icon_foreground: "assets/branding/launcher_icon_adaptive.png"
   adaptive_icon_foreground_inset: 0
   min_sdk_android: 21
@@ -115,7 +115,10 @@ flutter:
     - assets/animations/
     - assets/avatars/
     - assets/icons/android/
+    - assets/icons/app/
     - assets/icons/desktop/
+    - assets/icons/launcher/
+    - assets/icons/library/
     - assets/icons/player_styles/
     - assets/icons/settings/
     - assets/icons/social/
@@ -123,6 +126,7 @@ flutter:
     - assets/images/about/
   shaders:
     - media/shaders/ambient_noise.frag
+    - media/shaders/player_gradient.frag
   fonts:
     - family: Jost
       fonts:

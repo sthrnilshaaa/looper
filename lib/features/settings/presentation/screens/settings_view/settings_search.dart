@@ -21,7 +21,7 @@ extension _SettingsSearch on _SettingsViewState {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Icon(LucideIcons.search, size: 48, color: Colors.white24),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.s16),
             Text(
               l10n.typeToSearchSettings,
               style: AppFonts.settingsStyle(
@@ -45,7 +45,7 @@ extension _SettingsSearch on _SettingsViewState {
               size: 48,
               color: Colors.white24,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.s16),
             Text(
               l10n.noSettingsFoundFor(query),
               style: AppFonts.settingsStyle(
@@ -60,7 +60,10 @@ extension _SettingsSearch on _SettingsViewState {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s16,
+        vertical: AppSpacing.s12,
+      ),
       physics: const LooperScrollPhysics(),
       itemCount: filteredItems.length,
       itemBuilder: (context, index) {
@@ -68,21 +71,21 @@ extension _SettingsSearch on _SettingsViewState {
         final useBlur = settings.enableDynamicTheming && !settings.disableBlur;
 
         return Container(
-          margin: const EdgeInsets.symmetric(vertical: 6),
+          margin: const EdgeInsets.symmetric(vertical: AppSpacing.s6),
           child: PremiumSection(
             useBlur: useBlur,
             forceNoBlur: true,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.xl),
             useExpanded: false,
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
                   padding: const EdgeInsets.only(
-                    left: 16.0,
-                    top: 8.0,
-                    bottom: 4.0,
+                    left: AppSpacing.s16,
+                    top: AppSpacing.s8,
+                    bottom: AppSpacing.s4,
                   ),
                   child: Text(
                     item.category.toUpperCase(),
@@ -108,20 +111,64 @@ extension _SettingsSearch on _SettingsViewState {
     AppSettings settings,
     AppLocalizations l10n,
   ) {
-    final items = <SettingsSearchItem>[
+    return [
       // Theme
       SettingsSearchItem(
         title: l10n.dynamicTheming,
         subtitle: l10n.adaptColorsArtwork,
         category: '${l10n.catPlayerInterface} · ${l10n.themeGroupColors}',
-        widget: const DynamicThemingTile(),
+        widget: const AppBackgroundTile(),
       ),
+      if (settings.appBackgroundMode == AppBackgroundMode.blur)
+        SettingsSearchItem(
+          title: l10n.blurStyle,
+          subtitle: l10n.blurStyleDesc,
+          category: '${l10n.catPlayerInterface} · ${l10n.themeGroupColors}',
+          widget: const AppBlurStyleTile(),
+        ),
+      if (settings.showPlayerBlurStyle())
+        SettingsSearchItem(
+          title: l10n.blurStyle,
+          subtitle: l10n.blurStyleDesc,
+          category: '${l10n.nowPlaying} · ${l10n.sectionPlayerBackground}',
+          widget: const PlayerBlurStyleTile(),
+        ),
       SettingsSearchItem(
         title: l10n.selectAvatars,
         subtitle: l10n.selectAvatarsDesc,
         category: '${l10n.account} · ${l10n.accountProfile}',
         widget: const SelectAvatarsTile(),
       ),
+      SettingsSearchItem(
+        title: l10n.musicBarStyle,
+        subtitle: l10n.musicBarStyleDesc,
+        category:
+            '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
+        widget: const MusicBarStyleTile(),
+      ),
+      SettingsSearchItem(
+        title: l10n.navbarStyle,
+        subtitle: l10n.navbarStyleDesc,
+        category:
+            '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
+        widget: const NavbarStyleTile(),
+      ),
+      if (settings.musicBarShouldBlur)
+        SettingsSearchItem(
+          title: l10n.frostedMusicBar,
+          subtitle: l10n.frostedMusicBarDesc,
+          category:
+              '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
+          widget: const FrostedMusicBarTile(),
+        ),
+      if (!settings.enableDynamicTheming && settings.showMusicBarBlur)
+        SettingsSearchItem(
+          title: l10n.blurMusicBar,
+          subtitle: l10n.blurMusicBarDesc,
+          category:
+              '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
+          widget: const BlurMusicBarTile(),
+        ),
       if (settings.enableDynamicTheming)
         SettingsSearchItem(
           title: l10n.disableBlurEffects,
@@ -138,12 +185,6 @@ extension _SettingsSearch on _SettingsViewState {
           widget: const DynamicAccentColorTile(),
         ),
         SettingsSearchItem(
-          title: l10n.pureBlackOled,
-          subtitle: l10n.useAbsoluteBlackBg,
-          category: '${l10n.catPlayerInterface} · ${l10n.themeGroupColors}',
-          widget: const PureBlackOledTile(),
-        ),
-        SettingsSearchItem(
           title: l10n.alwaysBlurSheets,
           subtitle: l10n.alwaysBlurSheetsDesc,
           category:
@@ -151,39 +192,11 @@ extension _SettingsSearch on _SettingsViewState {
           widget: const AlwaysBlurSheetsTile(),
         ),
         SettingsSearchItem(
-          title: l10n.frostedMusicBar,
-          subtitle: l10n.frostedMusicBarDesc,
+          title: l10n.blurIntensityHeaders,
+          subtitle: l10n.blurIntensityHeadersDesc,
           category:
               '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
-          widget: const FrostedMusicBarTile(),
-        ),
-        SettingsSearchItem(
-          title: l10n.blurMusicBar,
-          subtitle: l10n.blurMusicBarDesc,
-          category:
-              '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
-          widget: const BlurMusicBarTile(),
-        ),
-        SettingsSearchItem(
-          title: l10n.frostedNavbar,
-          subtitle: l10n.frostedNavbarDesc,
-          category:
-              '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
-          widget: const FrostedNavbarTile(),
-        ),
-        SettingsSearchItem(
-          title: l10n.musicBarStyle,
-          subtitle: l10n.musicBarStyleDesc,
-          category:
-              '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
-          widget: const MusicBarStyleTile(),
-        ),
-        SettingsSearchItem(
-          title: l10n.navbarStyle,
-          subtitle: l10n.navbarStyleDesc,
-          category:
-              '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
-          widget: const NavbarStyleTile(),
+          widget: const PageHeaderBlurTile(),
         ),
         SettingsSearchItem(
           title: l10n.statusBarBlur,
@@ -207,40 +220,42 @@ extension _SettingsSearch on _SettingsViewState {
           ),
         ],
       ],
-      SettingsSearchItem(
-        title: l10n.lyricsFollowPlayerBackground,
-        subtitle: l10n.lyricsFollowPlayerBackgroundDesc,
-        category: '${l10n.lyrics} · ${l10n.sectionBackground}',
-        widget: const LyricsFollowPlayerBackgroundTile(),
-      ),
-      if (settings.lyricsOwnBackground) ...[
+      if (settings.showLyricsBackgroundCard)
         SettingsSearchItem(
-          title: l10n.enableLyricsGradient,
-          subtitle: l10n.enableLyricsGradientDesc,
+          title: l10n.lyricsFollowPlayerBackground,
+          subtitle: l10n.lyricsFollowPlayerBackgroundDesc,
           category: '${l10n.lyrics} · ${l10n.sectionBackground}',
-          widget: const EnableLyricsGradientTile(),
+          widget: const LyricsFollowPlayerBackgroundTile(),
         ),
-        if (settings.enableLyricsGradient)
+      if (settings.showLyricsBackgroundCard &&
+          settings.lyricsOwnBackground) ...[
+        SettingsSearchItem(
+          title: l10n.lyricsBackground,
+          // Also found by the old switch names.
+          subtitle:
+              '${l10n.lyricsBgAccentGradient} · ${l10n.lyricsBgArtworkColors} · '
+              '${l10n.lyricsBgBlurredArtwork} · ${l10n.enableLyricsGradient} · '
+              '${l10n.ambientColorBackground} · ${l10n.blurredArtworkForLyrics}',
+          category: '${l10n.lyrics} · ${l10n.sectionBackground}',
+          widget: const LyricsBackgroundTile(),
+        ),
+        if (settings.showLyricsBlurSlider)
           SettingsSearchItem(
-            title: l10n.ambientColorBackground,
-            subtitle: l10n.ambientColorBackgroundDesc,
+            title: l10n.blurIntensityLyrics,
+            subtitle: l10n.blurIntensityLyricsDesc,
             category: '${l10n.lyrics} · ${l10n.sectionBackground}',
-            widget: const AmbientLyricsBgTile(),
+            widget: const LyricsBlurIntensitySlider(),
           ),
-        SettingsSearchItem(
-          title: l10n.blurredArtworkForLyrics,
-          subtitle: l10n.blurredArtworkForLyricsDesc,
-          category: '${l10n.lyrics} · ${l10n.sectionBackground}',
-          widget: const BlurredArtworkLyricsTile(),
-        ),
       ],
-      SettingsSearchItem(
-        title: l10n.dynamicColorActiveLyrics,
-        subtitle: l10n.dynamicColorActiveLyricsDesc,
-        category: '${l10n.lyrics} · ${l10n.sectionLook}',
-        widget: const DynamicColorActiveLyricsTile(),
-      ),
-      if (!activeLyricsIsWhite(settings)) ...[
+      if (settings.showActiveLyricsColorRow)
+        SettingsSearchItem(
+          title: l10n.dynamicColorActiveLyrics,
+          subtitle: l10n.dynamicColorActiveLyricsDesc,
+          category: '${l10n.lyrics} · ${l10n.sectionLook}',
+          widget: const DynamicColorActiveLyricsTile(),
+        ),
+      if (settings.showActiveLyricsColorRow &&
+          !activeLyricsIsWhite(settings)) ...[
         SettingsSearchItem(
           title: l10n.activeLyricsIntensity,
           subtitle: l10n.activeLyricsIntensityDesc,
@@ -253,12 +268,6 @@ extension _SettingsSearch on _SettingsViewState {
         subtitle: l10n.inactiveLyricsOpacityDesc,
         category: '${l10n.lyrics} · ${l10n.sectionLook}',
         widget: const InactiveLyricsOpacityTile(),
-      ),
-      SettingsSearchItem(
-        title: l10n.lyricsAlignment,
-        subtitle: l10n.lyricsAlignmentDesc,
-        category: '${l10n.lyrics} · ${l10n.sectionLook}',
-        widget: const LyricsAlignmentTile(),
       ),
       SettingsSearchItem(
         title: l10n.lyricsLineGrouping,
@@ -290,16 +299,37 @@ extension _SettingsSearch on _SettingsViewState {
         widget: const PlainTimestampsTile(),
       ),
       SettingsSearchItem(
+        title: l10n.showRemainingTime,
+        subtitle: l10n.showRemainingTimeDesc,
+        category: '${l10n.nowPlaying} · ${l10n.sectionPlayer}',
+        widget: const ShowRemainingTimeTile(),
+      ),
+      if (!settings.isClassicPlayer() &&
+          (settings.cardAccentColors || settings.playerStyleAccent))
+        SettingsSearchItem(
+          title: l10n.fullAccentColors,
+          subtitle: l10n.fullAccentColorsDesc,
+          category: '${l10n.nowPlaying} · ${l10n.sectionPlayer}',
+          widget: SettingsSwitchTile(
+            secondary: const Icon(LucideIcons.paintBucket),
+            title: Text(l10n.fullAccentColors),
+            subtitle: Text(l10n.fullAccentColorsDesc),
+            value: settings.fullAccentColors ?? false,
+            onChanged: (v) =>
+                ref.read(settingsProvider.notifier).updateFullAccentColors(v),
+          ),
+        ),
+      SettingsSearchItem(
         title: l10n.showQualityBadge,
         subtitle: l10n.showQualityBadgeDesc,
-        category: '${l10n.nowPlaying} · ${l10n.sectionClassicLayout}',
+        category: '${l10n.nowPlaying} · ${l10n.sectionPlayer}',
         widget: const ShowQualityBadgeTile(),
       ),
-      if (settings.showQualityBadge)
+      if (settings.showQualityBadgeStyle())
         SettingsSearchItem(
           title: l10n.qualityBadgeStyle,
           subtitle: l10n.qualityBadgeStyleDesc,
-          category: '${l10n.nowPlaying} · ${l10n.sectionClassicLayout}',
+          category: '${l10n.nowPlaying} · ${l10n.sectionPlayer}',
           widget: const QualityBadgeStyleTile(),
         ),
       SettingsSearchItem(
@@ -326,19 +356,19 @@ extension _SettingsSearch on _SettingsViewState {
         category: '${l10n.nowPlaying} · ${l10n.sectionClassicLayout}',
         widget: const SegmentedUtilityButtonsTile(),
       ),
-      SettingsSearchItem(
-        title: l10n.playerLyricLine,
-        subtitle: l10n.playerLyricLineDesc,
-        category: '${l10n.nowPlaying} · ${l10n.sectionPlayer}',
-        widget: const PlayerLyricLineTile(),
-      ),
-      if (!UiUtils.isDesktop)
+      if (settings.showPlayerLyricLine())
         SettingsSearchItem(
-          title: l10n.keepScreenAwake,
-          subtitle: l10n.keepScreenAwakeDesc,
+          title: l10n.playerLyricLine,
+          subtitle: l10n.playerLyricLineDesc,
           category: '${l10n.nowPlaying} · ${l10n.sectionPlayer}',
-          widget: const KeepScreenAwakeTile(),
+          widget: const PlayerLyricLineTile(),
         ),
+      SettingsSearchItem(
+        title: l10n.keepScreenAwake,
+        subtitle: l10n.keepScreenAwakeDesc,
+        category: '${l10n.nowPlaying} · ${l10n.sectionPlayer}',
+        widget: const KeepScreenAwakeTile(),
+      ),
       SettingsSearchItem(
         title: l10n.accentVibrancy,
         subtitle: l10n.accentVibrancyDesc,
@@ -371,33 +401,25 @@ extension _SettingsSearch on _SettingsViewState {
           category: '${l10n.catPlayerInterface} · ${l10n.sectionDisplay}',
           widget: const ShowAlbumInQuickPicksTile(),
         ),
-      SettingsSearchItem(
-        title: l10n.enablePlayerGradient,
-        subtitle: l10n.enablePlayerGradientDesc,
-        category: '${l10n.nowPlaying} · ${l10n.sectionPlayerBackground}',
-        widget: const EnablePlayerGradientTile(),
-      ),
-      if (settings.enablePlayerGradient)
+      if (settings.showPlayerGradient())
+        SettingsSearchItem(
+          title: l10n.enablePlayerGradient,
+          subtitle: l10n.enablePlayerGradientDesc,
+          category: '${l10n.nowPlaying} · ${l10n.sectionPlayerBackground}',
+          widget: const EnablePlayerGradientTile(),
+        ),
+      if (settings.showPlayerGradient() && settings.enablePlayerGradient)
         SettingsSearchItem(
           title: l10n.animatePlayerGradient,
           subtitle: l10n.animatePlayerGradientDesc,
           category: '${l10n.nowPlaying} · ${l10n.sectionPlayerBackground}',
           widget: const AnimatePlayerGradientTile(),
         ),
-      if (settings.enablePlayerGradient)
-        SettingsSearchItem(
-          title: l10n.keepBackgroundGradient,
-          subtitle: l10n.keepBackgroundGradientDesc,
-          category:
-              '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
-          widget: const KeepBackgroundGradientTile(),
-        ),
-      if (settings.enablePlayerGradient && settings.keepBackgroundGradient)
+      if (settings.appBackgroundMode == AppBackgroundMode.gradient)
         SettingsSearchItem(
           title: l10n.animateBackgroundGradient,
           subtitle: l10n.animateBackgroundGradientDesc,
-          category:
-              '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
+          category: '${l10n.catPlayerInterface} · ${l10n.themeGroupColors}',
           widget: const AnimateBackgroundGradientTile(),
         ),
       SettingsSearchItem(
@@ -405,6 +427,12 @@ extension _SettingsSearch on _SettingsViewState {
         subtitle: l10n.uiScaleDesc,
         category: '${l10n.catPlayerInterface} · ${l10n.themeGroupFonts}',
         widget: const UiScaleTile(),
+      ),
+      SettingsSearchItem(
+        title: l10n.letterSpacing,
+        subtitle: l10n.letterSpacingDesc,
+        category: '${l10n.catPlayerInterface} · ${l10n.themeGroupFonts}',
+        widget: const LetterSpacingTile(),
       ),
       SettingsSearchItem(
         title: l10n.useCustomFont,
@@ -420,40 +448,10 @@ extension _SettingsSearch on _SettingsViewState {
           widget: const FontFamilySelectionTile(),
         ),
         SettingsSearchItem(
-          title: l10n.letterSpacing,
-          subtitle: l10n.letterSpacingDesc,
-          category: '${l10n.catPlayerInterface} · ${l10n.themeGroupFonts}',
-          widget: const LetterSpacingTile(),
-        ),
-        SettingsSearchItem(
           title: l10n.fontWeight,
           subtitle: l10n.changeBaseFontWeight,
           category: '${l10n.catPlayerInterface} · ${l10n.themeGroupFonts}',
           widget: const FontWeightSelectionTile(),
-        ),
-      ],
-      SettingsSearchItem(
-        title: l10n.useCustomFontLyrics,
-        subtitle: l10n.useCustomFontLyricsDesc,
-        category: '${l10n.catPlayerInterface} · ${l10n.themeGroupFonts}',
-        widget: const UseNewFontLyricsTile(),
-      ),
-      if (settings.useNewFontLyrics) ...[
-        SettingsSearchItem(
-          title: l10n.lyricsFontFamily,
-          subtitle: l10n.activeLyricsFont(
-            settings.customFontFamilyLyrics ?? l10n.lyricsTextStyleDefault,
-          ),
-          category: '${l10n.catPlayerInterface} · ${l10n.themeGroupFonts}',
-          widget: const LyricsFontFamilySelectionTile(),
-        ),
-        SettingsSearchItem(
-          title: l10n.lyricsFontWeight,
-          subtitle: l10n.lyricsFontWeightValue(
-            700 + settings.activeLyricsFontWeightDelta * 100,
-          ),
-          category: '${l10n.catPlayerInterface} · ${l10n.themeGroupFonts}',
-          widget: const LyricsFontWeightSelectionTile(),
         ),
       ],
 
@@ -502,13 +500,12 @@ extension _SettingsSearch on _SettingsViewState {
         category: '${l10n.catMisc} · ${l10n.sectionApp}',
         widget: const LanguageTile(),
       ),
-      if (!UiUtils.isDesktop)
-        SettingsSearchItem(
-          title: l10n.fluidPlayer,
-          subtitle: l10n.fluidPlayerDesc,
-          category: '${l10n.nowPlaying} · ${l10n.sectionPlayer}',
-          widget: const FluidPlayerTile(),
-        ),
+      SettingsSearchItem(
+        title: l10n.fluidPlayer,
+        subtitle: l10n.fluidPlayerDesc,
+        category: '${l10n.nowPlaying} · ${l10n.sectionPlayer}',
+        widget: const FluidPlayerTile(),
+      ),
       if (!settings.enableDynamicTheming)
         SettingsSearchItem(
           title: l10n.playerDynamicBackground,
@@ -652,7 +649,7 @@ extension _SettingsSearch on _SettingsViewState {
       SettingsSearchItem(
         title: l10n.syncLyricsOffline,
         subtitle: l10n.downloadingLyricsOffline,
-        category: '${l10n.catNetwork} · ${l10n.sectionSources}',
+        category: '${l10n.lyrics} · ${l10n.sectionSources}',
         widget: const SyncLyricsOfflineTile(),
       ),
       SettingsSearchItem(
@@ -705,7 +702,7 @@ extension _SettingsSearch on _SettingsViewState {
       SettingsSearchItem(
         title: l10n.lyricsServices,
         subtitle: lyricsServiceChain(settings),
-        category: '${l10n.catNetwork} · ${l10n.sectionSources}',
+        category: '${l10n.lyrics} · ${l10n.sectionSources}',
         widget: const LyricsProviderTile(),
       ),
       SettingsSearchItem(
@@ -714,31 +711,6 @@ extension _SettingsSearch on _SettingsViewState {
         category: l10n.aboutAndMaintainers,
         widget: LyricsCreditsSection(accentColor: settings.accent),
       ),
-      if (UiUtils.isDesktop) ...[
-        SettingsSearchItem(
-          title: l10n.flatProgressBar,
-          subtitle: l10n.disableSquigglyProgressBar,
-          category: '${l10n.nowPlaying} · ${l10n.sectionClassicLayout}',
-          widget: const FlatProgressBarTile(),
-        ),
-        SettingsSearchItem(
-          title: l10n.lyricsSize,
-          subtitle: l10n.lyricsSizeDesc,
-          category: '${l10n.lyrics} · ${l10n.sectionLook}',
-          widget: const LyricsSizeTile(),
-        ),
-        if (settings.enableDynamicTheming)
-          SettingsSearchItem(
-            title: l10n.homeDarkness,
-            subtitle: l10n.homeDarknessDesc,
-            category:
-                '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
-            widget: const DesktopBackgroundDarknessSlider(),
-          ),
-      ],
     ];
-    return UiUtils.isDesktop
-        ? items.where((i) => !isAndroidOnlySetting(i.widget)).toList()
-        : items;
   }
 }

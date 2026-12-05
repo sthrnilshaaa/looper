@@ -8,6 +8,8 @@ import '../../../../core/services/storage/db_service.dart';
 import '../../../../core/services/storage/local_json_store.dart';
 
 import '../../../library/data/services/artwork_downloader_service.dart';
+import '../../../artwork/data/animated_artwork_service.dart'
+    show animatedArtworkSettingsProvider;
 import '../../../../core/theme/app_fonts.dart';
 import '../../../../core/utils/ui_scale_steps.dart';
 import '../../../playback/presentation/widgets/lyrics/lyrics_scale.dart';
@@ -15,6 +17,7 @@ import '../../domain/artwork_visualizer_style.dart';
 import '../../domain/quality_badge_style.dart';
 import '../../domain/progress_bar_style.dart';
 import '../../domain/app_defaults.dart';
+import '../../domain/settings_visibility.dart';
 
 import 'package:flutter/painting.dart' show Color;
 import 'package:looper_player/core/utils/artwork_colors.dart' show boostChroma;
@@ -66,6 +69,10 @@ extension SheetBlur on AppSettings {
   bool get musicBarShouldBlur =>
       enableDynamicTheming ? !disableBlur : blurMusicBar;
 
+  /// Whether the navigation bar blurs what's behind it.
+  bool get navbarShouldBlur =>
+      enableDynamicTheming ? !disableBlur : (blurNavbar ?? false);
+
   double get statusBarBlurSigma => _validBlur(
     statusBarBlurIntensity,
     AppDefaults.statusBarBlurIntensity,
@@ -79,6 +86,11 @@ extension SheetBlur on AppSettings {
   double get musicBarBlurSigma => _validBlur(
     musicBarBlurIntensity,
     AppDefaults.musicBarBlurIntensity,
+  ).clamp(0.0, 32.0);
+
+  double get navbarBlurSigma => _validBlur(
+    navbarBlurIntensity,
+    AppDefaults.navbarBlurIntensity,
   ).clamp(0.0, 32.0);
 
   double get sheetBlurSigma => _validBlur(
@@ -334,6 +346,7 @@ class Settings extends _$Settings {
         ..persistQueue = AppDefaults.persistQueue
         ..keepScreenAwake = AppDefaults.keepScreenAwake
         ..forceHighRefreshRate = AppDefaults.forceHighRefreshRate
+        ..likeCelebrationAnimation = AppDefaults.likeCelebrationAnimation
         ..globalEqualizerGains = _createDefaultGains();
       await DbService.isar.writeTxn(() async {
         await DbService.isar.appSettings.put(defaultSettings);
@@ -441,12 +454,17 @@ class Settings extends _$Settings {
       ..disableBlur = s.disableBlur
       ..alwaysBlurSheets = s.alwaysBlurSheets
       ..blurMusicBarPref = s.blurMusicBarPref
+      ..blurNavbar = s.blurNavbar
+      ..pillMusicBarPref = s.pillMusicBarPref
       ..frostedMusicBarPref = s.frostedMusicBarPref
       ..frostedNavbar = s.frostedNavbar
       ..musicBarStylePref = s.musicBarStylePref
+      ..appBlurStylePref = s.appBlurStylePref
+      ..playerBlurStylePref = s.playerBlurStylePref
       ..navbarStylePref = s.navbarStylePref
       ..newNavbar = s.newNavbar
       ..statusBarBlur = s.statusBarBlur
+      ..pageHeaderBlurPref = s.pageHeaderBlurPref
       ..playerDynamicBackground = s.playerDynamicBackground
       ..enableInternet = s.enableInternet
       ..downloadArtwork = s.downloadArtwork
@@ -535,6 +553,7 @@ class Settings extends _$Settings {
       ..statusBarBlurIntensity = s.statusBarBlurIntensity
       ..headerBlurIntensity = s.headerBlurIntensity
       ..musicBarBlurIntensity = s.musicBarBlurIntensity
+      ..navbarBlurIntensity = s.navbarBlurIntensity
       ..sheetBlurIntensity = s.sheetBlurIntensity
       ..playerBlurIntensity = s.playerBlurIntensity
       ..lyricsBlurIntensity = s.lyricsBlurIntensity
@@ -588,7 +607,10 @@ class Settings extends _$Settings {
       ..desktopUiScale = s.desktopUiScale
       ..lyricsFontScale = s.lyricsFontScale
       ..keepScreenAwake = s.keepScreenAwake
-      ..forceHighRefreshRate = s.forceHighRefreshRate;
+      ..forceHighRefreshRate = s.forceHighRefreshRate
+      ..likeCelebrationAnimation = s.likeCelebrationAnimation
+      ..showRemainingTime = s.showRemainingTime
+      ..fullAccentColors = s.fullAccentColors;
   }
 
   Future<void> updateLibraryFolders(List<String> folders) =>
@@ -669,8 +691,25 @@ class Settings extends _$Settings {
   Future<void> updatePlayerLyricLineTransition(String value) =>
       _update((s) => s..playerLyricLineTransition = value);
 
-  Future<void> updatePlayerStyle(String value) =>
-      _update((s) => s..playerStyle = value);
+  Future<void> updatePlayerStyle(String value) async {
+    // Vista and Immersive are one layout with the Immersive toggle off / on.
+    if (value == 'vista' || value == 'immersive') {
+      await ref
+          .read(animatedArtworkSettingsProvider.notifier)
+          .update((c) => c.copyWith(immersiveBackground: value == 'immersive'));
+    }
+    return _update((s) => s..playerStyle = value);
+  }
+
+  /// Sets the three lyrics background switches to one [LyricsBgKind].
+  Future<void> updateLyricsBackground(LyricsBgKind kind) => _update(
+    (s) => s
+      ..enableLyricsGradient =
+          kind == LyricsBgKind.accentGradient ||
+          kind == LyricsBgKind.artworkColors
+      ..ambientColorBackground = kind == LyricsBgKind.artworkColors
+      ..blurredArtworkForLyrics = kind == LyricsBgKind.blurredArtwork,
+  );
 
   Future<void> updateM3StyledIcons(bool value) =>
       _update((s) => s..m3StyledIcons = value);
@@ -728,11 +767,19 @@ class Settings extends _$Settings {
   Future<void> updateEnableLyricsGradient(bool value) =>
       _update((s) => s..enableLyricsGradient = value);
 
-  Future<void> updateAnimatePlayerGradient(bool value) =>
-      _update((s) => s..animatePlayerGradient = value);
+  // Turning an animated gradient on also turns Dynamic Accent Color on, so
+  // it moves in the song's colours; it can be switched off again.
+  Future<void> updateAnimatePlayerGradient(bool value) => _update(
+    (s) => s
+      ..animatePlayerGradient = value
+      ..dynamicAccentColor = value || s.dynamicAccentColor,
+  );
 
-  Future<void> updateAnimateBackgroundGradient(bool value) =>
-      _update((s) => s..animateBackgroundGradient = value);
+  Future<void> updateAnimateBackgroundGradient(bool value) => _update(
+    (s) => s
+      ..animateBackgroundGradient = value
+      ..dynamicAccentColor = value || s.dynamicAccentColor,
+  );
 
   Future<void> updateEnableSlideGesture(bool value) =>
       _update((s) => s..enableSlideGesture = value);
@@ -876,17 +923,32 @@ class Settings extends _$Settings {
   Future<void> updateFrostedMusicBar(bool value) =>
       _update((s) => s..frostedMusicBarPref = value);
 
-  Future<void> updateBlurMusicBar(bool value) =>
-      _update((s) => s..blurMusicBarPref = value);
+  Future<void> updateBlurMusicBar(bool value) => _update(
+    (s) => s
+      ..blurMusicBarPref = value
+      ..frostedMusicBarPref = value ? s.frostedMusicBarPref : false,
+  );
+
+  Future<void> updateBlurNavbar(bool value) =>
+      _update((s) => s..blurNavbar = value);
+
+  Future<void> updatePillMusicBar(bool value) =>
+      _update((s) => s..pillMusicBarPref = value);
 
   Future<void> updateNewNavbar(bool value) =>
       _update((s) => s..newNavbar = value);
 
+  Future<void> updateClassicNavbar(bool value) =>
+      _update((s) => s..newNavbar = !value);
+
   Future<void> updateFrostedNavbar(bool value) =>
       _update((s) => s..frostedNavbar = value);
 
-  Future<void> updateMusicBarStyle(String value) =>
-      _update((s) => s..musicBarStylePref = value);
+  Future<void> updateMusicBarStyle(String value) => _update(
+    (s) => s
+      ..musicBarStylePref = value
+      ..pillMusicBarPref = value != 'bare',
+  );
 
   Future<void> updateNavbarStyle(String value) => _update(
     (s) => s
@@ -897,6 +959,9 @@ class Settings extends _$Settings {
   Future<void> updateStatusBarBlur(bool value) =>
       _update((s) => s..statusBarBlur = value);
 
+  Future<void> updatePageHeaderBlur(bool value) =>
+      _update((s) => s..pageHeaderBlurPref = value);
+
   Future<void> updatePlayerDynamicBackground(bool value) =>
       _update((s) => s..playerDynamicBackground = value);
 
@@ -906,20 +971,43 @@ class Settings extends _$Settings {
   Future<void> updateAudioFocus(bool enabled) =>
       _update((s) => s..audioFocus = enabled);
 
+  /// Leaving Dynamic Theming: back to the default accent (white) when the
+  /// accent is not one of the manual swatches.
+  static void _resetArtAccent(AppSettings s) {
+    const allowedColors = [
+      AppDefaults.accentColor,
+      0xFF41C25E,
+      0xFFF7EAA6,
+      0xFF448AFF,
+    ]; // White, Green, Yellow, Blue Accent
+    if (!allowedColors.contains(s.accentColor)) {
+      s.accentColor = AppDefaults.accentColor;
+    }
+  }
+
+  /// Dynamic Theming's background card: one of Pure Black, Dark, Blur
+  /// (Dynamic Theming on) or Gradient, saved in the settings it replaced.
+  Future<void> updateAppBackground(AppBackgroundMode mode) => _update((s) {
+    final blur = mode == AppBackgroundMode.blur;
+    if (s.enableDynamicTheming && !blur) _resetArtAccent(s);
+    s
+      ..enableDynamicTheming = blur
+      ..keepBackgroundGradient = mode == AppBackgroundMode.gradient;
+    if (mode == AppBackgroundMode.pureBlack) s.darkTheme = true;
+    if (mode == AppBackgroundMode.dark) s.darkTheme = false;
+    return s;
+  });
+
+  /// Null: Classic (Theme) / the style's own blur (Now Playing).
+  Future<void> updateAppBlurStyle(String? value) =>
+      _update((s) => s..appBlurStylePref = value);
+
+  Future<void> updatePlayerBlurStyle(String? value) =>
+      _update((s) => s..playerBlurStylePref = value);
+
   Future<void> updateDynamicTheming(bool enabled) => _update((s) {
     s.enableDynamicTheming = enabled;
-    if (!enabled) {
-      // If dynamic theming is disabled, ensure accent color resets to default Green (0xFF41C25E)
-      // if the current color is not one of the manual selection options.
-      const allowedColors = [
-        0xFF41C25E,
-        0xFFF7EAA6,
-        0xFF448AFF,
-      ]; // Green, Yellow, Blue Accent
-      if (!allowedColors.contains(s.accentColor)) {
-        s.accentColor = 0xFF41C25E;
-      }
-    }
+    if (!enabled) _resetArtAccent(s);
     return s;
   });
 
@@ -1056,6 +1144,9 @@ class Settings extends _$Settings {
   Future<void> updateMusicBarBlurIntensity(double value) =>
       _update((s) => s..musicBarBlurIntensity = value);
 
+  Future<void> updateNavbarBlurIntensity(double value) =>
+      _update((s) => s..navbarBlurIntensity = value);
+
   Future<void> updateSheetBlurIntensity(double value) =>
       _update((s) => s..sheetBlurIntensity = value);
 
@@ -1170,4 +1261,13 @@ class Settings extends _$Settings {
     }
     await _update((s) => s..forceHighRefreshRate = value);
   }
+
+  Future<void> updateLikeCelebrationAnimation(bool value) =>
+      _update((s) => s..likeCelebrationAnimation = value);
+
+  Future<void> updateShowRemainingTime(bool value) =>
+      _update((s) => s..showRemainingTime = value);
+
+  Future<void> updateFullAccentColors(bool value) =>
+      _update((s) => s..fullAccentColors = value);
 }

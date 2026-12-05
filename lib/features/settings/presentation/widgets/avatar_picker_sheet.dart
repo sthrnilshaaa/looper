@@ -7,6 +7,8 @@ import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:looper_player/ui/widgets/common/selected_avatar.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 void showAvatarPickerSheet(BuildContext context) {
   showModalBottomSheet(
     context: context,
@@ -44,7 +46,7 @@ class _AvatarPickerSheetContent extends ConsumerWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpacing.s20),
           avatars.when(
             data: (assets) => GridView.count(
               crossAxisCount: 3,
@@ -71,12 +73,12 @@ class _AvatarPickerSheetContent extends ConsumerWidget {
                   .toList(),
             ),
             loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
+              padding: EdgeInsets.symmetric(vertical: AppSpacing.s24),
               child: Center(child: CircularProgressIndicator()),
             ),
             error: (_, _) => const SizedBox.shrink(),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.s12),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(
@@ -125,11 +127,11 @@ class _AvatarOption extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(AppRadius.xxl),
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(AppRadius.xxl),
           border: Border.all(
             color: isSelected
                 ? Theme.of(context).colorScheme.primary
@@ -137,7 +139,7 @@ class _AvatarOption extends StatelessWidget {
             width: isSelected ? 2 : 1,
           ),
         ),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.s16),
         // A wide (logo-style) avatar uses the tile's whole width.
         child: LayoutBuilder(
           builder: (context, constraints) => Center(

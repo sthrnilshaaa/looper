@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
@@ -8,8 +11,14 @@ import 'package:looper_player/core/theme/theme_provider.dart';
 import 'package:looper_player/core/utils/ui_scale_steps.dart';
 import 'package:looper_player/core/utils/artwork_colors.dart' show boostChroma;
 import 'package:looper_player/features/playback/presentation/widgets/lyrics/advanced_lyric_line/advanced_lyric_line.dart'
-    show activeLyricsColor, AdvancedLyricLine, inactiveLyricsOpacity;
+    show
+        activeLyricsColor,
+        activeLyricsIsWhite,
+        AdvancedLyricLine,
+        inactiveLyricsOpacity;
+import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
+import 'package:looper_player/features/settings/domain/settings_visibility.dart';
 import 'package:looper_player/l10n/app_localizations.dart';
 import '../../settings_widgets.dart';
 import '../../settings_dialogs.dart';
@@ -19,12 +28,14 @@ import '../../artwork_visualizer_sheet.dart';
 import '../../progress_bar_style_sheet.dart';
 import '../../quality_badge_sheet.dart';
 import 'package:looper_player/features/settings/domain/artwork_visualizer_style.dart';
-import 'package:looper_player/features/playback/presentation/widgets/lyrics/lyrics_scale.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/ui/android/player/expanded/player_style_picker.dart';
+import 'package:looper_player/ui/android/player/expanded/styled_player_layout.dart'
+    show ArtBlurStyle;
 import 'package:looper_player/ui/android/player/lyrics/lyrics_screen_style.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_style_picker.dart';
 import 'package:looper_player/ui/android/shell/bar_styles.dart';
+import 'package:looper_player/core/theme/app_tokens.dart';
 export 'blur_intensity_sliders.dart';
 export 'darkness_sliders.dart';
 export 'package:looper_player/features/playback/presentation/widgets/lyrics/advanced_lyric_line/advanced_lyric_line.dart'

@@ -26,6 +26,7 @@ import 'package:looper_player/ui/widgets/player/player_background_switcher.dart'
 import 'package:looper_player/ui/widgets/player/animated_play_pause_icon.dart';
 import 'package:looper_player/core/utils/responsive.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
+import 'package:looper_player/core/utils/music_bar_motion_log.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'package:looper_player/ui/android/widgets/queue_bottom_sheet.dart';
 import 'package:looper_player/ui/widgets/player/premium_progress_bar.dart';
@@ -63,6 +64,7 @@ import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/services/screen_awake.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
 export 'position_reporter.dart';
 export 'player_backgrounds.dart';
 
@@ -110,7 +112,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
     super.initState();
     _dismissController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 250),
+      duration: AppDurations.medium1,
     );
     // Warms DeviceAudioInfo.cached so the quality dialog opens at its
     // final size even if the fetch on tap runs slow.
@@ -197,7 +199,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
   void _animateDragBack() {
     final start = _verticalDragOffset;
     final animation = Tween<double>(begin: start, end: 0.0).animate(
-      CurvedAnimation(parent: _dismissController, curve: Curves.easeOutCubic),
+      CurvedAnimation(parent: _dismissController, curve: AppCurves.standard),
     );
     animation.addListener(() {
       setState(() {
@@ -280,11 +282,12 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
         : settings.musicDarkness;
     final motionSettings = ref.watch(animatedArtworkSettingsProvider);
     // Immersive: portrait shows the art full width at the top (motion art
-    // when the song has it); the background stays as without it.
-    final immersive =
-        motionSettings.immersiveBackground &&
-        motionSettings.mode != AnimatedArtworkMode.never;
+    // when the song has it); the background stays as without it. Its own
+    // setting: on with animated artwork off too (then the still cover).
+    final immersive = motionSettings.immersiveBackground;
     final showArtBackground = useBlur && song.artPath != null;
+    final classicBlur =
+        playerBlurOverride(ref, ArtBlurStyle.classic) ?? ArtBlurStyle.classic;
 
     // Landscape uses the styled Figma layout for every player style
     // (StyledLandscapeLayout); portrait keeps the original single column.
@@ -371,7 +374,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             PremiumSection(
-              borderRadius: BorderRadius.circular(32),
+              borderRadius: BorderRadius.circular(AppRadius.x5l),
               width: 48,
               showShadow: false,
               height: 48,
@@ -413,21 +416,15 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                         AppHaptics.light();
                         showQualityDetailsSheet(context, song);
                       },
-                      // The badge's top margin sits out here so the hero's
-                      // rect is exactly the visible pill.
                       child: Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Hero(
-                          tag: qualityBadgeHeroTag,
-                          // Grows into the details dialog's card and back.
-                          child: QualityBadge(
-                            info: qualityInfo,
-                            style: QualityBadgeStyle.fromSettings(settings),
-                            suspectFake: QualityCheckService.isSuspect(
-                              QualityCheckService.cachedSync(song.path),
-                            ),
-                            margin: EdgeInsets.zero,
+                        padding: const EdgeInsets.only(top: AppSpacing.s6),
+                        child: QualityBadge(
+                          info: qualityInfo,
+                          style: QualityBadgeStyle.fromSettings(settings),
+                          suspectFake: QualityCheckService.isSuspect(
+                            QualityCheckService.cachedSync(song.path),
                           ),
+                          margin: EdgeInsets.zero,
                         ),
                       ),
                     ),
@@ -508,7 +505,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                   backgroundColor: Colors.transparent,
                   showBorder: false,
                   onTap: () => _showMoreOptionsBottomSheet(context, ref),
-                  borderRadius: BorderRadius.circular(32),
+                  borderRadius: BorderRadius.circular(AppRadius.x5l),
 
                   child: iconChild,
                 );
@@ -611,7 +608,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                       ),
                     ),
                   ),
-                  // const SizedBox(height: 2),
+                  // const SizedBox(height: AppSpacing.s2),
                   buildHero(
                     tag: 'song_artist',
                     flightShuttleBuilder:
@@ -709,13 +706,14 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                     .bump();
                               }
 
-                              await ref
-                                  .read(appNavigationProvider.notifier)
-                                  .showArtistNamed(
-                                    artistName,
-                                    subtitle: l10n.artists,
-                                    fallbackArt: song.artPath,
-                                  );
+                              final navigation = ref.read(
+                                appNavigationProvider.notifier,
+                              );
+                              await navigation.showArtistNamed(
+                                artistName,
+                                subtitle: l10n.artists,
+                                fallbackArt: song.artPath,
+                              );
                               if (!context.mounted) return;
                             }
                             if (!enableSlide) {
@@ -813,10 +811,10 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
             PremiumSection(
               heroTag: 'player_prev_btn',
               borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(40),
-                bottomLeft: Radius.circular(40),
-                topRight: Radius.circular(12),
-                bottomRight: Radius.circular(12),
+                topLeft: Radius.circular(AppRadius.x7l),
+                bottomLeft: Radius.circular(AppRadius.x7l),
+                topRight: Radius.circular(AppRadius.lg),
+                bottomRight: Radius.circular(AppRadius.lg),
               ),
               height: height,
               showShadow: false,
@@ -844,7 +842,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                 },
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: AppSpacing.s6),
             // Play/Pause
             Consumer(
               builder: (context, ref, child) {
@@ -856,7 +854,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                 );
                 return PremiumSection(
                   heroTag: 'player_play_pause_btn',
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
                   height: height,
                   showShadow: false,
                   useBlur: useBlur,
@@ -903,15 +901,15 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                 );
               },
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: AppSpacing.s6),
             // Next
             PremiumSection(
               heroTag: 'player_next_btn',
               borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(12),
-                bottomLeft: Radius.circular(12),
-                topRight: Radius.circular(40),
-                bottomRight: Radius.circular(40),
+                topLeft: Radius.circular(AppRadius.lg),
+                bottomLeft: Radius.circular(AppRadius.lg),
+                topRight: Radius.circular(AppRadius.x7l),
+                bottomRight: Radius.circular(AppRadius.x7l),
               ),
               height: height,
               useBlur: useBlur,
@@ -974,10 +972,10 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                       Container(
                         decoration: BoxDecoration(
                           color: Colors.white.withOpacity(0.04),
-                          borderRadius: BorderRadius.circular(32),
+                          borderRadius: BorderRadius.circular(AppRadius.x5l),
                         ),
                         child: Padding(
-                          padding: const EdgeInsets.all(6),
+                          padding: const EdgeInsets.all(AppSpacing.s6),
 
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -998,7 +996,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                     // forceTransparent: true,
                                     animate: true,
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 20,
+                                      horizontal: AppSpacing.s20,
                                     ),
                                     backgroundColor: isShuffle
                                         ? Colors.white.withOpacity(0.06)
@@ -1010,7 +1008,9 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                           .read(playbackProvider.notifier)
                                           .toggleShuffle();
                                     },
-                                    borderRadius: BorderRadius.circular(32),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.x5l,
+                                    ),
                                     child: SvgPicture.asset(
                                       AppIcons.shuffle,
                                       colorFilter: ColorFilter.mode(
@@ -1029,7 +1029,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                   );
                                 },
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: AppSpacing.s4),
                               // Repeat
                               Consumer(
                                 builder: (context, ref, child) {
@@ -1048,7 +1048,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                     // forceTransparent: true,
                                     animate: true,
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 18,
+                                      horizontal: AppSpacing.s18,
                                     ),
                                     backgroundColor:
                                         repeatMode == RepeatMode.off
@@ -1061,7 +1061,9 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                           .read(playbackProvider.notifier)
                                           .nextRepeatMode();
                                     },
-                                    borderRadius: BorderRadius.circular(32),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.x5l,
+                                    ),
                                     child: SvgPicture.asset(
                                       repeatMode == RepeatMode.off
                                           ? AppIcons.repeat
@@ -1093,15 +1095,15 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                       ),
                       // Minimum gap so the two pill groups never touch when
                       // the row is tight (spaceBetween adds any spare width).
-                      const SizedBox(width: 2),
+                      const SizedBox(width: AppSpacing.s2),
                       // Next Up + Lyrics
                       Container(
                         decoration: BoxDecoration(
                           color: Colors.white.withOpacity(0.04),
-                          borderRadius: BorderRadius.circular(32),
+                          borderRadius: BorderRadius.circular(AppRadius.x5l),
                         ),
                         child: Padding(
-                          padding: const EdgeInsets.all(6),
+                          padding: const EdgeInsets.all(AppSpacing.s6),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -1116,7 +1118,9 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                 showBorder: false,
                                 forceNoBlur: true,
                                 padding: EdgeInsets.symmetric(
-                                  horizontal: showLabels ? 16 : 12,
+                                  horizontal: showLabels
+                                      ? AppSpacing.s16
+                                      : AppSpacing.s12,
                                 ),
                                 onTap: () {
                                   AppHaptics.medium();
@@ -1129,7 +1133,9 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                         const QueueBottomSheet(),
                                   );
                                 },
-                                borderRadius: BorderRadius.circular(22),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.xxl,
+                                ),
                                 backgroundColor: Colors.white.withOpacity(0.06),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -1148,7 +1154,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                           .s,
                                     ),
                                     if (showLabels) ...[
-                                      const SizedBox(width: 8),
+                                      const SizedBox(width: AppSpacing.s8),
                                       Text(
                                         l10n.nextUp,
                                         style: AppFonts.jostStyle(
@@ -1161,7 +1167,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: AppSpacing.s4),
                               // Lyrics
                               PremiumSection(
                                 heroTag: 'nav_morph_3',
@@ -1174,10 +1180,14 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                 forceNoBlur: true,
                                 backgroundColor: Colors.white.withOpacity(0.06),
                                 padding: EdgeInsets.symmetric(
-                                  horizontal: showLabels ? 16 : 12,
+                                  horizontal: showLabels
+                                      ? AppSpacing.s16
+                                      : AppSpacing.s12,
                                 ),
                                 onTap: () => _showLyrics(context),
-                                borderRadius: BorderRadius.circular(22),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.xxl,
+                                ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -1195,7 +1205,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                           .s,
                                     ),
                                     if (showLabels) ...[
-                                      const SizedBox(width: 8),
+                                      const SizedBox(width: AppSpacing.s8),
                                       Text(
                                         l10n.lyrics,
                                         style: AppFonts.jostStyle(
@@ -1297,7 +1307,16 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
             Column(
               children: [
                 fadeWithSlide(
-                  scaled(buildTopBar(const EdgeInsets.fromLTRB(16, 8, 16, 0))),
+                  scaled(
+                    buildTopBar(
+                      const EdgeInsets.fromLTRB(
+                        AppSpacing.s16,
+                        AppSpacing.s8,
+                        AppSpacing.s16,
+                        0,
+                      ),
+                    ),
+                  ),
                   FluidSectionMotion.topBar,
                 ),
                 const Spacer(),
@@ -1374,22 +1393,11 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                 child: showArtBackground
                     ? SizedBox.expand(
                         // Same key across songs: the art crossfades itself.
-                        key: const ValueKey('art'),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            BlurredBackgroundArt(
-                              song: song,
-                              zoom: 1.08,
-                              motion: false,
-                              crossfade: true,
-                            ),
-                            ColoredBox(
-                              color: Colors.black.withValues(
-                                alpha: musicDarkness,
-                              ),
-                            ),
-                          ],
+                        key: ValueKey(('art', classicBlur)),
+                        child: ArtBlurBackground(
+                          song: song,
+                          style: classicBlur,
+                          darkness: musicDarkness,
                         ),
                       )
                     : settings.enablePlayerGradient
@@ -1469,7 +1477,14 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                     capWidth(
                       fadeWithSlide(
                         scaled(
-                          buildTopBar(const EdgeInsets.fromLTRB(16, 8, 16, 0)),
+                          buildTopBar(
+                            const EdgeInsets.fromLTRB(
+                              AppSpacing.s16,
+                              AppSpacing.s8,
+                              AppSpacing.s16,
+                              0,
+                            ),
+                          ),
                         ),
                         FluidSectionMotion.topBar,
                       ),
@@ -1481,7 +1496,9 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                     Expanded(
                       child: capWidth(
                         Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 20 * k),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: AppSpacing.s20 * k,
+                          ),
                           child: !settings.playerLyricLine
                               ? LayoutBuilder(
                                   builder: (context, box) => Center(
@@ -1506,7 +1523,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                       duration: const Duration(
                                         milliseconds: 320,
                                       ),
-                                      curve: Curves.easeOutCubic,
+                                      curve: AppCurves.standard,
                                       builder: (context, reveal, _) => LayoutBuilder(
                                         builder: (context, box) {
                                           final room =
@@ -1590,12 +1607,12 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                               buildSongInfo(32),
                               FluidSectionMotion.songInfo,
                             ),
-                          const SizedBox(height: 32),
+                          const SizedBox(height: AppSpacing.s32),
                           fadeWithSlide(
                             buildSeekBar(28),
                             FluidSectionMotion.seekBar,
                           ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: AppSpacing.s24),
                           fadeWithSlide(
                             buildTransportRow(
                               height: 80,
@@ -1603,7 +1620,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                             ),
                             FluidSectionMotion.transportRow,
                           ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: AppSpacing.s24),
                           fadeWithSlide(
                             settings.segmentedUtilityButtons
                                 ? SegmentedUtilityRow(
@@ -1615,7 +1632,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                 : buildUtilityRow(24),
                             FluidSectionMotion.utilityRow,
                           ),
-                          const SizedBox(height: 32),
+                          const SizedBox(height: AppSpacing.s32),
                         ],
                       ),
                     ),
@@ -1631,7 +1648,15 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
         ? child
         : GestureDetector(
             onVerticalDragEnd: (details) {
-              if (details.primaryVelocity! > 300) {
+              final v = details.primaryVelocity ?? 0.0;
+              // TODO(temp): remove temporary musicbar motion capture.
+              MusicBarMotionLog.logInstantAction(
+                kind: 'classic_expanded_drag_close',
+                outcome: v > 300 ? 'collapse' : 'stay',
+                startProgress: 1.0,
+                velocity: v,
+              );
+              if (v > 300) {
                 AppHaptics.medium();
                 Navigator.of(context).pop();
               }

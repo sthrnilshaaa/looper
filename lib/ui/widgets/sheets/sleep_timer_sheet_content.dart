@@ -1,5 +1,6 @@
+import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
@@ -9,6 +10,8 @@ import 'package:looper_player/ui/android/widgets/premium_section.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
+
+import 'package:looper_player/core/theme/app_tokens.dart';
 
 void showSleepTimerBottomSheet(BuildContext context, WidgetRef ref) {
   showModalBottomSheet(
@@ -58,13 +61,18 @@ class _SleepTimerSheetContentState
     // Blur wins over Pure Black, as in AppBottomSheetContainer.
     final sheetBg = useBlur
         ? Colors.black.withValues(alpha: 0.6)
-        : (isPureBlack ? Colors.black : const Color(0xFF1E1E1E));
+        : (isPureBlack ? Colors.black : AppColors.grey1E);
 
     Widget sheetContent = Container(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s24,
+        AppSpacing.s15,
+        AppSpacing.s24,
+        AppSpacing.s32,
+      ),
       decoration: BoxDecoration(
         color: sheetBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: AppRadius.sheetTop,
         border: Border.all(
           color: isPureBlack
               ? Colors.white10
@@ -77,21 +85,12 @@ class _SleepTimerSheetContentState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
+            const SheetDragHandle(),
+            const SizedBox(height: AppSpacing.s20),
             Row(
               children: [
                 Icon(LucideIcons.timer, color: accentColor, size: 24),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.s12),
                 Text(
                   l10n.sleepTimer,
                   style: AppFonts.jostStyle(
@@ -102,7 +101,7 @@ class _SleepTimerSheetContentState
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.s8),
             Text(
               isSleepTimerActive
                   ? (sleepTimerDurationRemaining != null
@@ -124,7 +123,7 @@ class _SleepTimerSheetContentState
                 color: isSleepTimerActive ? accentColor : Colors.white54,
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.s24),
             ..._buildSection(
               title: l10n.stopByTime,
               valueLabel: l10n.minutesShort(_customMinutes),
@@ -142,7 +141,7 @@ class _SleepTimerSheetContentState
                   ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.s24),
             ..._buildSection(
               title: l10n.stopBySongCount,
               valueLabel: l10n.songsCountTitle(_customSongs),
@@ -160,7 +159,7 @@ class _SleepTimerSheetContentState
                   ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.s24),
             if (isSleepTimerActive)
               ElevatedButton.icon(
                 onPressed: () {
@@ -179,9 +178,9 @@ class _SleepTimerSheetContentState
                   elevation: 0,
                   side: const BorderSide(color: Colors.redAccent, width: 1),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppRadius.xl),
                   ),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.s16),
                 ),
               ),
           ],
@@ -193,11 +192,8 @@ class _SleepTimerSheetContentState
       final blurSigma = settings.sheetBlurSigma;
       return RepaintBoundary(
         child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-            child: sheetContent,
-          ),
+          borderRadius: AppRadius.sheetTop,
+          child: SheetBackdropBlur(sigma: blurSigma, child: sheetContent),
         ),
       );
     }
@@ -227,7 +223,9 @@ class _SleepTimerSheetContentState
       icon: Icon(icon, color: Colors.white70),
       style: IconButton.styleFrom(
         backgroundColor: Colors.white10,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
       ),
     );
 
@@ -241,10 +239,13 @@ class _SleepTimerSheetContentState
           letterSpacing: 1.5,
         ),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: AppSpacing.s12),
       PremiumSection(
-        borderRadius: BorderRadius.circular(16),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.s16,
+          vertical: AppSpacing.s12,
+        ),
         useExpanded: false,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -252,7 +253,7 @@ class _SleepTimerSheetContentState
             Row(
               children: [
                 stepButton(LucideIcons.minus, onMinus),
-                const SizedBox(width: 16),
+                const SizedBox(width: AppSpacing.s16),
                 Text(
                   valueLabel,
                   style: AppFonts.jostStyle(
@@ -261,7 +262,7 @@ class _SleepTimerSheetContentState
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: AppSpacing.s16),
                 stepButton(LucideIcons.plus, onPlus),
               ],
             ),
@@ -278,11 +279,11 @@ class _SleepTimerSheetContentState
                 backgroundColor: accentColor,
                 foregroundColor: Colors.black,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
                 ),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
+                  horizontal: AppSpacing.s20,
+                  vertical: AppSpacing.s12,
                 ),
               ),
               child: Text(
@@ -293,7 +294,7 @@ class _SleepTimerSheetContentState
           ],
         ),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: AppSpacing.s12),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         physics: const LooperScrollPhysics(),
@@ -317,15 +318,18 @@ class _SleepTimerSheetContentState
     required VoidCallback onTap,
   }) {
     return Container(
-      margin: const EdgeInsets.only(right: 8),
+      margin: const EdgeInsets.only(right: AppSpacing.s8),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         child: Material(
           color: Colors.white.withValues(alpha: 0.06),
           child: InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s16,
+                vertical: AppSpacing.s10,
+              ),
               child: Text(
                 label,
                 style: AppFonts.jostStyle(

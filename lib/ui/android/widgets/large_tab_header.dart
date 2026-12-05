@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/providers/navigation_provider.dart';
-import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/ui/android/shell/bar_styles.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
+import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/features/settings/presentation/screens/account_view.dart'
     show headerProfilePhoto;
 
-/// Two-line tab title ("All / Songs", "Your / Library") with round search
-/// and account buttons on the right.
+/// Two-line tab title ("All / Songs", "Your / Library") with a round
+/// account button on the right.
 class LargeTabHeader extends ConsumerWidget {
   final String eyebrow;
   final String title;
@@ -45,7 +46,12 @@ class LargeTabHeader extends ConsumerWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 20, 16),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s24,
+        AppSpacing.s20,
+        AppSpacing.s20,
+        AppSpacing.s16,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -86,7 +92,7 @@ class LargeTabHeader extends ConsumerWidget {
               tooltip: MaterialLocalizations.of(context).searchFieldLabel,
               onTap: () => go(NavItem.search),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: AppSpacing.s6),
           ],
           RoundIconButton(
             icon: Icons.person_rounded,
@@ -140,16 +146,19 @@ class RoundIconButton extends StatelessWidget {
 /// The app bar's fade over a list below a [LargeTabHeader]: it shows only
 /// once the list has scrolled, so rows at rest are never dimmed, and then
 /// softens the edge the rows scroll under.
-class TabHeaderFade extends StatefulWidget {
+class TabHeaderFade extends ConsumerStatefulWidget {
   final Widget child;
 
   const TabHeaderFade({super.key, required this.child});
 
   @override
-  State<TabHeaderFade> createState() => _TabHeaderFadeState();
+  ConsumerState<TabHeaderFade> createState() => _TabHeaderFadeState();
 }
 
-class _TabHeaderFadeState extends State<TabHeaderFade> {
+class _TabHeaderFadeState extends ConsumerState<TabHeaderFade> {
+  static const _stops = [0.0, 0.3, 0.5, 0.7, 0.88, 1.0];
+  static const _fade = [1.0, 1.0, 0.7, 0.3, 0.08, 0.0];
+
   final _scrolled = ValueNotifier(false);
 
   @override
@@ -167,6 +176,16 @@ class _TabHeaderFadeState extends State<TabHeaderFade> {
 
   @override
   Widget build(BuildContext context) {
+    // Blur / Gradient tab backgrounds show through the tab: a surface-colour
+    // fade drew a black band over them.
+    final seeThrough = ref.watch(
+      settingsProvider.select(
+        (s) => s.enableDynamicTheming || s.keepBackgroundGradient,
+      ),
+    );
+    // shortcut: no fade over Blur / Gradient backgrounds (a ShaderMask of
+    // the rows washed the list grey on device); rows end at a clean edge.
+    if (seeThrough) return widget.child;
     final surface = Theme.of(context).colorScheme.surface;
     return Stack(
       children: [
@@ -184,7 +203,7 @@ class _TabHeaderFadeState extends State<TabHeaderFade> {
               valueListenable: _scrolled,
               builder: (context, scrolled, child) => AnimatedOpacity(
                 opacity: scrolled ? 1 : 0,
-                duration: const Duration(milliseconds: 180),
+                duration: AppDurations.short4,
                 child: child,
               ),
               child: DecoratedBox(
@@ -196,14 +215,9 @@ class _TabHeaderFadeState extends State<TabHeaderFade> {
                     // black, then an eased fade: a plain linear ramp left a
                     // visible line where it met the header.
                     colors: [
-                      surface,
-                      surface,
-                      surface.withValues(alpha: 0.7),
-                      surface.withValues(alpha: 0.3),
-                      surface.withValues(alpha: 0.08),
-                      surface.withValues(alpha: 0),
+                      for (final f in _fade) surface.withValues(alpha: f),
                     ],
-                    stops: const [0, 0.3, 0.5, 0.7, 0.88, 1],
+                    stops: _stops,
                   ),
                 ),
               ),

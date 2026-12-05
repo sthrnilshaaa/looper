@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import 'package:looper_player/core/utils/motion.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 /// One frame of a scroll-driven stage, derived only from the scroll offset,
 /// so scrolling back plays every phase exactly in reverse.
 @immutable
@@ -43,8 +45,8 @@ class StagePhase {
     final double sp = (offset / length).clamp(0.0, 1.0);
     final double fade = ((sp - 0.4) / 0.6).clamp(0.0, 1.0);
     return StagePhase(
-      scale: 1 - (1 - endScale) * Curves.easeOutCubic.transform(sp),
-      opacity: 1 - Curves.easeInCubic.transform(fade),
+      scale: 1 - (1 - endScale) * AppCurves.standard.transform(sp),
+      opacity: 1 - AppCurves.exit.transform(fade),
       dy: offset.clamp(0.0, length) * lag,
     );
   }

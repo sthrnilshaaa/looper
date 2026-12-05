@@ -40,7 +40,7 @@ final class AppThemeProvider extends $NotifierProvider<AppTheme, ThemeState> {
   }
 }
 
-String _$appThemeHash() => r'7ebf77a9620a5f3d59c58bfae30671e6f7531dc7';
+String _$appThemeHash() => r'4f0de1b31a8baec4b6b489b1755e7d69fabac492';
 
 abstract class _$AppTheme extends $Notifier<ThemeState> {
   ThemeState build();

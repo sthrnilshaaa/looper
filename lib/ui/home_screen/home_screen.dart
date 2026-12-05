@@ -578,15 +578,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Settings list beside the selected category; one column when narrow.
   Widget _settingsPage(NavigationState nav, AppLocalizations l10n) {
     final inCategory = nav.activeItem == NavItem.settingsCategory;
-    return SettingsCardTint(
-      glass: ref.watch(
-        settingsProvider.select(
-          (s) => s.enableDynamicTheming || s.keepBackgroundGradient,
-        ),
-      ),
-      child: SetupBackground(
-        color: Colors.transparent,
-        child: LayoutBuilder(
+    return SetupBackground(
+      color: Colors.transparent,
+      child: LayoutBuilder(
           builder: (context, constraints) {
             if (constraints.maxWidth < 760) {
               return Center(
@@ -614,14 +608,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   children: [
                     SizedBox(
                       width: (constraints.maxWidth * 0.36).clamp(320.0, 420.0),
-                      child: SettingsView(selectedCategoryId: id),
+                      child: const SettingsView(),
                     ),
                     Expanded(
                       child: SettingsCategoryScreen(
                         key: ValueKey(id),
                         categoryId: id,
                         title: title,
-                        showBack: false,
                       ),
                     ),
                   ],
@@ -630,8 +623,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             );
           },
         ),
-      ),
-    );
+      );
   }
 
   Widget _buildEmptyState(BuildContext context, AppLocalizations l10n) {

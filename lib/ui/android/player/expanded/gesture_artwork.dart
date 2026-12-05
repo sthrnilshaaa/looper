@@ -1,6 +1,6 @@
 import 'dart:ui' show ImageFilter;
 import 'package:looper_player/ui/android/shell/music_bar/fluid_player_motion.dart'
-    show kFluidHandoff;
+    show kFluidHandoff, FluidSideSwipeRecognizer;
 import 'package:looper_player/ui/android/player/lyrics/lyrics_route.dart';
 import 'dart:io';
 
@@ -24,6 +24,8 @@ import 'package:looper_player/core/providers/player_expand_provider.dart';
 
 import 'android_expanded_player.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
+
+import 'package:looper_player/core/theme/app_tokens.dart';
 
 class GestureArtworkWithFeedback extends ConsumerStatefulWidget {
   final Song song;
@@ -96,7 +98,7 @@ class _GestureArtworkWithFeedbackState
     );
     _fadeAnimation = CurvedAnimation(
       parent: _fadeController,
-      curve: Curves.easeOut,
+      curve: AppCurves.easeOut,
     );
     // Unbounded: its value is the cover's offset in px.
     _snapController = AnimationController.unbounded(vsync: this);
@@ -204,22 +206,11 @@ class _GestureArtworkWithFeedbackState
     final repeatMode = ref.watch(playbackProvider.select((s) => s.repeatMode));
     final currentIdx = queue.indexWhere((s) => s.path == widget.song.path);
 
-    Song? nextSong;
-    Song? prevSong;
-
-    if (currentIdx != -1) {
-      if (currentIdx + 1 < queue.length) {
-        nextSong = queue[currentIdx + 1];
-      } else if (repeatMode == RepeatMode.all && queue.isNotEmpty) {
-        nextSong = queue[0];
-      }
-
-      if (currentIdx - 1 >= 0) {
-        prevSong = queue[currentIdx - 1];
-      } else if (repeatMode == RepeatMode.all && queue.isNotEmpty) {
-        prevSong = queue[queue.length - 1];
-      }
-    }
+    final (Song? prevSong, Song? nextSong) = queueNeighbours(
+      queue,
+      repeatMode,
+      currentIdx,
+    );
 
     // Swipe distances and decode size follow the artwork's own width: the full
     // window width in portrait (unchanged), but in landscape the artwork is a
@@ -237,7 +228,7 @@ class _GestureArtworkWithFeedbackState
 
     final artworkSwitcher = Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         // No hairline in Fluid mode: the morphing art has none, so it showed
         // up as an outline popping in at the handoff.
         border: enableSlide
@@ -256,7 +247,7 @@ class _GestureArtworkWithFeedbackState
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         child: Hero(
           tag: 'album_art',
           flightShuttleBuilder: artworkFlightShuttle,
@@ -264,8 +255,8 @@ class _GestureArtworkWithFeedbackState
             duration: animate
                 ? const Duration(milliseconds: 320)
                 : Duration.zero,
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
+            switchInCurve: AppCurves.standard,
+            switchOutCurve: AppCurves.exit,
             layoutBuilder:
                 (Widget? currentChild, List<Widget> previousChildren) {
                   return Stack(
@@ -365,7 +356,7 @@ class _GestureArtworkWithFeedbackState
       return OptimizedImage(
         imagePath: art != null && !art.startsWith('http') ? art : null,
         imageUrl: art != null && art.startsWith('http') ? art : null,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         fit: BoxFit.cover,
         cacheWidth: isLandscape
             ? computedCacheWidth
@@ -376,284 +367,301 @@ class _GestureArtworkWithFeedbackState
     final Widget? nextCard = neighbourCard(nextSong);
     final Widget? prevCard = neighbourCard(prevSong);
 
-    return GestureDetector(
-      onTap: widget.onTap,
-      onDoubleTapDown: (details) {
-        final box = context.findRenderObject() as RenderBox?;
-        if (box == null) return;
-        final localPos = box.globalToLocal(details.globalPosition);
-        final isLeft = localPos.dx < box.size.width / 2;
+    // Diagonal swipe-downs go to the Fluid Player's close, not to a skip.
+    return RawGestureDetector(
+      gestures: {
+        FluidSideSwipeRecognizer:
+            GestureRecognizerFactoryWithHandlers<FluidSideSwipeRecognizer>(
+              () => FluidSideSwipeRecognizer(debugOwner: this),
+              (r) => r
+                ..onStart = (_) {
+                  // Catch a cover that is still settling: continue from where it is.
+                  _snapController.stop();
+                  _fingerOffset = _dragOffset;
+                }
+                ..onUpdate = (details) {
+                  _fingerOffset += details.delta.dx;
+                  // No song on that side: the cover resists like the end of a list.
+                  final bool blocked =
+                      (_fingerOffset < 0 && nextSong == null) ||
+                      (_fingerOffset > 0 && prevSong == null);
+                  _dragOffset = blocked
+                      ? _fingerOffset.sign *
+                            rubberBand(_fingerOffset.abs(), slideExtent * 0.18)
+                      : _fingerOffset;
+                }
+                ..onEnd = (details) {
+                  final double velocity = details.velocity.pixelsPerSecond.dx;
+                  // Decide by where the throw would carry the cover, so a short fast
+                  // flick and a long slow drag both work.
+                  final double projected = _dragOffset + velocity * 0.15;
+                  final double threshold = slideExtent * 0.3;
+                  final double out = slideExtent + _gap;
 
-        if (isLeft) {
-          ref.read(playbackProvider.notifier).seekRelative(-10);
-          _triggerFeedback('rewind');
-        } else {
-          ref.read(playbackProvider.notifier).seekRelative(10);
-          _triggerFeedback('forward');
-        }
-      },
-      onHorizontalDragStart: (_) {
-        // Catch a cover that is still settling: continue from where it is.
-        _snapController.stop();
-        _fingerOffset = _dragOffset;
-      },
-      onHorizontalDragUpdate: (details) {
-        _fingerOffset += details.delta.dx;
-        // No song on that side: the cover resists like the end of a list.
-        final bool blocked =
-            (_fingerOffset < 0 && nextSong == null) ||
-            (_fingerOffset > 0 && prevSong == null);
-        _dragOffset = blocked
-            ? _fingerOffset.sign *
-                  rubberBand(_fingerOffset.abs(), slideExtent * 0.18)
-            : _fingerOffset;
-      },
-      onHorizontalDragEnd: (details) {
-        final double velocity = details.velocity.pixelsPerSecond.dx;
-        // Decide by where the throw would carry the cover, so a short fast
-        // flick and a long slow drag both work.
-        final double projected = _dragOffset + velocity * 0.15;
-        final double threshold = slideExtent * 0.3;
-        final double out = slideExtent + _gap;
-
-        if (projected < -threshold && nextSong != null) {
-          setState(() {
-            _isNext = true;
-            _isSwipeTriggered = true;
-          });
-          AppHaptics.medium();
-          _slideTo(-out, velocity: velocity).then((_) {
-            ref.read(playbackProvider.notifier).skipNext();
-          });
-        } else if (projected > threshold && prevSong != null) {
-          setState(() {
-            _isNext = false;
-            _isSwipeTriggered = true;
-          });
-          AppHaptics.medium();
-          _slideTo(out, velocity: velocity).then((_) {
-            ref.read(playbackProvider.notifier).skipPrevious(force: true);
-          });
-        } else {
-          _slideTo(0.0, velocity: velocity);
-        }
-      },
-      onHorizontalDragCancel: () => _slideTo(0.0),
-      // Hidden while the Fluid Player's morphing art stands in for it. Only
-      // this wrapper follows the expand progress; the artwork below is built
-      // once per real change.
-      child: ValueListenableBuilder<double>(
-        valueListenable: ref.watch(playerExpandProgressProvider),
-        builder: (context, expandProgress, child) {
-          final double opacity = !enableSlide || expandProgress >= kFluidHandoff
-              ? 1.0
-              : 0.0;
-          return Opacity(opacity: opacity, child: child);
-        },
-        child: AnimatedPadding(
-          duration: animate ? const Duration(milliseconds: 350) : Duration.zero,
-          curve: Curves.easeInOutCubic,
-          padding: EdgeInsets.all(targetPadding),
-          // The music-reactive effect (Artwork visualizer setting) sits
-          // outside the carousel frame so its glow/ring can reach past the
-          // cover; it steps aside while the cover is being swiped.
-          child: ValueListenableBuilder<bool>(
-            valueListenable: _swiping,
-            builder: (context, swiping, child) => ArtworkVisualizer(
-              artPath: widget.song.artPath,
-              suspended: swiping,
-              child: child!,
+                  if (projected < -threshold && nextSong != null) {
+                    setState(() {
+                      _isNext = true;
+                      _isSwipeTriggered = true;
+                    });
+                    AppHaptics.medium();
+                    _slideTo(-out, velocity: velocity).then((_) {
+                      ref.read(playbackProvider.notifier).skipNext();
+                    });
+                  } else if (projected > threshold && prevSong != null) {
+                    setState(() {
+                      _isNext = false;
+                      _isSwipeTriggered = true;
+                    });
+                    AppHaptics.medium();
+                    _slideTo(out, velocity: velocity).then((_) {
+                      ref
+                          .read(playbackProvider.notifier)
+                          .skipPrevious(force: true);
+                    });
+                  } else {
+                    _slideTo(0.0, velocity: velocity);
+                  }
+                }
+                ..onCancel = () {
+                  _slideTo(0.0);
+                },
             ),
-            child: _ArtCarouselFrame(
-              clip: isLandscape,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // Neighbour cover sliding in (flat horizontal slide).
-                  Positioned.fill(
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: _drag,
-                      builder: (context, offset, _) {
-                        final Widget? card = offset < 0
-                            ? nextCard
-                            : (offset > 0 ? prevCard : null);
-                        if (card == null || offset.abs() <= 1.0) {
-                          return const SizedBox.shrink();
-                        }
-                        return Transform.translate(
-                          offset: Offset(
-                            offset < 0
-                                ? offset + slideExtent + _gap
-                                : offset - slideExtent - _gap,
-                            0,
-                          ),
+      },
+      child: GestureDetector(
+        onTap: widget.onTap,
+        onDoubleTapDown: (details) {
+          final box = context.findRenderObject() as RenderBox?;
+          if (box == null) return;
+          final localPos = box.globalToLocal(details.globalPosition);
+          final isLeft = localPos.dx < box.size.width / 2;
+
+          if (isLeft) {
+            ref.read(playbackProvider.notifier).seekRelative(-10);
+            _triggerFeedback('rewind');
+          } else {
+            ref.read(playbackProvider.notifier).seekRelative(10);
+            _triggerFeedback('forward');
+          }
+        },
+        // Hidden while the Fluid Player's morphing art stands in for it. Only
+        // this wrapper follows the expand progress; the artwork below is built
+        // once per real change.
+        child: ValueListenableBuilder<double>(
+          valueListenable: ref.watch(playerExpandProgressProvider),
+          builder: (context, expandProgress, child) {
+            final double opacity =
+                !enableSlide || expandProgress >= kFluidHandoff ? 1.0 : 0.0;
+            return Opacity(opacity: opacity, child: child);
+          },
+          child: AnimatedPadding(
+            duration: animate
+                ? const Duration(milliseconds: 350)
+                : Duration.zero,
+            curve: AppCurves.inOutCubic,
+            padding: EdgeInsets.all(targetPadding),
+            // The music-reactive effect (Artwork visualizer setting) sits
+            // outside the carousel frame so its glow/ring can reach past the
+            // cover; it steps aside while the cover is being swiped.
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _swiping,
+              builder: (context, swiping, child) => ArtworkVisualizer(
+                artPath: widget.song.artPath,
+                suspended: swiping,
+                child: child!,
+              ),
+              child: _ArtCarouselFrame(
+                clip: isLandscape,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // Neighbour cover sliding in (flat horizontal slide).
+                    Positioned.fill(
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _drag,
+                        builder: (context, offset, _) {
+                          final Widget? card = offset < 0
+                              ? nextCard
+                              : (offset > 0 ? prevCard : null);
+                          if (card == null || offset.abs() <= 1.0) {
+                            return const SizedBox.shrink();
+                          }
+                          return Transform.translate(
+                            offset: Offset(
+                              offset < 0
+                                  ? offset + slideExtent + _gap
+                                  : offset - slideExtent - _gap,
+                              0,
+                            ),
+                            child: Transform.scale(
+                              scale: 0.95 + 0.05 * _swipeProgress(slideExtent),
+                              // Sharpens as it lands (see the active cover).
+                              child: _swipeBlur(
+                                1 - _swipeProgress(slideExtent),
+                                card,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+
+                    // Active cover, following the finger. Dips slightly as it
+                    // travels, so the incoming cover reads as taking its place.
+                    Positioned.fill(
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _drag,
+                        builder: (context, offset, child) => Transform.translate(
+                          offset: Offset(offset, 0),
                           child: Transform.scale(
-                            scale: 0.95 + 0.05 * _swipeProgress(slideExtent),
-                            // Sharpens as it lands (see the active cover).
+                            scale: 1.0 - 0.05 * _swipeProgress(slideExtent),
+                            // Blurs as it leaves, so a swipe reads as motion
+                            // rather than a flash of two sharp covers.
                             child: _swipeBlur(
-                              1 - _swipeProgress(slideExtent),
-                              card,
+                              _swipeProgress(slideExtent),
+                              child!,
                             ),
                           ),
-                        );
-                      },
+                        ),
+                        child: artworkSwitcher,
+                      ),
                     ),
-                  ),
+                    // Feedback Overlay
+                    if (_feedbackType != null)
+                      Positioned.fill(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                          child: AnimatedBuilder(
+                            animation: _fadeAnimation,
+                            builder: (context, child) {
+                              final progress = _fadeAnimation.value;
+                              final opacity = (1.0 - progress).clamp(0.0, 1.0);
+                              final scale = 0.8 + (progress * 0.3);
 
-                  // Active cover, following the finger. Dips slightly as it
-                  // travels, so the incoming cover reads as taking its place.
-                  Positioned.fill(
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: _drag,
-                      builder: (context, offset, child) => Transform.translate(
-                        offset: Offset(offset, 0),
-                        child: Transform.scale(
-                          scale: 1.0 - 0.05 * _swipeProgress(slideExtent),
-                          // Blurs as it leaves, so a swipe reads as motion
-                          // rather than a flash of two sharp covers.
-                          child: _swipeBlur(
-                            _swipeProgress(slideExtent),
-                            child!,
+                              Widget feedbackChild;
+                              Alignment alignment = Alignment.center;
+
+                              switch (_feedbackType) {
+                                case 'rewind':
+                                  alignment = const Alignment(-0.5, 0.0);
+                                  feedbackChild = Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.replay_10_rounded,
+                                        color: Colors.white,
+                                        size: 48,
+                                      ),
+                                      const SizedBox(height: AppSpacing.s6),
+                                      Text(
+                                        '-10s',
+                                        style: AppFonts.jostStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                  break;
+                                case 'forward':
+                                  alignment = const Alignment(0.5, 0.0);
+                                  feedbackChild = Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.forward_10_rounded,
+                                        color: Colors.white,
+                                        size: 48,
+                                      ),
+                                      const SizedBox(height: AppSpacing.s6),
+                                      Text(
+                                        '+10s',
+                                        style: AppFonts.jostStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                  break;
+                                case 'next':
+                                  feedbackChild = Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.skip_next_rounded,
+                                        color: Colors.white,
+                                        size: 48,
+                                      ),
+                                      const SizedBox(height: AppSpacing.s6),
+                                      Text(
+                                        l10n.nextLabel,
+                                        style: AppFonts.jostStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                  break;
+                                case 'previous':
+                                  feedbackChild = Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.skip_previous_rounded,
+                                        color: Colors.white,
+                                        size: 48,
+                                      ),
+                                      const SizedBox(height: AppSpacing.s6),
+                                      Text(
+                                        l10n.previousLabel,
+                                        style: AppFonts.jostStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                  break;
+                                default:
+                                  feedbackChild = const SizedBox.shrink();
+                              }
+
+                              return Container(
+                                color: Colors.black.withValues(
+                                  alpha: 0.35 * opacity,
+                                ),
+                                alignment: alignment,
+                                child: Opacity(
+                                  opacity: opacity,
+                                  child: Transform.scale(
+                                    scale: scale,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: AppSpacing.s16,
+                                        vertical: AppSpacing.s12,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black45,
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.xl,
+                                        ),
+                                      ),
+                                      child: feedbackChild,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ),
                       ),
-                      child: artworkSwitcher,
-                    ),
-                  ),
-                  // Feedback Overlay
-                  if (_feedbackType != null)
-                    Positioned.fill(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: AnimatedBuilder(
-                          animation: _fadeAnimation,
-                          builder: (context, child) {
-                            final progress = _fadeAnimation.value;
-                            final opacity = (1.0 - progress).clamp(0.0, 1.0);
-                            final scale = 0.8 + (progress * 0.3);
-
-                            Widget feedbackChild;
-                            Alignment alignment = Alignment.center;
-
-                            switch (_feedbackType) {
-                              case 'rewind':
-                                alignment = const Alignment(-0.5, 0.0);
-                                feedbackChild = Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.replay_10_rounded,
-                                      color: Colors.white,
-                                      size: 48,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      '-10s',
-                                      style: AppFonts.jostStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
-                                );
-                                break;
-                              case 'forward':
-                                alignment = const Alignment(0.5, 0.0);
-                                feedbackChild = Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.forward_10_rounded,
-                                      color: Colors.white,
-                                      size: 48,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      '+10s',
-                                      style: AppFonts.jostStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
-                                );
-                                break;
-                              case 'next':
-                                feedbackChild = Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.skip_next_rounded,
-                                      color: Colors.white,
-                                      size: 48,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      l10n.nextLabel,
-                                      style: AppFonts.jostStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
-                                );
-                                break;
-                              case 'previous':
-                                feedbackChild = Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.skip_previous_rounded,
-                                      color: Colors.white,
-                                      size: 48,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      l10n.previousLabel,
-                                      style: AppFonts.jostStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
-                                );
-                                break;
-                              default:
-                                feedbackChild = const SizedBox.shrink();
-                            }
-
-                            return Container(
-                              color: Colors.black.withValues(
-                                alpha: 0.35 * opacity,
-                              ),
-                              alignment: alignment,
-                              child: Opacity(
-                                opacity: opacity,
-                                child: Transform.scale(
-                                  scale: scale,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 12,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black45,
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                    child: feedbackChild,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -674,7 +682,7 @@ class _ArtCarouselFrame extends StatelessWidget {
     if (!clip) return child;
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.4),
@@ -684,7 +692,10 @@ class _ArtCarouselFrame extends StatelessWidget {
           ),
         ],
       ),
-      child: ClipRRect(borderRadius: BorderRadius.circular(12), child: child),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: child,
+      ),
     );
   }
 }
@@ -697,4 +708,20 @@ Widget _swipeBlur(double amount, Widget child) {
     imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
     child: child,
   );
+}
+
+/// The songs either side of [index] in [queue], wrapping with repeat-all.
+/// Shared by the classic and styled cover swipes.
+(Song?, Song?) queueNeighbours(
+  List<Song> queue,
+  RepeatMode repeatMode,
+  int index,
+) {
+  if (index < 0 || queue.isEmpty) return (null, null);
+  final bool wrap = repeatMode == RepeatMode.all;
+  final Song? prev = index > 0 ? queue[index - 1] : (wrap ? queue.last : null);
+  final Song? next = index + 1 < queue.length
+      ? queue[index + 1]
+      : (wrap ? queue.first : null);
+  return (prev, next);
 }

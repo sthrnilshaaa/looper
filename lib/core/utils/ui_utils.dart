@@ -37,6 +37,22 @@ class UiUtils {
     }
     return '$minutes:$seconds';
   }
+
+  /// Formats either the total [duration] or the remaining time (`-MM:SS`)
+  /// based on [showRemaining].
+  static String formatTotalOrRemaining(
+    Duration position,
+    Duration duration, {
+    required bool showRemaining,
+    bool showHours = false,
+  }) {
+    if (!showRemaining) {
+      return formatPlaybackDuration(duration, showHours: showHours);
+    }
+    final remaining = duration - position;
+    final safeRemaining = remaining.isNegative ? Duration.zero : remaining;
+    return '-${formatPlaybackDuration(safeRemaining, showHours: showHours || duration.inHours > 0)}';
+  }
 }
 
 extension UiScalingExtension on num {

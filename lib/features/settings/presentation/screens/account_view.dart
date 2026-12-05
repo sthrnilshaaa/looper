@@ -14,7 +14,6 @@ import 'package:looper_player/core/providers/navigation_provider.dart';
 import 'package:looper_player/core/providers/providers.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
-import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/features/analyze/presentation/providers/analyze_notifier.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
@@ -27,9 +26,17 @@ import 'package:looper_player/ui/widgets/common/scrolling_text.dart';
 const kAccountCard = Color(0xFF161616);
 const _lime = Color(0xFFC0E200);
 
-/// Name greeted on the Account screen: the user's own, else a neutral default.
-String accountDisplayName(AppSettings s, AppLocalizations l10n) =>
-    s.userName.isNotEmpty ? s.userName : l10n.accountDefaultName;
+/// Name greeted on the Account screen: the user's own, else the signed-in
+/// Google account's first name, else a neutral default.
+String accountDisplayName(
+  AppSettings s,
+  AppLocalizations l10n, [
+  String? accountName,
+]) {
+  if (s.userName.isNotEmpty) return s.userName;
+  final first = accountName?.trim().split(' ').first ?? '';
+  return first.isEmpty ? l10n.accountDefaultName : first;
+}
 
 /// Lets the user pick any image as their profile photo. The file is copied
 /// into app support storage so it survives the source being moved/deleted.
@@ -37,19 +44,40 @@ Future<void> pickProfilePhoto(WidgetRef ref) async {
   try {
     final picked = (await FilePicker.pickFile(type: FileType.image))?.path;
     if (picked == null) return;
-    final dir = Directory(
-      p.join((await getApplicationSupportDirectory()).path, 'profile'),
-    );
-    if (dir.existsSync()) dir.deleteSync(recursive: true);
-    dir.createSync(recursive: true);
-    // New name per pick so Image.file doesn't serve the old cached photo.
-    final dest = p.join(
-      dir.path,
-      'photo_${DateTime.now().millisecondsSinceEpoch}${p.extension(picked)}',
-    );
+    final dest = await _newProfilePhotoPath(p.extension(picked));
     await File(picked).copy(dest);
     await ref.read(settingsProvider.notifier).updateUserPhotoPath(dest);
   } catch (_) {}
+}
+
+/// A fresh file path for the profile photo, the old one cleared away.
+Future<String> _newProfilePhotoPath(String extension) async {
+  final dir = Directory(
+    p.join((await getApplicationSupportDirectory()).path, 'profile'),
+  );
+  if (dir.existsSync()) dir.deleteSync(recursive: true);
+  dir.createSync(recursive: true);
+  // New name per pick so Image.file doesn't serve the old cached photo.
+  return p.join(
+    dir.path,
+    'photo_${DateTime.now().millisecondsSinceEpoch}$extension',
+  );
+}
+
+/// Downloads [url] (the signed-in account's photo) and makes it the
+/// profile photo, as if the user had picked it.
+Future<void> saveProfilePhotoFromUrl(Settings settings, String url) async {
+  final client = HttpClient();
+  try {
+    final response = await (await client.getUrl(Uri.parse(url))).close();
+    final type = response.headers.contentType?.primaryType;
+    if (response.statusCode != 200 || type != 'image') return;
+    final dest = await _newProfilePhotoPath('.jpg');
+    await response.pipe(File(dest).openWrite());
+    await settings.updateUserPhotoPath(dest);
+  } finally {
+    client.close();
+  }
 }
 
 Future<void> removeProfilePhoto(WidgetRef ref) async {
@@ -291,7 +319,52 @@ class AccountView extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 24),
-                const AccountSummary(),
+                const _HeroCard(),
+                const SizedBox(height: 17),
+                SizedBox(
+                  height: 128,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 144,
+                        child: _StatCard(
+                          label: '${l10n.accountViewStats} >',
+                          onTap: () => nav.setItem(NavItem.analyze),
+                          child: const _TodayListening(),
+                        ),
+                      ),
+                      const SizedBox(width: 15),
+                      Expanded(
+                        flex: 198,
+                        child: _StatCard(
+                          label: '${l10n.accountVersionAbout} >',
+                          onTap: () => nav.showSettingsCategory(
+                            id: 'about',
+                            title: l10n.catAbout,
+                          ),
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: FittedBox(
+                                  child: Text(
+                                    ref.watch(appVersionProvider).value ?? '',
+                                    style: _big,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 18),
+                              SvgPicture.asset(
+                                SettingsIcons.forward,
+                                width: 38,
+                                height: 27,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 26),
                 Padding(
                   padding: const EdgeInsets.only(left: 1, bottom: 12),
@@ -328,70 +401,6 @@ class AccountView extends ConsumerWidget {
   }
 }
 
-/// Greeting card plus today's listening and version cards.
-class AccountSummary extends ConsumerWidget {
-  const AccountSummary({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context)!;
-    final nav = ref.read(appNavigationProvider.notifier);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _HeroCard(),
-        const SizedBox(height: 17),
-        SizedBox(
-          height: 128,
-          child: Row(
-            children: [
-              Expanded(
-                flex: 144,
-                child: _StatCard(
-                  label: '${l10n.accountViewStats} >',
-                  onTap: () => nav.setItem(NavItem.analyze),
-                  child: const _TodayListening(),
-                ),
-              ),
-              const SizedBox(width: 15),
-              Expanded(
-                flex: 198,
-                child: _StatCard(
-                  label: '${l10n.accountVersionAbout} >',
-                  onTap: () => nav.showSettingsCategory(
-                    id: 'about',
-                    title: l10n.catAbout,
-                    replace: UiUtils.isDesktop,
-                  ),
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: FittedBox(
-                          child: Text(
-                            ref.watch(appVersionProvider).value ?? '',
-                            style: _big,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 18),
-                      SvgPicture.asset(
-                        SettingsIcons.forward,
-                        width: 38,
-                        height: 27,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 final _big = AppFonts.jostStyle(
   color: Colors.white,
   fontSize: 40,
@@ -416,16 +425,20 @@ class _HeroCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final name = accountDisplayName(ref.watch(settingsProvider), l10n);
+    final name = accountDisplayName(
+      ref.watch(settingsProvider),
+      l10n,
+      null,
+    );
     final tag = '${l10n.accountLooperTag(name)} • ';
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: Container(
         height: 128,
-        color: SettingsCardTint.of(context, kAccountCard),
+        color: kAccountCard,
         child: Stack(
           children: [
-            // Faint "Looper Player" watermark tiled behind the greeting.
+            // Faint "Looper Music" watermark tiled behind the greeting.
             Positioned.fill(
               child: OverflowBox(
                 maxWidth: 600,
@@ -438,7 +451,7 @@ class _HeroCard extends ConsumerWidget {
                     children: [
                       for (var i = 0; i < 40; i++)
                         Text(
-                          'Looper Player',
+                          'Looper Music',
                           style: AppFonts.jostStyle(
                             color: Colors.white.withValues(alpha: 0.02),
                             fontSize: 16,
@@ -579,7 +592,7 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: SettingsCardTint.of(context, kAccountCard),
+      color: kAccountCard,
       borderRadius: BorderRadius.circular(10),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -623,7 +636,7 @@ class _NavRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: SettingsCardTint.of(context, kAccountCard),
+      color: kAccountCard,
       borderRadius: BorderRadius.circular(10),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

@@ -28,7 +28,7 @@ List<Widget> animatedArtworkTiles(
     if (artworkOn) ...[
       const _AnimateAlbumCoverTile(),
       // Studio follows the Immersive toggle too (its edge-to-edge artwork).
-      if (classic || studio) const _ImmersiveBackgroundTile(),
+      if (classic || studio) const ImmersiveBackgroundTile(),
       if (classic) const _AmbientGlowTile(),
     ],
   ];
@@ -128,8 +128,8 @@ class _AnimateAlbumCoverTile extends ConsumerWidget {
   }
 }
 
-class _ImmersiveBackgroundTile extends ConsumerWidget {
-  const _ImmersiveBackgroundTile();
+class ImmersiveBackgroundTile extends ConsumerWidget {
+  const ImmersiveBackgroundTile({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

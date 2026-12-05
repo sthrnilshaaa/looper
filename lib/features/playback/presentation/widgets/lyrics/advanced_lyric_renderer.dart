@@ -28,6 +28,8 @@ import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_screen_style.dart';
 
+import 'package:looper_player/core/theme/app_tokens.dart';
+
 class AdvancedLyricRenderer extends ConsumerStatefulWidget {
   final List<LyricLine> lines;
   final LyricsSyncMode mode;
@@ -623,8 +625,7 @@ class _AdvancedLyricRendererState extends ConsumerState<AdvancedLyricRenderer>
                 0,
                 widget.lines.length - 1,
               );
-              final List<int> indices =
-                  screenStyle == LyricsScreenStyle.bigtype
+              final List<int> indices = screenStyle == LyricsScreenStyle.bigtype
                   ? [cur, if (cur + 1 < widget.lines.length) cur + 1]
                   : [
                       if (cur - 1 >= 0) cur - 1,
@@ -647,14 +648,15 @@ class _AdvancedLyricRendererState extends ConsumerState<AdvancedLyricRenderer>
                       children: [
                         for (final idx in indices)
                           Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.s7,
+                            ),
                             child: AdvancedLyricLine(
                               line: widget.lines[idx],
                               mode: widget.mode,
                               previewStyle: widget.previewStyle,
                               isActive: idx == cur,
-                              held:
-                                  idx != cur && idx == _anchorIndexOf(cur),
+                              held: idx != cur && idx == _anchorIndexOf(cur),
                               distance: (idx - cur).abs(),
                               synced: widget.synced,
                               fontScale: _effectiveFontScale,
@@ -691,143 +693,146 @@ class _AdvancedLyricRendererState extends ConsumerState<AdvancedLyricRenderer>
             }
 
             return ListView.builder(
-            controller: _scrollController,
-            physics: const LooperScrollPhysics(),
-            itemCount: widget.lines.length + 1,
-            padding: EdgeInsets.only(
-              top: 60.s,
-              // Enough room below the last line for it to reach the anchor
-              // like every other line.
-              bottom: math.max(
-                widget.bottomPadding ??
-                    ((Platform.isAndroid || Platform.isIOS) ? 120.s : 400.s),
-                constraints.maxHeight * 0.8,
+              controller: _scrollController,
+              physics: const LooperScrollPhysics(),
+              itemCount: widget.lines.length + 1,
+              padding: EdgeInsets.only(
+                top: 60.s,
+                // Enough room below the last line for it to reach the anchor
+                // like every other line.
+                bottom: math.max(
+                  widget.bottomPadding ??
+                      ((Platform.isAndroid || Platform.isIOS) ? 120.s : 400.s),
+                  constraints.maxHeight * 0.8,
+                ),
+                left: widget.horizontalPadding ?? 24.s,
+                right: widget.horizontalPadding ?? 24.s,
               ),
-              left: widget.horizontalPadding ?? 24.s,
-              right: widget.horizontalPadding ?? 24.s,
-            ),
-            itemBuilder: (context, index) {
-              if (index == widget.lines.length) {
-                final source = ref.watch(
-                  lyricsProvider.select((s) => s.source),
-                );
-                if (source == null || source.isEmpty) {
-                  return const SizedBox.shrink();
-                }
+              itemBuilder: (context, index) {
+                if (index == widget.lines.length) {
+                  final source = ref.watch(
+                    lyricsProvider.select((s) => s.source),
+                  );
+                  if (source == null || source.isEmpty) {
+                    return const SizedBox.shrink();
+                  }
 
-                String displaySource = source.toUpperCase();
-                if (source == 'local') {
-                  displaySource = context.l10n.lyricsSourceLocalFile;
-                }
-                if (source == 'embedded') {
-                  displaySource = context.l10n.lyricsSourceEmbedded;
-                }
+                  String displaySource = source.toUpperCase();
+                  if (source == 'local') {
+                    displaySource = context.l10n.lyricsSourceLocalFile;
+                  }
+                  if (source == 'embedded') {
+                    displaySource = context.l10n.lyricsSourceEmbedded;
+                  }
 
-                return Padding(
-                  padding: const EdgeInsets.only(top: 24.0, bottom: 48.0),
-                  child: Opacity(
-                    opacity: 0.35,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          LucideIcons.scroll,
-                          size: 10.s,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          context.l10n.lyricsProvidedBy(displaySource),
-                          style: AppFonts.jostStyle(
-                            fontSize: 10.ts,
+                  return Padding(
+                    padding: const EdgeInsets.only(
+                      top: AppSpacing.s24,
+                      bottom: 48.0,
+                    ),
+                    child: Opacity(
+                      opacity: 0.35,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            LucideIcons.scroll,
+                            size: 10.s,
                             color: Colors.white,
-                            fontWeight: FontWeight.w300,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: AppSpacing.s6),
+                          Text(
+                            context.l10n.lyricsProvidedBy(displaySource),
+                            style: AppFonts.jostStyle(
+                              fontSize: 10.ts,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w300,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                final line = widget.lines[index];
+                final isActive = index == _currentLineIndex;
+                final pairHead = _anchorIndexOf(_currentLineIndex);
+
+                // Assign or retrieve key for this line
+                final key = _lineKeys.putIfAbsent(index, () => GlobalKey());
+
+                final Widget row = Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.s7),
+                  child: LyricsFollowOffset(
+                    motion: _followMotion,
+                    index: index,
+                    child: AdvancedLyricLine(
+                      line: line,
+                      mode: widget.mode,
+                      previewStyle: widget.previewStyle,
+                      isActive: isActive,
+                      held: !isActive && index == pairHead,
+                      // While the user scrolls around on their own, every
+                      // line stays readable; the fade is for following.
+                      distance: browsing || _currentLineIndex < 0
+                          ? 1
+                          : math.min(
+                              (index - _currentLineIndex).abs(),
+                              (index - pairHead).abs(),
+                            ),
+                      synced: widget.synced,
+                      fontScale: _effectiveFontScale,
+                      isSelected: selection.contains(index),
+                      selectionActive: selection.isActive,
+                      onTap: () {
+                        // While picking lines for the share card, tapping extends
+                        // (or shrinks) the selection instead of seeking.
+                        if (selection.isActive) {
+                          AppHaptics.selection();
+                          ref
+                              .read(lyricsSelectionProvider.notifier)
+                              .extendTo(index);
+                        } else if (widget.synced) {
+                          _tappedIndex = index;
+                          _tappedAt = DateTime.now();
+                          _updateActiveLine(line.startTime);
+                          widget.onSeek(line.startTime);
+                        }
+                      },
+                      onLongPress: () {
+                        AppHaptics.medium();
+                        ref
+                            .read(lyricsSelectionProvider.notifier)
+                            .startSelection(index);
+                      },
                     ),
                   ),
                 );
-              }
 
-              final line = widget.lines[index];
-              final isActive = index == _currentLineIndex;
-              final pairHead = _anchorIndexOf(_currentLineIndex);
-
-              // Assign or retrieve key for this line
-              final key = _lineKeys.putIfAbsent(index, () => GlobalKey());
-
-              final Widget row = Padding(
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                child: LyricsFollowOffset(
-                  motion: _followMotion,
-                  index: index,
-                  child: AdvancedLyricLine(
-                    line: line,
-                    mode: widget.mode,
-                    previewStyle: widget.previewStyle,
-                    isActive: isActive,
-                    held: !isActive && index == pairHead,
-                    // While the user scrolls around on their own, every
-                    // line stays readable; the fade is for following.
-                    distance: browsing || _currentLineIndex < 0
-                        ? 1
-                        : math.min(
-                            (index - _currentLineIndex).abs(),
-                            (index - pairHead).abs(),
-                          ),
-                    synced: widget.synced,
-                    fontScale: _effectiveFontScale,
-                    isSelected: selection.contains(index),
-                    selectionActive: selection.isActive,
-                    onTap: () {
-                      // While picking lines for the share card, tapping extends
-                      // (or shrinks) the selection instead of seeking.
-                      if (selection.isActive) {
-                        AppHaptics.selection();
-                        ref
-                            .read(lyricsSelectionProvider.notifier)
-                            .extendTo(index);
-                      } else if (widget.synced) {
-                        _tappedIndex = index;
-                        _tappedAt = DateTime.now();
-                        _updateActiveLine(line.startTime);
-                        widget.onSeek(line.startTime);
-                      }
-                    },
-                    onLongPress: () {
-                      AppHaptics.medium();
-                      ref
-                          .read(lyricsSelectionProvider.notifier)
-                          .startSelection(index);
-                    },
+                // A music break ("♫") takes no room until it starts: upcoming
+                // breaks are collapsed and open up when they become current.
+                // The list rests on a line's top edge, so the opening only
+                // pushes the upcoming lines down - the current spot stays put.
+                if (!widget.synced ||
+                    !AdvancedLyricLine.isInstrumentalText(line.text)) {
+                  return KeyedSubtree(key: key, child: row);
+                }
+                return AnimatedSize(
+                  key: key,
+                  duration: Duration(
+                    milliseconds: Motion.reducedOf(context) ? 0 : 380,
                   ),
-                ),
-              );
-
-              // A music break ("♫") takes no room until it starts: upcoming
-              // breaks are collapsed and open up when they become current.
-              // The list rests on a line's top edge, so the opening only
-              // pushes the upcoming lines down - the current spot stays put.
-              if (!widget.synced ||
-                  !AdvancedLyricLine.isInstrumentalText(line.text)) {
-                return KeyedSubtree(key: key, child: row);
-              }
-              return AnimatedSize(
-                key: key,
-                duration: Duration(
-                  milliseconds: Motion.reducedOf(context) ? 0 : 380,
-                ),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.topCenter,
-                // The icon pops in while the row opens; don't cut its glow.
-                clipBehavior: Clip.none,
-                child: index > _currentLineIndex
-                    ? const SizedBox(width: double.infinity, height: 0)
-                    : row,
-              );
-            },
-          );
+                  curve: AppCurves.standard,
+                  alignment: Alignment.topCenter,
+                  // The icon pops in while the row opens; don't cut its glow.
+                  clipBehavior: Clip.none,
+                  child: index > _currentLineIndex
+                      ? const SizedBox(width: double.infinity, height: 0)
+                      : row,
+                );
+              },
+            );
           },
         ),
       ),

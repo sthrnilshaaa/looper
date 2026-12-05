@@ -1,5 +1,6 @@
+import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,8 @@ import 'package:looper_player/features/settings/presentation/providers/settings_
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/ui/widgets/common/app_loading_indicator.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import 'package:looper_player/core/theme/app_tokens.dart';
 
 /// The frame the metadata edit sheets (song, album) share: a draggable dark
 /// sheet with a grabber, an icon + [title] header, the caller's [children]
@@ -43,7 +46,7 @@ class EditSheetScaffold extends ConsumerWidget {
     Widget content = Container(
       decoration: const BoxDecoration(
         color: Color(0xFF121212),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+        borderRadius: AppRadius.sheetTop,
       ),
       child: DraggableScrollableSheet(
         initialChildSize: initialChildSize,
@@ -54,36 +57,36 @@ class EditSheetScaffold extends ConsumerWidget {
           children: [
             // Header bar
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s20,
+                AppSpacing.s15,
+                AppSpacing.s20,
+                0,
+              ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: AppSpacing.s16),
+                    child: SheetDragHandle(),
                   ),
                 ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(AppSpacing.s10),
                     decoration: BoxDecoration(
                       color: accentColor.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.xl),
                     ),
                     child: Icon(icon, color: accentColor, size: 22),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: AppSpacing.s14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -109,14 +112,19 @@ class EditSheetScaffold extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.s20),
             Expanded(
               child: ListView(
                 controller: scrollController,
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.s20,
+                  0,
+                  AppSpacing.s20,
+                  AppSpacing.s32,
+                ),
                 children: [
                   ...children,
-                  const SizedBox(height: 32),
+                  const SizedBox(height: AppSpacing.s32),
                   SizedBox(
                     width: double.infinity,
                     height: 56,
@@ -129,7 +137,7 @@ class EditSheetScaffold extends ConsumerWidget {
                           alpha: 0.4,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(AppRadius.xxl),
                         ),
                         elevation: 4,
                         shadowColor: accentColor.withValues(alpha: 0.4),
@@ -140,7 +148,7 @@ class EditSheetScaffold extends ConsumerWidget {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 const Icon(LucideIcons.check, size: 20),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: AppSpacing.s8),
                                 Text(
                                   l10n.saveChangesBtn,
                                   style: const TextStyle(
@@ -164,11 +172,8 @@ class EditSheetScaffold extends ConsumerWidget {
     if (settings.sheetShouldBlur) {
       final blurSigma = settings.sheetBlurSigma;
       content = ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-          child: content,
-        ),
+        borderRadius: AppRadius.sheetTop,
+        child: SheetBackdropBlur(sigma: blurSigma, child: content),
       );
     }
 
@@ -180,8 +185,8 @@ class EditSheetScaffold extends ConsumerWidget {
     // (and whichever field is focused, e.g. Lyrics near the bottom) stays
     // above the keyboard.
     return AnimatedPadding(
-      duration: const Duration(milliseconds: 100),
-      curve: Curves.easeOut,
+      duration: AppDurations.short2,
+      curve: AppCurves.easeOut,
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
@@ -227,14 +232,14 @@ class EditSheetArtwork extends StatelessWidget {
               width: size,
               height: size,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(AppRadius.xxxl),
                 border: Border.all(
                   color: accentColor.withValues(alpha: 0.4),
                   width: 2,
                 ),
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(AppRadius.xxl),
                 child: artPath.isNotEmpty
                     ? Image.file(
                         File(artPath),
@@ -255,7 +260,7 @@ class EditSheetArtwork extends StatelessWidget {
               right: 8,
               bottom: 8,
               child: Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(AppSpacing.s8),
                 decoration: BoxDecoration(
                   color: accentColor,
                   shape: BoxShape.circle,
@@ -344,13 +349,16 @@ class EditSheetField extends StatelessWidget {
       alignLabelWithHint: maxLines > 1,
       filled: true,
       fillColor: Colors.white.withValues(alpha: 0.05),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s16,
+        vertical: AppSpacing.s16,
+      ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
         borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
         borderSide: BorderSide(color: accentColor, width: 1.5),
       ),
     ),
