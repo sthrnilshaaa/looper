@@ -44,7 +44,7 @@ class LooperVersionTile extends ConsumerWidget {
     return ListTile(
       leading: const Icon(LucideIcons.info),
       title: Text(
-        'Looper Music',
+        'Looper Player',
         style: AppFonts.settingsStyle(
           color: Colors.white,
           fontWeight: FontWeight.w500,
@@ -126,7 +126,7 @@ class OpenSourceLicensesTile extends ConsumerWidget {
         Navigator.of(context, rootNavigator: true).push(
           MaterialPageRoute(
             builder: (context) => LicensePage(
-              applicationName: 'Looper Music',
+              applicationName: 'Looper Player',
               applicationVersion: versionAsync.value,
             ),
           ),
@@ -432,7 +432,6 @@ List<LyricsCredit> lyricsCredits(AppLocalizations l10n) => [
     ('Musixmatch', AppLinks.musixmatchWeb),
     ('Lyricify', AppLinks.lyricifyWeb),
     ('BetterLyrics', AppLinks.betterLyricsWeb),
-    ('SimpMusic', AppLinks.simpMusicWeb),
     ('PaxSenix', AppLinks.paxsenixWeb),
     ('Unison', AppLinks.unisonWeb),
     ('BiniLyrics', AppLinks.biniLyricsWeb),
@@ -453,29 +452,6 @@ List<LyricsCredit> lyricsCredits(AppLocalizations l10n) => [
     name: 'Morphe Patches',
     description: l10n.creditMorpheDesc,
     url: AppLinks.morphePatchesSource,
-  ),
-];
-
-List<LyricsCredit> onlineCredits(AppLocalizations l10n) => [
-  (
-    name: 'Inzx (nirmaleeswar30)',
-    description: 'Lyrics & animated artwork ideas (GPL-3.0)',
-    url: AppLinks.inzxSource,
-  ),
-  (
-    name: 'YouTube Music',
-    description: l10n.creditYouTubeMusicDesc,
-    url: AppLinks.youtubeMusicWeb,
-  ),
-  (
-    name: 'Koda (Ivorisnoob)',
-    description: l10n.creditKodaDesc,
-    url: AppLinks.kodaSource,
-  ),
-  (
-    name: 'yt-dlp',
-    description: l10n.creditYtDlpDesc,
-    url: AppLinks.ytDlpSource,
   ),
 ];
 
@@ -563,22 +539,6 @@ class LyricsCreditsSection extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-class OnlineCreditsSection extends StatelessWidget {
-  final Color accentColor;
-
-  const OnlineCreditsSection({super.key, required this.accentColor});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return LyricsCreditsSection(
-      accentColor: accentColor,
-      title: l10n.onlineCreditsTitle,
-      credits: onlineCredits(l10n),
     );
   }
 }
@@ -694,7 +654,7 @@ class AboutHeroCard extends ConsumerWidget {
           ),
           const SizedBox(width: AppSpacing.s3),
           Text(
-            'Looper Music',
+            'Looper Player',
             style: GoogleFonts.pixelifySans(
               fontSize: 16,
               height: 13 / 16,
@@ -1386,6 +1346,28 @@ class AboutStarstruckCard extends ConsumerWidget {
   }
 }
 
+/// Looper Music, the sibling app that plays online songs; opens its repo.
+class AboutLooperMusicCard extends StatelessWidget {
+  const AboutLooperMusicCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AboutActionCard(
+      label: 'Looper Music: Online Songs',
+      icon: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: Colors.white10,
+          borderRadius: BorderRadius.circular(AppRadius.ml),
+        ),
+        child: const Icon(LucideIcons.globe, size: 20, color: Colors.white),
+      ),
+      onTap: () => _openUrl(AppLinks.looperMusicRepo),
+    );
+  }
+}
+
 /// Ko-fi support link.
 class AboutKofiCard extends StatelessWidget {
   const AboutKofiCard({super.key});
@@ -1398,7 +1380,7 @@ class AboutKofiCard extends StatelessWidget {
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color:  kSettingsCard,
+          color: kSettingsCard,
           borderRadius: BorderRadius.circular(AppRadius.ml),
         ),
         child: SvgPicture.asset(

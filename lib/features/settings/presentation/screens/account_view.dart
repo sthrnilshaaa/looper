@@ -1,4 +1,5 @@
 import 'package:looper_player/ui/widgets/common/setup_kit.dart';
+
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -425,11 +426,7 @@ class _HeroCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final name = accountDisplayName(
-      ref.watch(settingsProvider),
-      l10n,
-      null,
-    );
+    final name = accountDisplayName(ref.watch(settingsProvider), l10n, null);
     final tag = '${l10n.accountLooperTag(name)} • ';
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
@@ -438,7 +435,7 @@ class _HeroCard extends ConsumerWidget {
         color: kAccountCard,
         child: Stack(
           children: [
-            // Faint "Looper Music" watermark tiled behind the greeting.
+            // Faint "Looper Player" watermark tiled behind the greeting.
             Positioned.fill(
               child: OverflowBox(
                 maxWidth: 600,
@@ -451,7 +448,7 @@ class _HeroCard extends ConsumerWidget {
                     children: [
                       for (var i = 0; i < 40; i++)
                         Text(
-                          'Looper Music',
+                          'Looper Player',
                           style: AppFonts.jostStyle(
                             color: Colors.white.withValues(alpha: 0.02),
                             fontSize: 16,

@@ -2,7 +2,9 @@ import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'package:looper_player/features/settings/presentation/widgets/tiles/animated_artwork_tiles.dart';
+
 import 'dart:io';
+
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/core/utils/motion.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +23,7 @@ import 'package:looper_player/features/artwork/domain/animated_artwork_models.da
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/ui/android/widgets/premium_section.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../widgets/settings_widgets.dart';
 import '../widgets/settings_previews.dart';
 import '../widgets/tiles/theme/theme_settings_tiles.dart';
@@ -30,8 +33,11 @@ import '../widgets/tiles/audio_playback_settings_tiles.dart';
 import '../widgets/tiles/library_settings_tiles.dart';
 import '../widgets/tiles/about_settings_tiles.dart';
 import '../widgets/tiles/backup_logs_settings_tiles.dart';
+
 import 'package:looper_player/core/theme/app_assets.dart';
+
 import 'account_view.dart';
+
 import 'package:looper_player/ui/widgets/common/setup_kit.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/features/playback/data/crossmix/crossmix_settings.dart';
@@ -603,6 +609,8 @@ class SettingsCategoryScreen extends ConsumerWidget {
                               const AboutStarstruckCard(),
                               const SizedBox(height: AppSpacing.s14),
                               const AboutSocialsCard(),
+                              const SizedBox(height: AppSpacing.s14),
+                              const AboutLooperMusicCard(),
                               const SizedBox(height: AppSpacing.s14),
                               const AboutKofiCard(),
                               if (ApkInstaller.supported) ...[

@@ -1,42 +1,41 @@
 /// Centralized repository for all external URLs, API endpoints, developer social links,
-/// support links, and provider URLs used throughout Looper Music.
+/// support links, and provider URLs used throughout Looper Player.
 class AppLinks {
   AppLinks._();
 
   // App GitHub & Releases Links
-  static const String githubRepo = 'https://github.com/devvlooper/LooperMusic';
+  static const String githubRepo = 'https://github.com/SthrNilshaaa/looper';
   static const String githubReleasesApi =
-      'https://api.github.com/repos/devvlooper/LooperMusic/releases/latest';
+      'https://api.github.com/repos/SthrNilshaaa/looper/releases/latest';
 
-  /// Hand-uploaded builds, checked alongside the releases (see UpdateService).
-  static const String githubMediaBuildsApi =
-      'https://api.github.com/repos/devvlooper/LooperMusic/contents/media';
+  /// Support/message config shared with Looper Music (the player repo has no media/).
   static const String githubMediaRaw =
       'https://raw.githubusercontent.com/devvlooper/LooperMusic/main/media';
   static const String remoteSupportConfig = '$githubMediaRaw/support.json';
   static const String remoteMessages = '$githubMediaRaw/messages.json';
-  static const String githubMediaBuildsWeb =
-      'https://github.com/devvlooper/LooperMusic/tree/main/media';
 
   /// Everyone who has committed to the repo; the About screen's maintainers
   /// row is built from it, so new contributors show up without a release.
   static const String githubContributorsApi =
-      'https://api.github.com/repos/devvlooper/LooperMusic/contributors';
+      'https://api.github.com/repos/SthrNilshaaa/looper/contributors';
 
   /// Public repo whose star count and page the About screen shows.
   static const String githubStatsRepoApi =
-      'https://api.github.com/repos/devvlooper/LooperMusic';
+      'https://api.github.com/repos/sthrnilshaaa/looper';
   static const String githubStatsRepo =
+      'https://github.com/sthrnilshaaa/looper';
+
+  /// Looper Music: the online sibling app (YouTube Music streaming).
+  static const String looperMusicRepo =
       'https://github.com/devvlooper/LooperMusic';
   static const String githubReleasesWeb =
-      'https://github.com/devvlooper/LooperMusic/releases';
+      'https://github.com/SthrNilshaaa/looper/releases';
   static const String playStoreWeb =
       'https://play.google.com/store/apps/details?id=com.looper.player';
 
   // About > Socials. Empty until the channels exist; empty links do nothing.
   static const String socialDiscord = 'https://discord.gg/9nFHhg94wn';
-  static const String socialGithub =
-      'https://github.com/devvlooper/LooperMusic';
+  static const String socialGithub = 'https://github.com/sthrnilshaaa/looper';
   static const String socialTelegram = 'https://t.me/looperPlayer';
 
   // Support & Donation
@@ -85,7 +84,6 @@ class AppLinks {
   static const String lyricifyWeb = 'https://lyricify.app';
   static const String betterLyricsWeb = 'https://lyrics-api.boidu.dev';
   static const String betterLyricsQqWeb = 'https://lyrics-api.boidu.dev/qq';
-  static const String simpMusicWeb = 'https://simpmusic.org';
   static const String paxsenixWeb = 'https://lyrics.paxsenix.org';
   static const String unisonWeb = 'https://unison.boidu.dev';
   static const String biniLyricsWeb = 'https://lyrics-api.binimum.org';
@@ -103,15 +101,9 @@ class AppLinks {
       'https://api.credits.fm/v1/resolve/track';
 
   // Credits: projects our word-synced lyrics build on (see About).
-  static const String inzxSource = 'https://github.com/nirmaleeswar30/Inzx';
   static const String lyricsPlusSource =
       'https://github.com/ibratabian17/lyricsplus';
   static const String amLyricsSource = 'https://github.com/binimum/am-lyrics';
   static const String morphePatchesSource =
       'https://github.com/MorpheApp/morphe-patches';
-
-  // Credits: online streaming (see About).
-  static const String youtubeMusicWeb = 'https://music.youtube.com';
-  static const String kodaSource = 'https://github.com/Ivorisnoob/Koda';
-  static const String ytDlpSource = 'https://github.com/yt-dlp/yt-dlp';
 }
