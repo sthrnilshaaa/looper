@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "defaultDays": 3,
+  "starDays": 5,
+  "kofiDays": 7,
+  "noThanksDays": 3
+}

@@ -8,9 +8,9 @@ class AppLinks {
   static const String githubReleasesApi =
       'https://api.github.com/repos/SthrNilshaaa/looper/releases/latest';
 
-  /// Support/message config shared with Looper Music (the player repo has no media/).
+  /// Remote Ko-fi prompt + message config (media/support.json, messages.json).
   static const String githubMediaRaw =
-      'https://raw.githubusercontent.com/devvlooper/LooperMusic/main/media';
+      'https://raw.githubusercontent.com/SthrNilshaaa/looper/main/media';
   static const String remoteSupportConfig = '$githubMediaRaw/support.json';
   static const String remoteMessages = '$githubMediaRaw/messages.json';
 
