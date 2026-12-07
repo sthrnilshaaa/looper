@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "배경을 채울 플레이어 블러 선택",
   "blurStyleExpressive": "익스프레시브",
   "blurStyleStudio": "스튜디오",
-  "blurStyleVista": "비스타"
+  "blurStyleVista": "비스타",
+  "desktopSidebarNav": "사이드바 내비게이션",
+  "desktopSidebarNavDesc": "플로팅 아이콘 바 대신 사이드 메뉴 표시"
 }

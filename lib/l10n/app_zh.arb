@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "选择填充背景的播放器模糊效果",
   "blurStyleExpressive": "表现力",
   "blurStyleStudio": "工作室",
-  "blurStyleVista": "Vista"
+  "blurStyleVista": "Vista",
+  "desktopSidebarNav": "侧边栏导航",
+  "desktopSidebarNavDesc": "显示侧边菜单而不是浮动图标栏"
 }

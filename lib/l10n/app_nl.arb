@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "Welke spelervervaging de achtergrond vult",
   "blurStyleExpressive": "Expressief",
   "blurStyleStudio": "Studio",
-  "blurStyleVista": "Vista"
+  "blurStyleVista": "Vista",
+  "desktopSidebarNav": "Zijbalknavigatie",
+  "desktopSidebarNavDesc": "Toon het zijmenu in plaats van de zwevende pictogrammenbalk"
 }

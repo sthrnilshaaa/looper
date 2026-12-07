@@ -1169,7 +1169,9 @@ HeroFlightShuttleBuilder _dialogShuttle(double cardRadius) =>
       final dialogContext = direction == HeroFlightDirection.push
           ? toContext
           : fromContext;
-      final size = dialogContext.size ?? Size.zero;
+      // context.size asserts during build; the hero's box is already laid out.
+      final box = dialogContext.findRenderObject() as RenderBox?;
+      final size = box != null && box.hasSize ? box.size : Size.zero;
       return AnimatedBuilder(
         animation: animation,
         builder: (_, child) => ClipRRect(

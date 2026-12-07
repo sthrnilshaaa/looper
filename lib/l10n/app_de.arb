@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "Welche Player-Unschärfe den Hintergrund füllt",
   "blurStyleExpressive": "Expressiv",
   "blurStyleStudio": "Studio",
-  "blurStyleVista": "Vista"
+  "blurStyleVista": "Vista",
+  "desktopSidebarNav": "Seitenleisten-Navigation",
+  "desktopSidebarNavDesc": "Seitenmenü statt der schwebenden Symbolleiste anzeigen"
 }

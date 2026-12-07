@@ -224,6 +224,30 @@ class GroupArtistByAlbumTile extends ConsumerWidget {
   }
 }
 
+/// Desktop only: the classic sidebar instead of the floating icon bar.
+class DesktopSidebarNavTile extends ConsumerWidget {
+  const DesktopSidebarNavTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = ref.watch(
+      settingsProvider.select((s) => s.desktopSidebarNav ?? false),
+    );
+    final l10n = AppLocalizations.of(context)!;
+    return SettingsSwitchTile(
+      secondary: const Icon(LucideIcons.panelLeft),
+      title: Text(l10n.desktopSidebarNav, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.desktopSidebarNavDesc, style: _tileSubtitleStyle()),
+      ),
+      value: on,
+      onChanged: (value) =>
+          ref.read(settingsProvider.notifier).updateDesktopSidebarNav(value),
+    );
+  }
+}
+
 /// Adds the album after the artist ("Artist • Album") under song titles.
 class ShowAlbumNextToArtistTile extends ConsumerWidget {
   const ShowAlbumNextToArtistTile({super.key});

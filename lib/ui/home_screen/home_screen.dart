@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
@@ -14,16 +15,29 @@ import 'package:looper_player/ui/widgets/common/color_maper.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../widgets/player/player_bar/player_bar.dart';
 import '../widgets/player/expanded_player.dart';
+import '../widgets/player/player_gradient/animated_player_gradient.dart';
+import 'package:looper_player/ui/android/player/expanded/styled_player_layout.dart'
+    show ArtBlurBackground, ArtBlurStyle;
 import 'package:looper_player/features/library/presentation/providers/library/library_notifier.dart';
 import 'package:looper_player/features/library/presentation/widgets/songs/songs_list.dart';
 import 'package:looper_player/features/library/presentation/widgets/library_grids.dart';
 import 'package:looper_player/ui/desktop/dashboard/home_dashboard.dart';
+import 'package:looper_player/ui/android/tabs/home/android_home_tab.dart';
+import 'package:looper_player/ui/android/tabs/library/android_library_tab.dart';
+import 'package:looper_player/ui/android/tabs/songs/android_songs_tab.dart';
+import 'package:looper_player/ui/android/tabs/search/android_search_tab.dart';
+import 'package:looper_player/ui/android/tabs/library/categories/category_detail_wrapper.dart';
+import 'package:looper_player/ui/android/tabs/library/categories/albums_grid_view.dart';
+import 'package:looper_player/ui/android/tabs/library/categories/artists_grid_view.dart';
+import 'package:looper_player/ui/android/tabs/library/categories/folders_list_view.dart';
 import 'package:looper_player/features/playlists/presentation/screens/playlist_view.dart';
 import 'package:looper_player/features/search/presentation/screens/search_view.dart';
 import 'package:looper_player/core/providers/navigation_provider.dart';
 import 'package:looper_player/features/library/presentation/screens/smart_views.dart';
 import 'package:looper_player/features/settings/presentation/screens/settings_view/settings_view.dart';
 import 'package:looper_player/features/settings/presentation/widgets/settings_widgets.dart';
+import 'package:looper_player/features/settings/presentation/widgets/avatar_picker_sheet.dart';
+import 'package:looper_player/ui/widgets/common/selected_avatar.dart';
 import 'package:looper_player/ui/welcome/welcome_screen.dart';
 import 'package:looper_player/ui/desktop/welcome/desktop_welcome_screen.dart';
 import 'package:looper_player/ui/widgets/common/folder_picker_helper.dart';
@@ -52,8 +66,10 @@ import 'desktop_shell_rules.dart';
 import 'package:looper_player/features/analyze/presentation/screens/looper_analyze_view.dart';
 import 'package:looper_player/ui/android/tabs/library/categories/genres_grid_view.dart';
 import 'package:looper_player/core/utils/l10n.dart';
+import 'package:looper_player/features/settings/domain/settings_visibility.dart';
 import 'package:looper_player/core/theme/app_assets.dart';
 part 'sidebar.dart';
+part 'floating_nav.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -104,6 +120,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final currentSongArtPath = ref.watch(
       playbackProvider.select((s) => s.currentSong?.artPath),
     );
+    final currentSong = ref.watch(
+      playbackProvider.select((s) => s.currentSong),
+    );
     final settings = ref.watch(settingsProvider);
     final isDynamic = settings.enableDynamicTheming;
     final l10n = AppLocalizations.of(context)!;
@@ -143,6 +162,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
+    final bool useSidebar = settings.desktopSidebarNav ?? false;
     final bool hasBgLayer =
         settings.enableDynamicTheming || settings.keepBackgroundGradient;
     final Color scaffoldBg =
@@ -152,7 +172,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return Scaffold(
       backgroundColor: hasBgLayer ? Colors.transparent : scaffoldBg,
-      drawer: isNarrow
+      drawer: isNarrow && useSidebar
           ? Drawer(
               child: Container(
                 color: Theme.of(context).colorScheme.surface,
@@ -185,40 +205,52 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               fit: StackFit.expand,
                               children: [...previous, ?current],
                             ),
-                            child: ImageFiltered(
-                              // The key must sit on the switcher's direct
-                              // child, or a new song swaps in with no fade.
-                              key: ValueKey(currentSongArtPath),
-                              // The 80px art is stretched across a whole
-                              // desktop window: a wide blur plus smooth
-                              // upscaling keeps it from looking blocky.
-                              imageFilter: ImageFilter.blur(
-                                sigmaX: 64,
-                                sigmaY: 64,
-                                tileMode: TileMode.clamp,
-                              ),
-                              child: Image.file(
-                                File(currentSongArtPath),
-                                // Without a size the image keeps its own
-                                // (tiny) size instead of filling the window.
-                                width: double.infinity,
-                                height: double.infinity,
-                                fit: BoxFit.cover,
-                                filterQuality: FilterQuality.medium,
-                                // Downsample before blurring, same as every
-                                // other blurred-background usage in the app
-                                // (BlurredBackgroundArt, android_lyrics_screen,
-                                // song_info_screen, looper_analyze_view) -
-                                // without this the full-resolution art was
-                                // decoded on every song change just to be
-                                // blurred away.
-                                cacheWidth: 80,
-                                cacheHeight: 80,
-                                gaplessPlayback: true,
-                                errorBuilder: (_, _, _) =>
-                                    const SizedBox.shrink(),
-                              ),
-                            ),
+                            child:
+                                settings.appBlurStyle != ArtBlurStyle.classic &&
+                                    currentSong != null
+                                // Theme > Blur Style, drawn as on Android.
+                                ? ArtBlurBackground(
+                                    key: ValueKey((
+                                      currentSongArtPath,
+                                      settings.appBlurStyle,
+                                    )),
+                                    song: currentSong,
+                                    style: settings.appBlurStyle,
+                                  )
+                                : ImageFiltered(
+                                    // The key must sit on the switcher's direct
+                                    // child, or a new song swaps in with no fade.
+                                    key: ValueKey(currentSongArtPath),
+                                    // The 80px art is stretched across a whole
+                                    // desktop window: a wide blur plus smooth
+                                    // upscaling keeps it from looking blocky.
+                                    imageFilter: ImageFilter.blur(
+                                      sigmaX: 64,
+                                      sigmaY: 64,
+                                      tileMode: TileMode.clamp,
+                                    ),
+                                    child: Image.file(
+                                      File(currentSongArtPath),
+                                      // Without a size the image keeps its own
+                                      // (tiny) size instead of filling the window.
+                                      width: double.infinity,
+                                      height: double.infinity,
+                                      fit: BoxFit.cover,
+                                      filterQuality: FilterQuality.medium,
+                                      // Downsample before blurring, same as every
+                                      // other blurred-background usage in the app
+                                      // (BlurredBackgroundArt, android_lyrics_screen,
+                                      // song_info_screen, looper_analyze_view) -
+                                      // without this the full-resolution art was
+                                      // decoded on every song change just to be
+                                      // blurred away.
+                                      cacheWidth: 80,
+                                      cacheHeight: 80,
+                                      gaplessPlayback: true,
+                                      errorBuilder: (_, _, _) =>
+                                          const SizedBox.shrink(),
+                                    ),
+                                  ),
                           ),
                         ),
                         // Near-black at the top, letting the artwork's
@@ -247,12 +279,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ),
                 ),
+              ] else if (settings.animateBackgroundGradient) ...[
+                // Same flowing gradient as Android's Animated Background.
+                Positioned.fill(
+                  child: AnimatedPlayerGradient(darkness: bgDarkness),
+                ),
               ] else ...[
                 Positioned.fill(
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 600),
                     curve: Curves.easeInOut,
                     decoration: BoxDecoration(
+                      // Over an opaque base: scaffoldBackgroundColor is
+                      // transparent on desktop, which left no gradient.
                       gradient: RadialGradient(
                         center: Alignment.topRight,
                         radius: 1.5,
@@ -260,7 +299,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           Theme.of(
                             context,
                           ).colorScheme.primary.withValues(alpha: 0.18),
-                          Theme.of(context).scaffoldBackgroundColor,
+                          scaffoldBg,
                         ],
                         stops: const [0.0, 1.0],
                       ),
@@ -288,167 +327,176 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 Expanded(
                   child: showWelcome
                       ? const DesktopWelcomeScreen()
-                      : LayoutBuilder(
-                          builder: (context, constraints) {
-                            final bool isNarrowLayout =
-                                Responsive.windowClass(constraints.maxWidth) ==
-                                WindowClass.compact;
+                      : _withFloatingNav(
+                          show:
+                              !useSidebar &&
+                              !lyricsOnly &&
+                              !nav.isPlayerExpanded,
+                          autoHide: nav.activeItem == NavItem.lyrics,
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final bool isNarrowLayout =
+                                  Responsive.windowClass(
+                                    constraints.maxWidth,
+                                  ) ==
+                                  WindowClass.compact;
 
-                            return Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                // Sidebar - hidden on narrow screens
-                                if (!isNarrowLayout && !lyricsOnly)
-                                  Container(
-                                    width: 240.s,
-                                    decoration: BoxDecoration(
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  // Sidebar (Settings opt-in) - hidden on
+                                  // narrow screens
+                                  if (useSidebar &&
+                                      !isNarrowLayout &&
+                                      !lyricsOnly)
+                                    Container(
+                                      width: 240.s,
+                                      // No divider: the app's screens start
+                                      // right at the sidebar's edge.
                                       color: Theme.of(context)
                                           .colorScheme
                                           .surfaceContainerHighest
                                           .withValues(alpha: 0.01),
-                                      border: Border(
-                                        right: BorderSide(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .outlineVariant
-                                              .withValues(alpha: 0.2),
-                                          width: 1.5,
-                                        ),
-                                      ),
+                                      child: Sidebar(l10n: l10n),
                                     ),
-                                    child: Sidebar(l10n: l10n),
-                                  ),
 
-                                // Main Content Area
-                                Expanded(
-                                  child: Padding(
-                                    padding: EdgeInsets.only(left: 20),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        if (!lyricsOnly &&
-                                            DesktopShellRules.showTopBar(
-                                              nav.activeItem,
-                                            ))
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 24,
-                                            ),
-                                            child: Row(
-                                              children: [
-                                                AnimatedContainer(
-                                                  duration: const Duration(
-                                                    milliseconds: 300,
+                                  // Main Content Area
+                                  Expanded(
+                                    child: Padding(
+                                      // The app's screens pad themselves.
+                                      padding: EdgeInsets.zero,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          if (!lyricsOnly &&
+                                              DesktopShellRules.showTopBar(
+                                                nav.activeItem,
+                                                libraryEmpty:
+                                                    library.songs.isEmpty,
+                                              ))
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 24,
                                                   ),
-                                                  curve: Curves.easeInOutCubic,
-                                                  width: nav.history.isEmpty
-                                                      ? 0
-                                                      : 120,
-                                                  child: ClipRect(
-                                                    // Lay the button out at its full width while the slot
-                                                    // animates, so it is clipped instead of overflowing.
-                                                    child: SizedBox(
-                                                      height: 55.s,
-                                                      child: OverflowBox(
-                                                        alignment: Alignment
-                                                            .centerLeft,
-                                                        minWidth: 120,
-                                                        maxWidth: 120,
-                                                        child: AnimatedScale(
-                                                          scale:
-                                                              nav
-                                                                  .history
-                                                                  .isEmpty
-                                                              ? 0.0
-                                                              : 1.0,
-                                                          duration:
-                                                              const Duration(
-                                                                milliseconds:
-                                                                    300,
-                                                              ),
-                                                          curve: Curves
-                                                              .easeOutBack,
-                                                          child: Padding(
-                                                            padding:
-                                                                const EdgeInsets.only(
-                                                                  right: 16,
+                                              child: Row(
+                                                children: [
+                                                  AnimatedContainer(
+                                                    duration: const Duration(
+                                                      milliseconds: 300,
+                                                    ),
+                                                    curve:
+                                                        Curves.easeInOutCubic,
+                                                    width: nav.history.isEmpty
+                                                        ? 0
+                                                        : 120,
+                                                    child: ClipRect(
+                                                      // Lay the button out at its full width while the slot
+                                                      // animates, so it is clipped instead of overflowing.
+                                                      child: SizedBox(
+                                                        height: 55.s,
+                                                        child: OverflowBox(
+                                                          alignment: Alignment
+                                                              .centerLeft,
+                                                          minWidth: 120,
+                                                          maxWidth: 120,
+                                                          child: AnimatedScale(
+                                                            scale:
+                                                                nav
+                                                                    .history
+                                                                    .isEmpty
+                                                                ? 0.0
+                                                                : 1.0,
+                                                            duration:
+                                                                const Duration(
+                                                                  milliseconds:
+                                                                      300,
                                                                 ),
-                                                            child: _HeaderButton(
-                                                              onTap: () => ref
-                                                                  .read(
-                                                                    appNavigationProvider
-                                                                        .notifier,
-                                                                  )
-                                                                  .goBack(),
-                                                              icon: LucideIcons
-                                                                  .arrowLeft,
-                                                              label: l10n.back,
-                                                              isDynamic:
-                                                                  isDynamic,
+                                                            curve: Curves
+                                                                .easeOutBack,
+                                                            child: Padding(
+                                                              padding:
+                                                                  const EdgeInsets.only(
+                                                                    right: 16,
+                                                                  ),
+                                                              child: _HeaderButton(
+                                                                onTap: () => ref
+                                                                    .read(
+                                                                      appNavigationProvider
+                                                                          .notifier,
+                                                                    )
+                                                                    .goBack(),
+                                                                icon: LucideIcons
+                                                                    .arrowLeft,
+                                                                label:
+                                                                    l10n.back,
+                                                                isDynamic:
+                                                                    isDynamic,
+                                                              ),
                                                             ),
                                                           ),
                                                         ),
                                                       ),
                                                     ),
                                                   ),
-                                                ),
-                                                // The search bar takes the
-                                                // row but stops growing at
-                                                // 640px, so on a wide window
-                                                // it doesn't stretch to half
-                                                // the screen.
-                                                Expanded(
-                                                  child: Align(
-                                                    alignment:
-                                                        Alignment.centerLeft,
-                                                    child: ConstrainedBox(
-                                                      constraints:
-                                                          const BoxConstraints(
-                                                            maxWidth: 640,
-                                                          ),
-                                                      child:
-                                                          const GlobalSearchBar(),
+                                                  // The search bar takes the
+                                                  // row but stops growing at
+                                                  // 640px, so on a wide window
+                                                  // it doesn't stretch to half
+                                                  // the screen.
+                                                  Expanded(
+                                                    child: Align(
+                                                      alignment:
+                                                          Alignment.centerLeft,
+                                                      child: ConstrainedBox(
+                                                        constraints:
+                                                            const BoxConstraints(
+                                                              maxWidth: 640,
+                                                            ),
+                                                        child:
+                                                            const GlobalSearchBar(),
+                                                      ),
                                                     ),
                                                   ),
-                                                ),
-                                                if (DesktopShellRules.showAddFolder(
-                                                  nav.activeItem,
-                                                  libraryEmpty:
-                                                      library.songs.isEmpty,
-                                                )) ...[
-                                                  const SizedBox(width: 16),
-                                                  _HeaderButton(
-                                                    onTap: () {
-                                                      FolderPickerHelper.pickFolder(
-                                                        context,
-                                                        ref,
-                                                      );
-                                                    },
-                                                    icon: LucideIcons.plus,
-                                                    label: l10n.addFolder,
-                                                    isDynamic: isDynamic,
-                                                    compact: isNarrowLayout,
-                                                  ),
+                                                  if (DesktopShellRules.showAddFolder(
+                                                    nav.activeItem,
+                                                    libraryEmpty:
+                                                        library.songs.isEmpty,
+                                                  )) ...[
+                                                    const SizedBox(width: 16),
+                                                    _HeaderButton(
+                                                      onTap: () {
+                                                        FolderPickerHelper.pickFolder(
+                                                          context,
+                                                          ref,
+                                                        );
+                                                      },
+                                                      icon: LucideIcons.plus,
+                                                      label: l10n.addFolder,
+                                                      isDynamic: isDynamic,
+                                                      compact: isNarrowLayout,
+                                                    ),
+                                                  ],
                                                 ],
-                                              ],
+                                              ),
+                                            ),
+                                          Expanded(
+                                            child: _buildMainContent(
+                                              nav,
+                                              library,
+                                              context,
+                                              l10n,
                                             ),
                                           ),
-                                        Expanded(
-                                          child: _buildMainContent(
-                                            nav,
-                                            library,
-                                            context,
-                                            l10n,
-                                          ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            );
-                          },
+                                ],
+                              );
+                            },
+                          ),
                         ),
                 ),
                 // Global Player Bar always at the bottom
@@ -526,18 +574,51 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   ) {
     switch (nav.activeItem) {
       case NavItem.search:
-        return const SearchView();
+        return _appScreen(const AndroidSearchTab());
+      // The library pages are the app's own screens (same design language).
+      case NavItem.library:
+        // Phone cards stretched across a wide pane read badly: cap the width.
+        return _appScreen(
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: const AndroidLibraryTab(),
+            ),
+          ),
+        );
       case NavItem.albums:
-        return const AlbumsGrid();
+        return _appScreen(
+          const CategoryDetailWrapper(title: 'Albums', child: AlbumsGridView()),
+        );
       case NavItem.artists:
-        return const ArtistsGrid();
+        return _appScreen(
+          const CategoryDetailWrapper(
+            title: 'Artists',
+            child: ArtistsGridView(),
+          ),
+        );
       case NavItem.playlists:
-        return const PlaylistView();
+        return _appScreen(
+          const CategoryDetailWrapper(
+            title: 'Playlists',
+            child: PlaylistView(),
+          ),
+        );
       case NavItem.favorites:
-        return const FavoritesView();
+        return _appScreen(
+          const CategoryDetailWrapper(
+            title: 'Favorites',
+            child: FavoritesView(),
+          ),
+        );
       case NavItem.recentlyPlayed:
       case NavItem.history:
-        return const RecentlyPlayedView();
+        return _appScreen(
+          const CategoryDetailWrapper(
+            title: 'Recently Played',
+            child: RecentlyPlayedView(),
+          ),
+        );
       case NavItem.lyrics:
         return const LyricsView();
       case NavItem.settings:
@@ -545,35 +626,61 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       case NavItem.settingsCategory:
         return _settingsPage(nav, l10n);
       case NavItem.collectionDetail:
-        return CollectionDetailView(
-          title: nav.collectionTitle ?? context.l10n.unknown,
-          subtitle: nav.collectionSubtitle,
-          artPath: nav.collectionArt,
-          imageUrl: nav.collectionImageUrl,
-          songs: nav.collectionSongs,
-          playlist: nav.activePlaylist,
-          album: nav.activeAlbum,
-          artist: nav.activeArtist,
+        return _appScreen(
+          CollectionDetailView(
+            title: nav.collectionTitle ?? context.l10n.unknown,
+            subtitle: nav.collectionSubtitle,
+            artPath: nav.collectionArt,
+            imageUrl: nav.collectionImageUrl,
+            songs: nav.collectionSongs,
+            playlist: nav.activePlaylist,
+            album: nav.activeAlbum,
+            artist: nav.activeArtist,
+          ),
         );
       case NavItem.queue:
         return const DesktopQueueView();
       case NavItem.songs:
         return library.songs.isEmpty
             ? _buildEmptyState(context, l10n)
-            : SongsList(songs: library.songs);
+            : _appScreen(const AndroidSongsTab());
       case NavItem.genres:
-        return const GenresGridView();
+        return _appScreen(
+          const CategoryDetailWrapper(title: 'Genres', child: GenresGridView()),
+        );
       case NavItem.folders:
-        return const DesktopFoldersView();
+        return _appScreen(
+          const CategoryDetailWrapper(
+            title: 'Folders',
+            child: FoldersListView(),
+          ),
+        );
       case NavItem.analyze:
         return const LooperAnalyzeView();
       case NavItem.home:
       default:
         return library.songs.isEmpty
             ? _buildEmptyState(context, l10n)
-            : const HomeDashboard();
+            : _appScreen(const AndroidHomeTab());
     }
   }
+
+  /// One of the app's (Android) screens in the content pane. They size
+  /// themselves from MediaQuery: give them the pane's size, not the window's.
+  Widget _withFloatingNav({
+    required bool show,
+    required bool autoHide,
+    required Widget child,
+  }) => FloatingNavLayer(show: show, autoHide: autoHide, child: child);
+
+  Widget _appScreen(Widget screen) => LayoutBuilder(
+    builder: (context, box) => MediaQuery(
+      data: MediaQuery.of(
+        context,
+      ).copyWith(size: box.biggest, padding: EdgeInsets.zero),
+      child: screen,
+    ),
+  );
 
   /// Settings list beside the selected category; one column when narrow.
   Widget _settingsPage(NavigationState nav, AppLocalizations l10n) {
@@ -581,49 +688,49 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return SetupBackground(
       color: Colors.transparent,
       child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth < 760) {
-              return Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: inCategory
-                      ? SettingsCategoryScreen(
-                          key: ValueKey(nav.settingsCategoryId),
-                          categoryId: nav.settingsCategoryId ?? '',
-                          title: nav.settingsCategoryTitle ?? '',
-                        )
-                      : const SettingsView(),
-                ),
-              );
-            }
-            final id = inCategory ? nav.settingsCategoryId ?? 'about' : 'about';
-            final title = inCategory
-                ? nav.settingsCategoryTitle ?? l10n.catAbout
-                : l10n.catAbout;
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 760) {
             return Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1240),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      width: (constraints.maxWidth * 0.36).clamp(320.0, 420.0),
-                      child: const SettingsView(),
-                    ),
-                    Expanded(
-                      child: SettingsCategoryScreen(
-                        key: ValueKey(id),
-                        categoryId: id,
-                        title: title,
-                      ),
-                    ),
-                  ],
-                ),
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: inCategory
+                    ? SettingsCategoryScreen(
+                        key: ValueKey(nav.settingsCategoryId),
+                        categoryId: nav.settingsCategoryId ?? '',
+                        title: nav.settingsCategoryTitle ?? '',
+                      )
+                    : const SettingsView(),
               ),
             );
-          },
-        ),
-      );
+          }
+          final id = inCategory ? nav.settingsCategoryId ?? 'about' : 'about';
+          final title = inCategory
+              ? nav.settingsCategoryTitle ?? l10n.catAbout
+              : l10n.catAbout;
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1240),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: (constraints.maxWidth * 0.36).clamp(320.0, 420.0),
+                    child: const SettingsView(),
+                  ),
+                  Expanded(
+                    child: SettingsCategoryScreen(
+                      key: ValueKey(id),
+                      categoryId: id,
+                      title: title,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Widget _buildEmptyState(BuildContext context, AppLocalizations l10n) {

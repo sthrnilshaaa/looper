@@ -21,7 +21,15 @@ import 'package:looper_player/features/playback/presentation/widgets/lyrics/desk
 import 'package:looper_player/features/playback/presentation/widgets/lyrics/lyrics_scale.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/features/settings/presentation/widgets/tiles/theme/theme_settings_tiles.dart'
-    show LyricsTextPanelTile;
+    show
+        LyricsTextPanelTile,
+        LyricsAlignmentTile,
+        DynamicColorActiveLyricsTile,
+        ActiveLyricsIntensityTile,
+        InactiveLyricsOpacityTile,
+        LyricsLineGroupingTile,
+        LyricsTranslationTile,
+        LyricsRomanizationTile;
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
@@ -656,6 +664,17 @@ class _LyricsMenuSheetContent extends ConsumerWidget {
                               .updateLyricsFontScale(1.0),
                         ),
                       ),
+                    // The lyrics settings the desktop page draws with, so
+                    // they can be changed without leaving the lyrics.
+                    if (desktop) ...const [
+                      LyricsAlignmentTile(),
+                      DynamicColorActiveLyricsTile(),
+                      ActiveLyricsIntensityTile(),
+                      InactiveLyricsOpacityTile(),
+                      LyricsLineGroupingTile(),
+                      LyricsTranslationTile(),
+                      LyricsRomanizationTile(),
+                    ],
                     if (!desktop)
                       _MenuActionTile(
                         icon: LucideIcons.hand,

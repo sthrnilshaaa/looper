@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "ضبابية المشغل التي تملأ الخلفية",
   "blurStyleExpressive": "تعبيري",
   "blurStyleStudio": "ستوديو",
-  "blurStyleVista": "فيستا"
+  "blurStyleVista": "فيستا",
+  "desktopSidebarNav": "التنقل بالشريط الجانبي",
+  "desktopSidebarNavDesc": "عرض القائمة الجانبية بدلاً من شريط الأيقونات العائم"
 }

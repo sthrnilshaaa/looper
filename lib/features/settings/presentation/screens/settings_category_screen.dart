@@ -110,8 +110,8 @@ class SettingsCategoryScreen extends ConsumerWidget {
             ]),
             sub(settings.showTabDarkness, [
               const HomeDarknessSlider(),
-              if (settings.enableDynamicTheming && UiUtils.isDesktop)
-                const DesktopBackgroundDarknessSlider(),
+              // Desktop's one darkness: blur and animated gradient alike.
+              if (UiUtils.isDesktop) const DesktopBackgroundDarknessSlider(),
               const SongsDarknessSlider(),
               const LibraryDarknessSlider(),
             ]),
@@ -161,6 +161,9 @@ class SettingsCategoryScreen extends ConsumerWidget {
         (
           title: l10n.sectionDisplay,
           tiles: [
+            // Desktop has no Account page: the sidebar avatar is picked here.
+            if (UiUtils.isDesktop) const SelectAvatarsTile(),
+            if (UiUtils.isDesktop) const DesktopSidebarNavTile(),
             if (Platform.isAndroid) const HighRefreshRateTile(),
             const GroupArtistByAlbumTile(),
             const ShowAlbumNextToArtistTile(),
@@ -316,6 +319,7 @@ class SettingsCategoryScreen extends ConsumerWidget {
           title: l10n.sectionLook,
           tiles: [
             if (!sheet) const LyricsStyleTile(),
+            if (UiUtils.isDesktop) const LyricsAlignmentTile(),
             // Active line colour, intensity, inactive opacity + preview.
             const ActiveLyricsCard(),
             const LyricsTextPanelTile(),
@@ -551,7 +555,9 @@ class SettingsCategoryScreen extends ConsumerWidget {
           // See the comment on the main SettingsView's Scaffold above - same
           // reasoning applies here.
           // Pure black base (Figma 673 / Now Playing setting).
-          backgroundColor: Colors.black,
+          backgroundColor: UiUtils.isDesktop
+              ? Colors.transparent
+              : Colors.black,
           body: _aboutBackground(
             categoryId == 'about',
             SafeArea(
@@ -740,11 +746,9 @@ const _androidOnlyTiles = <Type>{
   AlwaysBlurSheetsTile,
   FrostedMusicBarTile,
   MusicBarBlurCard,
-  NavbarBlurCard,
   MusicBarStyleTile,
   NavbarStyleTile,
   StatusBarBlurTile,
-  AnimateBackgroundGradientTile,
   HomeDarknessSlider,
   SongsDarknessSlider,
   LibraryDarknessSlider,
@@ -765,10 +769,12 @@ const _androidOnlyTiles = <Type>{
   MusicDarknessSlider,
   LyricsBackgroundTile,
   LyricsDarknessSlider,
+  // Desktop lyrics draw on the window background with one fixed layout.
+  LyricsStyleTile,
+  LyricsFollowPlayerBackgroundTile,
   StatusBarBlurIntensitySlider,
   HeaderBlurIntensitySlider,
   MusicBarBlurIntensitySlider,
-  NavbarBlurIntensitySlider,
   SheetBlurIntensitySlider,
   PlayerBlurIntensitySlider,
   LyricsBlurIntensitySlider,
@@ -925,8 +931,9 @@ class _SubGroup extends StatelessWidget {
 }
 
 /// About wears the setup flow's animated logo backdrop.
+// Desktop's settings page already sits on the shell's SetupBackground.
 Widget _aboutBackground(bool about, Widget child) =>
-    about ? SetupBackground(child: child) : child;
+    about && !UiUtils.isDesktop ? SetupBackground(child: child) : child;
 
 /// A settings category's options in a draggable bottom sheet, for screens
 /// that preview what they change (the Now Playing / Lyrics style pickers).

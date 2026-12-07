@@ -8,7 +8,14 @@ extension _SettingsSearch on _SettingsViewState {
     AppLocalizations l10n,
   ) {
     final query = _searchController.text.toLowerCase();
-    final allSearchItems = _getSearchItems(context, ref, settings, l10n);
+    final allSearchItems = _getSearchItems(context, ref, settings, l10n)
+        .where(
+          (item) =>
+              !UiUtils.isDesktop ||
+              (!item.category.startsWith(l10n.nowPlaying) &&
+                  !isAndroidOnlySetting(item.widget)),
+        )
+        .toList();
     final filteredItems = allSearchItems.where((item) {
       return item.title.toLowerCase().contains(query) ||
           item.subtitle.toLowerCase().contains(query) ||

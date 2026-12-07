@@ -12,9 +12,13 @@ class DesktopShellRules {
     NavItem.folders,
   };
 
-  /// Lyrics and Analyze are full-pane views with their own header.
-  static bool showTopBar(NavItem item) =>
-      item != NavItem.lyrics && item != NavItem.analyze && !isSettings(item);
+  /// Every page brings its own header now; the bar (search, Add Folder,
+  /// Back) only stays while there is no music, where Add Folder is the way in.
+  static bool showTopBar(NavItem item, {bool libraryEmpty = false}) =>
+      libraryEmpty &&
+      item != NavItem.lyrics &&
+      item != NavItem.analyze &&
+      !isSettings(item);
 
   /// The pages that make up the one Settings section.
   static bool isSettings(NavItem item) =>

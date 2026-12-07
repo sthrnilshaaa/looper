@@ -25,6 +25,7 @@ import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:looper_player/ui/widgets/sheets/support_us_sheet.dart';
 
 import '../../widgets/settings_widgets.dart';
+import '../settings_category_screen.dart' show isAndroidOnlySetting;
 import '../../widgets/tiles/theme/theme_settings_tiles.dart';
 import 'package:looper_player/features/settings/domain/settings_visibility.dart';
 import '../../widgets/tiles/dashboard_settings_tiles.dart';
@@ -105,12 +106,14 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
           LucideIcons.palette,
           SettingsIcons.palette,
         ),
-        entry(
-          'now_playing',
-          l10n.nowPlaying,
-          l10n.nowPlayingSettingsDesc,
-          LucideIcons.disc3,
-        ),
+        // The desktop player reads none of the Now Playing options.
+        if (!UiUtils.isDesktop)
+          entry(
+            'now_playing',
+            l10n.nowPlaying,
+            l10n.nowPlayingSettingsDesc,
+            LucideIcons.disc3,
+          ),
         entry(
           'lyrics',
           l10n.lyrics,
@@ -184,9 +187,12 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
         child: Theme(
           data: settingsTheme(Theme.of(context)),
           child: Material(
-            color: colorScheme.surface,
+            // Desktop embeds this in the shell (no route): let its background show.
+            color: UiUtils.isDesktop ? Colors.transparent : colorScheme.surface,
             child: Scaffold(
-              backgroundColor: colorScheme.surface,
+              backgroundColor: UiUtils.isDesktop
+                  ? Colors.transparent
+                  : colorScheme.surface,
               body: SafeArea(
                 // In landscape the list is capped to a readable width and
                 // centered instead of stretching every tile edge-to-edge.

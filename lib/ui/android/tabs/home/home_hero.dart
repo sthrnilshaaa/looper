@@ -989,18 +989,29 @@ class _MixBackground extends StatelessWidget {
   static const double _tile = 81, _pitch = 92;
   static const int _cols = 7, _rows = 8, tiles = _cols * _rows;
 
+  /// The tilted wall must cover the hero's diagonal: a phone gets the
+  /// design's 7 x 8, a wide desktop pane more of both.
+  static (int, int) _gridFor(Size size) {
+    final n =
+        (math.sqrt(size.width * size.width + size.height * size.height) /
+                _pitch)
+            .ceil();
+    return (math.max(_cols, n), math.max(_rows, n));
+  }
+
   /// Which tile (index into the wall) is under [at] in a hero of [size], or
   /// null in a gap. Undoes the wall's 30° tilt around the hero's centre.
   static int? tileAt(Offset at, Size size) {
     final v = at - size.center(Offset.zero);
     const c = 0.8660254037844386, s = 0.5; // cos 30°, sin 30°
-    const w = _cols * _tile + (_cols - 1) * (_pitch - _tile);
-    const h = _rows * _tile + (_rows - 1) * (_pitch - _tile);
+    final (cols, rows) = _gridFor(size);
+    final w = cols * _tile + (cols - 1) * (_pitch - _tile);
+    final h = rows * _tile + (rows - 1) * (_pitch - _tile);
     final x = v.dx * c - v.dy * s + w / 2;
     final y = v.dx * s + v.dy * c + h / 2;
     if (x < 0 || y < 0 || x >= w || y >= h) return null;
     if (x % _pitch >= _tile || y % _pitch >= _tile) return null;
-    return (y ~/ _pitch) * _cols + (x ~/ _pitch);
+    return (y ~/ _pitch) * cols + (x ~/ _pitch);
   }
 
   @override
@@ -1010,41 +1021,48 @@ class _MixBackground extends StatelessWidget {
     if (covers.length < 6) {
       return _BlurredCover(imagePath: covers.first.artPath);
     }
-    const tile = _tile, pitch = _pitch, cols = _cols, rows = _rows;
+    const tile = _tile, pitch = _pitch;
     return Stack(
       fit: StackFit.expand,
       children: [
-        ClipRect(
-          child: OverflowBox(
-            maxWidth: cols * pitch,
-            maxHeight: rows * pitch,
-            child: Transform.rotate(
-              angle: -math.pi / 6,
-              child: Wrap(
-                spacing: pitch - tile,
-                runSpacing: pitch - tile,
-                children: [
-                  for (var i = 0; i < cols * rows; i++)
-                    Container(
-                      width: tile,
-                      height: tile,
-                      foregroundDecoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(AppRadius.xs),
-                        border: Border.all(color: AppColors.white5),
-                      ),
-                      child: OptimizedImage(
-                        imagePath: covers[i % covers.length].artPath,
-                        width: tile,
-                        height: tile,
-                        borderRadius: BorderRadius.circular(AppRadius.xs),
-                        cacheWidth: 180,
-                        cacheHeight: 180,
-                      ),
-                    ),
-                ],
+        LayoutBuilder(
+          builder: (context, box) {
+            final (cols, rows) = _gridFor(box.biggest);
+            return ClipRect(
+              child: OverflowBox(
+                minWidth: cols * pitch,
+                minHeight: rows * pitch,
+                maxWidth: cols * pitch,
+                maxHeight: rows * pitch,
+                child: Transform.rotate(
+                  angle: -math.pi / 6,
+                  child: Wrap(
+                    spacing: pitch - tile,
+                    runSpacing: pitch - tile,
+                    children: [
+                      for (var i = 0; i < cols * rows; i++)
+                        Container(
+                          width: tile,
+                          height: tile,
+                          foregroundDecoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                            border: Border.all(color: AppColors.white5),
+                          ),
+                          child: OptimizedImage(
+                            imagePath: covers[i % covers.length].artPath,
+                            width: tile,
+                            height: tile,
+                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                            cacheWidth: 180,
+                            cacheHeight: 180,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
         // The design keeps the wall in the background: dimmed, with a grey
         // wash at the top.

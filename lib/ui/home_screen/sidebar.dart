@@ -35,13 +35,35 @@ class Sidebar extends ConsumerWidget {
                       padding: const EdgeInsets.only(left: 15, right: 5),
                       child: Row(
                         children: [
-                          SizedBox(
-                            height: 42,
-                            child: SvgPicture.asset(
-                              AppAssets.logo,
-                              fit: BoxFit.contain,
-                              colorMapper: AccentColorMapper(
-                                Theme.of(context).colorScheme.primary,
+                          // The avatar picked in Settings, else the logo
+                          // (same rule as Android's home hero). Click to pick.
+                          Tooltip(
+                            message: l10n.selectAvatars,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => showAvatarPickerSheet(context),
+                              child: SizedBox(
+                                height: 42,
+                                child:
+                                    ref.watch(
+                                          settingsProvider.select(
+                                            (s) => s.selectedAvatarAsset,
+                                          ),
+                                        ) ==
+                                        defaultAvatarAsset
+                                    ? SvgPicture.asset(
+                                        AppAssets.logo,
+                                        fit: BoxFit.contain,
+                                        colorMapper: AccentColorMapper(
+                                          Theme.of(context).colorScheme.primary,
+                                        ),
+                                      )
+                                    : const Center(
+                                        child: SelectedAvatar(
+                                          size: 40,
+                                          maxWidth: 160,
+                                        ),
+                                      ),
                               ),
                             ),
                           ),
@@ -60,6 +82,12 @@ class Sidebar extends ConsumerWidget {
                       label: l10n.songs,
                       isSelected: activeItem == NavItem.songs,
                       onTap: () => navigateTo(NavItem.songs),
+                    ),
+                    _SidebarItem(
+                      customIcon: AppIcons.library,
+                      label: l10n.library,
+                      isSelected: activeItem == NavItem.library,
+                      onTap: () => navigateTo(NavItem.library),
                     ),
                     if ((ref.watch(albumsProvider).value?.length ?? 0) >= 6)
                       _SidebarItem(

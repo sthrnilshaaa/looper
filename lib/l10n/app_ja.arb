@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "背景を満たすプレーヤーのぼかし",
   "blurStyleExpressive": "エクスプレッシブ",
   "blurStyleStudio": "スタジオ",
-  "blurStyleVista": "ビスタ"
+  "blurStyleVista": "ビスタ",
+  "desktopSidebarNav": "サイドバーナビゲーション",
+  "desktopSidebarNavDesc": "フローティングアイコンバーの代わりにサイドメニューを表示"
 }

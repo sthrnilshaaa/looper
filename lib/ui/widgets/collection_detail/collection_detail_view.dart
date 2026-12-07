@@ -297,25 +297,6 @@ class CollectionDetailView extends ConsumerWidget {
             ],
           ];
 
-    if (UiUtils.isDesktop) {
-      return _buildDesktop(
-        context,
-        ref,
-        title: titleToRender,
-        subtitle: subtitleToRender,
-        art: artToRender,
-        imageUrl: imageUrlToRender,
-        songs: sortedSongs,
-        songsLoading: songsLoading,
-        reactivePlaylist: reactivePlaylist,
-        reactiveAlbum: reactiveAlbum,
-        reactiveArtist: reactiveArtist,
-        canReorder: canReorderPlaylist && sortedSongs.isNotEmpty,
-        activePath: activeSong?.path,
-        groupedItems: groupedItems,
-      );
-    }
-
     final l10n = AppLocalizations.of(context)!;
     final isArtist = _isArtistPage(l10n);
     final meta = _metaText(

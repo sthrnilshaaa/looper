@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "Quale sfocatura del lettore riempie lo sfondo",
   "blurStyleExpressive": "Espressivo",
   "blurStyleStudio": "Studio",
-  "blurStyleVista": "Vista"
+  "blurStyleVista": "Vista",
+  "desktopSidebarNav": "Navigazione laterale",
+  "desktopSidebarNavDesc": "Mostra il menu laterale invece della barra di icone mobile"
 }

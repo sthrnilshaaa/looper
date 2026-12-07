@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "Quel flou du lecteur remplit l’arrière-plan",
   "blurStyleExpressive": "Expressif",
   "blurStyleStudio": "Studio",
-  "blurStyleVista": "Vista"
+  "blurStyleVista": "Vista",
+  "desktopSidebarNav": "Navigation latérale",
+  "desktopSidebarNavDesc": "Afficher le menu latéral au lieu de la barre d'icônes flottante"
 }
