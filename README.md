@@ -203,19 +203,15 @@ There is no account, no ads and no subscription. Your music stays on your device
 ### Desktop (Linux and Windows)
 
 <p align="center">
-  <img src="media/gallery/analyze.png" width="49%" alt="Looper Analyze on desktop" />
-  <img src="media/gallery/lyrics.png" width="49%" alt="Lyrics on desktop" />
+  <img src="media/gallery/desktop/home.png" width="100%" alt="Home on desktop" />
 </p>
 <p align="center">
-  <img src="media/gallery/home.png" width="32%" alt="Home" />
-  <img src="media/gallery/albums.png" width="32%" alt="Albums" />
-  <img src="media/gallery/artists.png" width="32%" alt="Artists" />
+  <img src="media/gallery/desktop/library.png" width="49%" alt="Library on desktop" />
+  <img src="media/gallery/desktop/lyrics.png" width="49%" alt="Synced lyrics on desktop" />
 </p>
 <p align="center">
-  <img src="media/gallery/songs.png" width="24%" alt="Songs" />
-  <img src="media/gallery/album_detail.png" width="24%" alt="Album" />
-  <img src="media/gallery/album_playing.png" width="24%" alt="Album while playing" />
-  <img src="media/gallery/lyrics_synced.png" width="24%" alt="Synced lyrics" />
+  <img src="media/gallery/desktop/analyze.png" width="49%" alt="Looper Analyze on desktop" />
+  <img src="media/gallery/desktop/settings.png" width="49%" alt="Settings on desktop" />
 </p>
 
 ---
