@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "Arka planı hangi oynatıcı bulanıklığının dolduracağı",
   "blurStyleExpressive": "Dışavurumcu",
   "blurStyleStudio": "Stüdyo",
-  "blurStyleVista": "Vista"
+  "blurStyleVista": "Vista",
+  "desktopSidebarNav": "Kenar Çubuğu Gezinmesi",
+  "desktopSidebarNavDesc": "Yüzen simge çubuğu yerine yan menüyü göster"
 }

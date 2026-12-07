@@ -1,3 +1,4 @@
+import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:looper_player/features/settings/presentation/screens/account_view.dart'
     show headerProfilePhoto;
@@ -505,17 +506,19 @@ class _CategoryScaffoldState extends ConsumerState<_CategoryScaffold> {
               tooltip: l10n.search,
               onTap: () => _setSearching(true),
             ),
-            const SizedBox(width: 6),
-            RoundIconButton(
-              icon: Icons.person_rounded,
-              child: headerProfilePhoto(ref, 36),
-              onTap: () {
-                AppHaptics.light();
-                ref
-                    .read(appNavigationProvider.notifier)
-                    .setItem(NavItem.account);
-              },
-            ),
+            // Desktop: the sidebar has the avatar; there is no Account page.
+            if (!UiUtils.isDesktop) const SizedBox(width: 6),
+            if (!UiUtils.isDesktop)
+              RoundIconButton(
+                icon: Icons.person_rounded,
+                child: headerProfilePhoto(ref, 36),
+                onTap: () {
+                  AppHaptics.light();
+                  ref
+                      .read(appNavigationProvider.notifier)
+                      .setItem(NavItem.account);
+                },
+              ),
           ],
         ],
       ),

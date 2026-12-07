@@ -2227,5 +2227,7 @@
   "blurStyleClassic": "Classic",
   "blurStyleStudio": "Studio",
   "blurStyleVista": "Vista",
-  "blurStyleExpressive": "Expressive"
+  "blurStyleExpressive": "Expressive",
+  "desktopSidebarNav": "Sidebar Navigation",
+  "desktopSidebarNavDesc": "Show the side menu instead of the floating icon bar"
 }

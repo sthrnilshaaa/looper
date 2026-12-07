@@ -31,9 +31,8 @@ part 'settings_notifier.g.dart';
 extension AppAccent on AppSettings {
   static const double defaultVibrancy = 1.0;
 
-  /// 0..1. Desktop has no slider, so it draws the saved colour as is.
+  /// 0..1.
   double get accentVibrancyValue {
-    if (UiUtils.isDesktop) return 0;
     final v = accentVibrancy;
     return v == null || v.isNaN ? defaultVibrancy : v.clamp(0.0, 1.0);
   }
@@ -546,6 +545,7 @@ class Settings extends _$Settings {
       ..artistGroupByAlbum = s.artistGroupByAlbum
       ..homeDarkness = s.homeDarkness
       ..desktopBackgroundDarkness = s.desktopBackgroundDarkness
+      ..desktopSidebarNav = s.desktopSidebarNav
       ..songsDarkness = s.songsDarkness
       ..libraryDarkness = s.libraryDarkness
       ..musicDarkness = s.musicDarkness
@@ -1119,6 +1119,9 @@ class Settings extends _$Settings {
 
   Future<void> updateDesktopBackgroundDarkness(double value) =>
       _update((s) => s..desktopBackgroundDarkness = value);
+
+  Future<void> updateDesktopSidebarNav(bool value) =>
+      _update((s) => s..desktopSidebarNav = value);
 
   Future<void> updateSongsDarkness(double value) =>
       _update((s) => s..songsDarkness = value);

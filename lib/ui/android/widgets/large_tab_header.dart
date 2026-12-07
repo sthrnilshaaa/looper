@@ -1,3 +1,4 @@
+import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/providers/navigation_provider.dart';
@@ -94,11 +95,13 @@ class LargeTabHeader extends ConsumerWidget {
             ),
             const SizedBox(width: AppSpacing.s6),
           ],
-          RoundIconButton(
-            icon: Icons.person_rounded,
-            onTap: () => go(NavItem.account),
-            child: headerProfilePhoto(ref, 36),
-          ),
+          // Desktop: the sidebar has the avatar; there is no Account page.
+          if (!UiUtils.isDesktop)
+            RoundIconButton(
+              icon: Icons.person_rounded,
+              onTap: () => go(NavItem.account),
+              child: headerProfilePhoto(ref, 36),
+            ),
         ],
       ),
     );

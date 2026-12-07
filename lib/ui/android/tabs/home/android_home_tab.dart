@@ -1,3 +1,4 @@
+import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'package:looper_player/core/providers/collection_navigation.dart';
 import 'dart:async';
@@ -752,7 +753,8 @@ class _AndroidHomeTabState extends ConsumerState<AndroidHomeTab>
                   ),
                 ),
                 // Pinned over the page; the reorder bar takes its place.
-                if (!_reordering)
+                // Desktop: the sidebar already has the logo and avatar.
+                if (!_reordering && !UiUtils.isDesktop)
                   HomeTopBar(
                     blur: useBlur,
                     scrolled: _scrolled,

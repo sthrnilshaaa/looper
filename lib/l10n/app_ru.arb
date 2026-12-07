@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "Какое размытие плеера заполняет фон",
   "blurStyleExpressive": "Выразительный",
   "blurStyleStudio": "Студия",
-  "blurStyleVista": "Виста"
+  "blurStyleVista": "Виста",
+  "desktopSidebarNav": "Боковая навигация",
+  "desktopSidebarNavDesc": "Показывать боковое меню вместо плавающей панели значков"
 }

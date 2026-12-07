@@ -414,6 +414,10 @@ class AppSettings {
       AppDefaults.defaultDesktopBackgroundDarkness;
   double desktopBackgroundDarkness = defaultDesktopBackgroundDarkness;
 
+  /// Desktop only: true shows the classic sidebar; null/false (the default,
+  /// also for rows saved before this existed) the floating icon bar.
+  bool? desktopSidebarNav;
+
   // Home screen app-bar avatar. Filename only (not a full path) - it's
   // always resolved against AppAssets.avatarDir, so renaming that
   // folder is a one-place change instead of a data migration.

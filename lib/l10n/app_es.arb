@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "Qué desenfoque del reproductor llena el fondo",
   "blurStyleExpressive": "Expresivo",
   "blurStyleStudio": "Estudio",
-  "blurStyleVista": "Vista"
+  "blurStyleVista": "Vista",
+  "desktopSidebarNav": "Navegación lateral",
+  "desktopSidebarNavDesc": "Mostrar el menú lateral en lugar de la barra flotante de iconos"
 }

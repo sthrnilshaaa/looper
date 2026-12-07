@@ -1,3 +1,4 @@
+import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -77,26 +78,28 @@ class AppBottomSheetContainer extends ConsumerWidget {
         ),
       ),
       padding: padding,
-      child: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showDragHandle) ...[
-              // 15 from the sheet's top edge whatever the padding: a deeper
-              // padding is made up by drawing the handle higher.
-              SizedBox(height: math.max(0, 15 - padTop)),
-              Transform.translate(
-                offset: Offset(0, math.min(0, 15 - padTop)),
-                child: const SheetDragHandle(),
-              ),
-              const SizedBox(height: AppSpacing.s20),
+      child: _desktopInk(
+        SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showDragHandle) ...[
+                // 15 from the sheet's top edge whatever the padding: a deeper
+                // padding is made up by drawing the handle higher.
+                SizedBox(height: math.max(0, 15 - padTop)),
+                Transform.translate(
+                  offset: Offset(0, math.min(0, 15 - padTop)),
+                  child: const SheetDragHandle(),
+                ),
+                const SizedBox(height: AppSpacing.s20),
+              ],
+              if (height != null)
+                Expanded(child: constrainedChild)
+              else
+                constrainedChild,
             ],
-            if (height != null)
-              Expanded(child: constrainedChild)
-            else
-              constrainedChild,
-          ],
+          ),
         ),
       ),
     );
@@ -348,3 +351,9 @@ class _RenderBakedBackdrop extends RenderProxyBox {
     super.paint(context, offset);
   }
 }
+
+/// Desktop only (Android unchanged): list tiles need a Material above the
+/// sheet's coloured box, or their ink is hidden and debug asserts.
+Widget _desktopInk(Widget child) => UiUtils.isDesktop
+    ? Material(type: MaterialType.transparency, child: child)
+    : child;

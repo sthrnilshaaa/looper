@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "Qual desfoque do player preenche o fundo",
   "blurStyleExpressive": "Expressivo",
   "blurStyleStudio": "Estúdio",
-  "blurStyleVista": "Vista"
+  "blurStyleVista": "Vista",
+  "desktopSidebarNav": "Navegação lateral",
+  "desktopSidebarNavDesc": "Mostrar o menu lateral em vez da barra flutuante de ícones"
 }

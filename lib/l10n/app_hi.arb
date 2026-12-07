@@ -2179,5 +2179,7 @@
   "blurStyleDesc": "किस प्लेयर का ब्लर बैकग्राउंड भरता है",
   "blurStyleExpressive": "एक्सप्रेसिव",
   "blurStyleStudio": "स्टूडियो",
-  "blurStyleVista": "विस्टा"
+  "blurStyleVista": "विस्टा",
+  "desktopSidebarNav": "साइडबार नेविगेशन",
+  "desktopSidebarNavDesc": "फ़्लोटिंग आइकन बार की जगह साइड मेनू दिखाएँ"
 }
