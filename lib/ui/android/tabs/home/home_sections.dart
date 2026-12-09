@@ -111,7 +111,30 @@ extension _HomeTabSections on _AndroidHomeTabState {
     AppLocalizations l10n, {
     required bool showAlbum,
   }) {
-    const rows = 4, rowHeight = 56.0, columnWidth = 312.0;
+    const rows = 4, columnWidth = 312.0;
+    // A row is 56 px: its 42 px cover with 7 px above and below it, or its
+    // title and artist lines with 6 px above and below them. Larger text
+    // makes every row of the pager as tall as its tallest text.
+    var rowHeight = 56.0;
+    for (final song in picks) {
+      final subtitle = artistAlbumLabel(song, l10n, showAlbum: showAlbum);
+      var textHeight = AppFonts.textHeight(
+        context,
+        song.title,
+        homeCardTitle(),
+        maxWidth: double.infinity,
+        maxLines: 1,
+      );
+      if (subtitle.isNotEmpty) {
+        textHeight += AppFonts.textHeight(
+          context,
+          subtitle,
+          homeCardSub(),
+          maxWidth: double.infinity,
+        );
+      }
+      rowHeight = math.max(rowHeight, textHeight + 12);
+    }
     final columns = (picks.length / rows).ceil();
     return SizedBox(
       height: rows * rowHeight,
