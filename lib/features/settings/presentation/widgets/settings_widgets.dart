@@ -366,26 +366,61 @@ class SettingsSlider extends StatelessWidget {
         LayoutBuilder(
           builder: (context, box) {
             final w = box.maxWidth;
+            final textDirection = Directionality.of(context);
             final valueStyle = label.copyWith(color: Colors.white);
-            final vw = _textWidth(valueText, valueStyle);
-            final lw = _textWidth(l10n.sliderLow, label);
-            final mw = _textWidth(l10n.sliderMax, label);
-            final left = (t * w - vw / 2).clamp(0.0, (w - vw).clamp(0.0, w));
+            // Measured as Text paints them, so the captions keep their
+            // places at any text size, in either layout direction.
+            final vw = _textWidth(
+              context,
+              valueText,
+              valueStyle,
+              textDirection,
+            );
+            final lw = _textWidth(
+              context,
+              l10n.sliderLow,
+              label,
+              textDirection,
+            );
+            final mw = _textWidth(
+              context,
+              l10n.sliderMax,
+              label,
+              textDirection,
+            );
+            // How far the caption's near edge sits from the track's low
+            // end: the start edge, so the caption follows the track when
+            // the layout direction mirrors it.
+            final fromLow = (t * w - vw / 2).clamp(0.0, (w - vw).clamp(0.0, w));
             // Low / Max step aside when the value reaches them.
-            final hideLow = left < lw + 8;
-            final hideMax = left + vw > w - mw - 8;
+            final hideLow = fromLow < lw + 8;
+            final hideMax = fromLow + vw > w - mw - 8;
+            final captionHeight = _textHeight(
+              context,
+              valueText,
+              valueStyle,
+              textDirection,
+              w,
+            );
             return SizedBox(
-              height: AppSpacing.s21,
+              height: captionHeight > AppSpacing.s21
+                  ? captionHeight
+                  : AppSpacing.s21,
               child: Stack(
                 children: [
-                  if (!hideLow) Text(l10n.sliderLow, style: label),
+                  if (!hideLow)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(l10n.sliderLow, style: label),
+                    ),
                   if (!hideMax)
                     Align(
-                      alignment: Alignment.centerRight,
+                      alignment: AlignmentDirectional.centerEnd,
                       child: Text(l10n.sliderMax, style: label),
                     ),
-                  Positioned(
-                    left: left,
+                  Positioned.directional(
+                    textDirection: textDirection,
+                    start: fromLow,
                     child: Text(valueText, style: valueStyle),
                   ),
                 ],
@@ -398,11 +433,50 @@ class SettingsSlider extends StatelessWidget {
   }
 }
 
-double _textWidth(String text, TextStyle style) => (TextPainter(
-  text: TextSpan(text: text, style: style),
-  textDirection: TextDirection.ltr,
-  maxLines: 1,
-)..layout()).width;
+/// [style] as [Text] paints it in [context]: over the ambient default
+/// style, bold when the system asks for bold text.
+TextStyle _paintedStyle(BuildContext context, TextStyle style) {
+  final painted = DefaultTextStyle.of(context).style.merge(style);
+  return MediaQuery.boldTextOf(context)
+      ? painted.merge(const TextStyle(fontWeight: FontWeight.bold))
+      : painted;
+}
+
+/// The width of one line of [text] at the current text size.
+double _textWidth(
+  BuildContext context,
+  String text,
+  TextStyle style,
+  TextDirection textDirection,
+) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: _paintedStyle(context, style)),
+    textDirection: textDirection,
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
+/// The height [Text] takes for [text] in a box [maxWidth] wide.
+double _textHeight(
+  BuildContext context,
+  String text,
+  TextStyle style,
+  TextDirection textDirection,
+  double maxWidth,
+) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: _paintedStyle(context, style)),
+    textDirection: textDirection,
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout(maxWidth: maxWidth);
+  final height = painter.height;
+  painter.dispose();
+  return height;
+}
 
 /// The design's card: #181819, radius 15. A [Material] so ripples paint.
 class SettingsCardBox extends StatelessWidget {
