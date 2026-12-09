@@ -316,34 +316,39 @@ class LrcParser {
         continue;
       }
 
-      var match = _lineTag.firstMatch(line);
-      while (match != null) {
-        final startTime = Duration(
-          milliseconds:
-              _toMs(match.group(1)!, match.group(2)!, match.group(3)) +
-              globalOffsetMs,
-        );
-        final content = match.group(4)!;
+      final first = _lineTag.firstMatch(line);
+      if (first != null) {
         // A line can carry several time tags (`[00:12.34][00:50.00]Chorus`):
         // the words then repeat at each of those times.
-        var text = content.trim();
-        final next = _lineTag.firstMatch(text);
-        final hasNext = next != null && next.start == 0;
-        if (hasNext) text = next!.group(4)!.trim();
-        match = hasNext ? next : null;
-        final voice = _voicePrefix.firstMatch(text);
-        if (voice != null) text = text.substring(voice.end);
+        final tags = <RegExpMatch>[first];
+        var text = first.group(4)!.trim();
+        while (true) {
+          final next = _lineTag.firstMatch(text);
+          if (next == null || next.start != 0) break;
+          tags.add(next);
+          text = next.group(4)!.trim();
+        }
+        for (final tag in tags) {
+          final startTime = Duration(
+            milliseconds:
+                _toMs(tag.group(1)!, tag.group(2)!, tag.group(3)) +
+                globalOffsetMs,
+          );
+          var remaining = text;
+          final voice = _voicePrefix.firstMatch(remaining);
+          if (voice != null) remaining = remaining.substring(voice.end);
 
-        final words = _wordTag.hasMatch(text)
-            ? _parseWords(text, globalOffsetMs)
-            : const <_RawWord>[];
-        final lineText = words.isNotEmpty
-            ? words.map((w) => w.text).join().trim()
-            : text;
-        rawLines.add(
-          _RawLine(startTime, lineText, words)
-            ..opposite = voice != null && voice.group(1) != '1',
-        );
+          final words = _wordTag.hasMatch(remaining)
+              ? _parseWords(remaining, globalOffsetMs)
+              : const <_RawWord>[];
+          final lineText = words.isNotEmpty
+              ? words.map((w) => w.text).join().trim()
+              : remaining;
+          rawLines.add(
+            _RawLine(startTime, lineText, words)
+              ..opposite = voice != null && voice.group(1) != '1',
+          );
+        }
       }
     }
 
