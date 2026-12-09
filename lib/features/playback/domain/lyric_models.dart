@@ -316,25 +316,32 @@ class LrcParser {
         continue;
       }
 
-      final match = _lineTag.firstMatch(line);
-      if (match != null) {
+      var match = _lineTag.firstMatch(line);
+      while (match != null) {
         final startTime = Duration(
           milliseconds:
               _toMs(match.group(1)!, match.group(2)!, match.group(3)) +
               globalOffsetMs,
         );
-        var content = match.group(4)!.trim();
-        final voice = _voicePrefix.firstMatch(content);
-        if (voice != null) content = content.substring(voice.end);
+        final content = match.group(4)!;
+        // A line can carry several time tags (`[00:12.34][00:50.00]Chorus`):
+        // the words then repeat at each of those times.
+        var text = content.trim();
+        final next = _lineTag.firstMatch(text);
+        final hasNext = next != null && next.start == 0;
+        if (hasNext) text = next!.group(4)!.trim();
+        match = hasNext ? next : null;
+        final voice = _voicePrefix.firstMatch(text);
+        if (voice != null) text = text.substring(voice.end);
 
-        final words = _wordTag.hasMatch(content)
-            ? _parseWords(content, globalOffsetMs)
+        final words = _wordTag.hasMatch(text)
+            ? _parseWords(text, globalOffsetMs)
             : const <_RawWord>[];
-        final text = words.isNotEmpty
+        final lineText = words.isNotEmpty
             ? words.map((w) => w.text).join().trim()
-            : content;
+            : text;
         rawLines.add(
-          _RawLine(startTime, text, words)
+          _RawLine(startTime, lineText, words)
             ..opposite = voice != null && voice.group(1) != '1',
         );
       }
