@@ -612,6 +612,9 @@ class _AndroidHomeTabState extends ConsumerState<AndroidHomeTab>
         if (showHomeGenres && (genres.isNotEmpty || loadingInParts)) {
           final displayCount = math.min(15, genres.length);
           final hasMore = genres.length > 15;
+          // As tall as the widest genre name needs at this text size; the
+          // row also makes room for the View all card's caption.
+          final cardHeight = _tallestGenreCard(genresMap, genres, displayCount);
           slivers.add(
             _buildHorizontalSection(
               title: l10n.genres,
@@ -626,7 +629,7 @@ class _AndroidHomeTabState extends ConsumerState<AndroidHomeTab>
               itemCount: (loadingInParts && genres.isEmpty)
                   ? 0
                   : displayCount + (hasMore ? 1 : 0),
-              listHeight: _HomeTabSections.genreRowHeight,
+              listHeight: _genreRowHeight(cardHeight, withEndCard: hasMore),
               loading: loadingInParts && genres.isEmpty,
               itemBuilder: (context, index) {
                 if (index >= displayCount) {
@@ -636,10 +639,11 @@ class _AndroidHomeTabState extends ConsumerState<AndroidHomeTab>
                         .setItem(NavItem.genres),
                     l10n: l10n,
                     width: _HomeTabSections._genreCardWidth,
+                    boxHeight: cardHeight,
                   );
                 }
                 final genre = genres[index];
-                return _buildGenreItem(genre, genresMap[genre]!);
+                return _buildGenreItem(genre, genresMap[genre]!, cardHeight);
               },
             ),
           );

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/providers/navigation_provider.dart';
@@ -11,7 +13,45 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 /// A genre as a gradient card - its name, song count and a tilted cover in
 /// the corner - that opens the genre's songs on tap. Used by the genres grid
 /// and the home tab's genre row; [hapticOnTap] is the home row's tap tick.
+///
+/// A card is [aspectRatio] wide to tall unless its text needs more height, so
+/// whoever gives a card its width asks [heightFor] how tall it must be there.
 class GenreCard extends ConsumerWidget {
+  /// A card's width divided by its height when its text fits.
+  static const double aspectRatio = 1.35;
+
+  // The card's text starts this far inside its edge; the far side also
+  // leaves room so text doesn't overlap the album art too much.
+  static const double _inset = 16;
+  static const double _coverRoom = 56;
+
+  /// How tall a card [width] wide must be to show [genre] and its song count
+  /// at the current text size: [width] / [aspectRatio], or taller when the
+  /// name (at most two lines) and the count do not fit in that.
+  static double heightFor(
+    BuildContext context, {
+    required double width,
+    required String genre,
+    required int songCount,
+  }) {
+    // The border takes a pixel of the width on each side.
+    final textWidth = width - 2 - _inset - _coverRoom;
+    final name = AppFonts.textHeight(
+      context,
+      genre,
+      _nameStyle(),
+      maxWidth: textWidth,
+      maxLines: 2,
+    );
+    final count = AppFonts.textHeight(
+      context,
+      _countLabel(AppLocalizations.of(context)!, songCount),
+      _countStyle(),
+      maxWidth: textWidth,
+    );
+    return math.max(width / aspectRatio, 2 + 2 * _inset + name + count);
+  }
+
   final String genre;
   final List<Song> songs;
   final bool hapticOnTap;
@@ -22,6 +62,23 @@ class GenreCard extends ConsumerWidget {
     required this.songs,
     this.hapticOnTap = false,
   });
+
+  static String _countLabel(AppLocalizations l10n, int count) =>
+      '$count ${l10n.songs}';
+
+  // Built at each use: they follow the app font and weight the user picked.
+  static TextStyle _nameStyle() => AppFonts.jostStyle(
+    color: Colors.white,
+    fontSize: 16,
+    fontWeight: FontWeight.bold,
+    letterSpacing: -0.3,
+  );
+
+  static TextStyle _countStyle() => AppFonts.jostStyle(
+    color: Colors.white.withValues(alpha: 0.75),
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -131,34 +188,21 @@ class GenreCard extends ConsumerWidget {
 
             // Genre info on the left side
             Positioned(
-              left: 16,
-              top: 16,
-              bottom: 16,
-              // Leave room so text doesn't overlap the album art too much
-              right: 56,
+              left: _inset,
+              top: _inset,
+              bottom: _inset,
+              right: _coverRoom,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
                     genre,
-                    style: AppFonts.jostStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: -0.3,
-                    ),
+                    style: _nameStyle(),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  Text(
-                    '${songs.length} ${l10n.songs}',
-                    style: AppFonts.jostStyle(
-                      color: Colors.white.withValues(alpha: 0.75),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+                  Text(_countLabel(l10n, songs.length), style: _countStyle()),
                 ],
               ),
             ),
