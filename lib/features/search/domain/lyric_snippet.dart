@@ -27,8 +27,20 @@ String? lyricSnippet(String lyrics, String query) {
     }
   }
 
+  // A cut must not split a surrogate pair (emoji and other characters
+  // outside the BMP): half of one is not valid text, and the text engine
+  // rejects the snippet when it is drawn.
+  if (_isTrailSurrogate(lyrics, start)) start--;
+  if (_isLeadSurrogate(lyrics, end - 1)) end++;
+
   String snippet = lyrics.substring(start, end).trim();
   if (truncatedStart) snippet = '...$snippet';
   if (truncatedEnd) snippet = '$snippet...';
   return snippet;
 }
+
+bool _isLeadSurrogate(String s, int i) =>
+    i >= 0 && i < s.length && (s.codeUnitAt(i) & 0xFC00) == 0xD800;
+
+bool _isTrailSurrogate(String s, int i) =>
+    i >= 0 && i < s.length && (s.codeUnitAt(i) & 0xFC00) == 0xDC00;
