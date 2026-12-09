@@ -30,10 +30,11 @@ String? lyricSnippet(String lyrics, String query) {
   // A cut must not split a surrogate pair (emoji and other characters
   // outside the BMP): half of one is not valid text, and the text engine
   // rejects the snippet when it is drawn.
-  // Only a cut can split a pair: text that itself starts with a lone
-  // trail surrogate has nothing in front of it to keep.
+  // Only a cut can split a pair: a lone trail surrogate at the very start of
+  // the lyrics has nothing in front of it to keep, and a lone lead surrogate
+  // at the very end has nothing after it to include.
   if (start > 0 && _isTrailSurrogate(lyrics, start)) start--;
-  if (_isLeadSurrogate(lyrics, end - 1)) end++;
+  if (end < lyrics.length && _isLeadSurrogate(lyrics, end - 1)) end++;
 
   String snippet = lyrics.substring(start, end).trim();
   if (truncatedStart) snippet = '...$snippet';
