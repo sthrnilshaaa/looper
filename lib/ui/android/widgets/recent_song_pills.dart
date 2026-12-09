@@ -39,18 +39,23 @@ class RecentSongPills extends ConsumerWidget {
 
     final hasTwoRows = songs.length > 1;
 
+    // The design's strip is 50 px for each row. Larger text makes the pills
+    // taller than that, so the strip grows with them instead of cutting them.
+    final minHeight = hasTwoRows ? 100.0 : 50.0;
+
     Widget row(List<(int, Song)> rowSongs) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [for (final (index, song) in rowSongs) _pill(ref, song, index)],
     );
 
-    return SizedBox(
-      height: hasTwoRows ? 100 : 50,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const LooperScrollPhysics(),
-        padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const LooperScrollPhysics(),
+      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: minHeight),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
