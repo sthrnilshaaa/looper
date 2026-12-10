@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 class AppFonts {
@@ -98,6 +100,33 @@ class AppFonts {
       labelMedium: adjust(baseTheme.labelMedium),
       labelSmall: adjust(baseTheme.labelSmall),
     );
+  }
+
+  /// How tall a [Text] with [style] is for [text] in [context], laid out in a
+  /// box [maxWidth] wide and at most [maxLines] lines. [style] is read as
+  /// [Text] reads it: over the default text style of [context], at the current
+  /// text size and bold when the system asks for bold text. Lets a layout
+  /// make room for its text.
+  static double textHeight(
+    BuildContext context,
+    String text,
+    TextStyle style, {
+    required double maxWidth,
+    int? maxLines,
+  }) {
+    var painted = DefaultTextStyle.of(context).style.merge(style);
+    if (MediaQuery.boldTextOf(context)) {
+      painted = painted.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: painted),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: maxLines,
+    )..layout(maxWidth: math.max(0.0, maxWidth));
+    final height = painter.height;
+    painter.dispose();
+    return height;
   }
 
   static const String dmSans = 'DM Sans';
