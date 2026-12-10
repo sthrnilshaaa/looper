@@ -257,7 +257,7 @@ class LrcParser {
     final List<_RawLine> rawLines = [];
 
     // More flexible regex to handle [mm:ss], [mm:ss.xx], [mm:ss.xxx], [mm:ss:xx]
-    final offsetRegExp = RegExp(r'\[offset:(-?\d+)\]');
+    final offsetRegExp = RegExp(r'\[offset:([+-]?\d+)\]');
     int globalOffsetMs = shift.inMilliseconds;
 
     for (var line in lines) {
