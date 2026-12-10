@@ -244,8 +244,12 @@ class SettingsSliderTile extends StatelessWidget
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            height: toggleValue == null ? 24 : 28,
+          // As tall as the title's text needs, at least the reset button or
+          // the switch beside it.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: toggleValue == null ? 24 : 28,
+            ),
             child: Row(
               children: [
                 Expanded(
