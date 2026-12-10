@@ -203,6 +203,11 @@ class _RawLine {
   /// its background vocals once a `[bg:]` line has been seen.
   bool timingTargetsBackground = false;
 
+  /// How much later than the first time tag of its source line this copy
+  /// starts. The word tags in a file are absolute times for that first copy,
+  /// so they move by this much here.
+  int repeatShiftMs = 0;
+
   _RawLine(this.start, this.text, this.words);
 }
 
@@ -255,6 +260,9 @@ class LrcParser {
   }) {
     final lines = lrc.split('\n');
     final List<_RawLine> rawLines = [];
+    // The copies of the lyric line read last: the [w:], [bg:] and [v:] lines
+    // that follow it belong to each of them.
+    var lastCopies = <_RawLine>[];
 
     // More flexible regex to handle [mm:ss], [mm:ss.xx], [mm:ss.xxx], [mm:ss:xx]
     final offsetRegExp = RegExp(r'\[offset:(-?\d+)\]');
@@ -274,12 +282,12 @@ class LrcParser {
       final trimmed = line.trim();
       final bgMatch = _bgLine.firstMatch(trimmed);
       if (bgMatch != null) {
-        if (rawLines.isNotEmpty) {
-          final raw = rawLines.last;
-          final content = bgMatch.group(1)!.trim();
+        final content = bgMatch.group(1)!.trim();
+        for (final raw in lastCopies) {
           // Also accepts the `[bg:<mm:ss.xx>word ...]` form other apps use.
+          // Those times go with the first copy and move along on the others.
           raw.background = _wordTag.hasMatch(content)
-              ? _parseWords(content, globalOffsetMs)
+              ? _parseWords(content, globalOffsetMs + raw.repeatShiftMs)
               : const [];
           raw.backgroundText = raw.background.isNotEmpty
               ? raw.background.map((w) => w.text).join().trim()
@@ -290,8 +298,8 @@ class LrcParser {
       }
       final timingMatch = _timingLine.firstMatch(trimmed);
       if (timingMatch != null) {
-        if (rawLines.isNotEmpty) {
-          final raw = rawLines.last;
+        // The offsets of a [w:] line count from each copy's own start.
+        for (final raw in lastCopies) {
           if (raw.timingTargetsBackground) {
             raw.background = _parseTiming(
               timingMatch.group(1)!,
@@ -310,8 +318,8 @@ class LrcParser {
       }
       final voiceMatch = _voiceLine.firstMatch(trimmed);
       if (voiceMatch != null) {
-        if (rawLines.isNotEmpty) {
-          rawLines.last.opposite = voiceMatch.group(1) != '1';
+        for (final raw in lastCopies) {
+          raw.opposite = voiceMatch.group(1) != '1';
         }
         continue;
       }
@@ -320,34 +328,37 @@ class LrcParser {
       if (first != null) {
         // A line can carry several time tags (`[00:12.34][00:50.00]Chorus`):
         // the words then repeat at each of those times.
-        final tags = <RegExpMatch>[first];
+        final tagTimes = <int>[
+          _toMs(first.group(1)!, first.group(2)!, first.group(3)),
+        ];
         var text = first.group(4)!.trim();
         while (true) {
           final next = _lineTag.firstMatch(text);
           if (next == null || next.start != 0) break;
-          tags.add(next);
           text = next.group(4)!.trim();
+          // The same time again is no repeat: it would fold into the first
+          // line as a "translation".
+          final time = _toMs(next.group(1)!, next.group(2)!, next.group(3));
+          if (!tagTimes.contains(time)) tagTimes.add(time);
         }
-        for (final tag in tags) {
-          final startTime = Duration(
-            milliseconds:
-                _toMs(tag.group(1)!, tag.group(2)!, tag.group(3)) +
-                globalOffsetMs,
-          );
-          var remaining = text;
-          final voice = _voicePrefix.firstMatch(remaining);
-          if (voice != null) remaining = remaining.substring(voice.end);
-
-          final words = _wordTag.hasMatch(remaining)
-              ? _parseWords(remaining, globalOffsetMs)
+        lastCopies = [];
+        var remaining = text;
+        final voice = _voicePrefix.firstMatch(remaining);
+        if (voice != null) remaining = remaining.substring(voice.end);
+        final wordTimed = _wordTag.hasMatch(remaining);
+        for (final time in tagTimes) {
+          final startTime = Duration(milliseconds: time + globalOffsetMs);
+          final words = wordTimed
+              ? _parseWords(remaining, globalOffsetMs + time - tagTimes.first)
               : const <_RawWord>[];
           final lineText = words.isNotEmpty
               ? words.map((w) => w.text).join().trim()
               : remaining;
-          rawLines.add(
-            _RawLine(startTime, lineText, words)
-              ..opposite = voice != null && voice.group(1) != '1',
-          );
+          final raw = _RawLine(startTime, lineText, words)
+            ..opposite = voice != null && voice.group(1) != '1'
+            ..repeatShiftMs = time - tagTimes.first;
+          rawLines.add(raw);
+          lastCopies.add(raw);
         }
       }
     }
