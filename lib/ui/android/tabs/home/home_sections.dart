@@ -283,16 +283,66 @@ extension _HomeTabSections on _AndroidHomeTabState {
   }
 
   /// Same size and shape as a card on the Genres screen (two columns on a
-  /// phone, 1.35 wide to tall).
+  /// phone, 1.35 wide to tall). Taller when a genre's text needs it: the
+  /// cards are as tall as [GenreCard.heightFor] says for the widest name.
   static const double _genreCardWidth = 172;
-  static const double _genreCardHeight = _genreCardWidth / 1.35;
-  static const double genreRowHeight = _genreCardHeight + 16;
+  static const double _genreCardHeight =
+      _genreCardWidth / GenreCard.aspectRatio;
 
+  /// How tall the home row's genre cards are for the first [shown] of
+  /// [genres], each with its songs in [genresMap].
+  double _tallestGenreCard(
+    Map<String, List<Song>> genresMap,
+    List<String> genres,
+    int shown,
+  ) {
+    var height = _HomeTabSections._genreCardHeight;
+    for (final genre in genres.take(shown)) {
+      final needed = GenreCard.heightFor(
+        context,
+        width: _HomeTabSections._genreCardWidth,
+        genre: genre,
+        songCount: genresMap[genre]!.length,
+      );
+      if (needed > height) height = needed;
+    }
+    return height;
+  }
+
+  /// The row is 8 px around its cards. When it ends with a View all card,
+  /// whose caption hangs 8 px below a card, the row is that much taller, so
+  /// the caption is inside the row at any text size.
+  double _genreRowHeight(double cardHeight, {required bool withEndCard}) {
+    var height = cardHeight + 2 * AppSpacing.s8;
+    if (withEndCard) {
+      final l10n = AppLocalizations.of(context)!;
+      height +=
+          AppSpacing.s8 +
+          AppFonts.textHeight(
+            context,
+            l10n.viewAll,
+            _viewAllCaptionStyle(),
+            maxWidth: _HomeTabSections._genreCardWidth - 2 * AppSpacing.s6,
+          );
+    }
+    return height;
+  }
+
+  static TextStyle _viewAllCaptionStyle() => AppFonts.jostStyle(
+    color: Colors.white,
+    fontSize: 13,
+    fontWeight: FontWeight.w600,
+  );
+
+  /// The row's last card: an arrow box as wide as [width], with a "View All"
+  /// caption under it. [boxHeight] overrides the box's height (the genres
+  /// row keeps it level with its cards).
   Widget _buildViewAllEndCard({
     required VoidCallback onTap,
     required AppLocalizations l10n,
     double width = 120,
     bool circle = false,
+    double? boxHeight,
   }) {
     return Container(
       width: width,
@@ -308,7 +358,9 @@ extension _HomeTabSections on _AndroidHomeTabState {
           children: [
             Container(
               width: circle ? 60 : width,
-              height: circle ? 60 : (width > 140 ? _genreCardHeight : width),
+              height: circle
+                  ? 60
+                  : (boxHeight ?? (width > 140 ? _genreCardHeight : width)),
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.05),
                 shape: circle ? BoxShape.circle : BoxShape.rectangle,
@@ -328,11 +380,7 @@ extension _HomeTabSections on _AndroidHomeTabState {
             const SizedBox(height: AppSpacing.s8),
             Text(
               l10n.viewAll,
-              style: AppFonts.jostStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+              style: _viewAllCaptionStyle(),
               textAlign: TextAlign.center,
             ),
           ],
@@ -341,14 +389,24 @@ extension _HomeTabSections on _AndroidHomeTabState {
     );
   }
 
-  Widget _buildGenreItem(String genre, List<Song> genreSongs) {
+  Widget _buildGenreItem(
+    String genre,
+    List<Song> genreSongs,
+    double cardHeight,
+  ) {
     return Container(
       width: _genreCardWidth,
       margin: const EdgeInsets.symmetric(
         horizontal: AppSpacing.s6,
         vertical: AppSpacing.s8,
       ),
-      child: GenreCard(genre: genre, songs: genreSongs, hapticOnTap: true),
+      // At the top of the row, level with the View all card: the row is
+      // taller than the cards when that card shows its caption.
+      alignment: Alignment.topCenter,
+      child: SizedBox(
+        height: cardHeight,
+        child: GenreCard(genre: genre, songs: genreSongs, hapticOnTap: true),
+      ),
     );
   }
 }
