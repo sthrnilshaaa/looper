@@ -35,6 +35,7 @@ import 'package:looper_player/ui/android/widgets/large_tab_header.dart';
 import 'package:looper_player/features/library/presentation/providers/library/library_notifier.dart'
     show libraryProvider, topSongsProvider;
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
+import 'package:looper_player/ui/android/tabs/search/typing_prefix.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 part 'search_actions.dart';

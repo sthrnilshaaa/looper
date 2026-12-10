@@ -229,7 +229,7 @@ class _TypingTitleState extends ConsumerState<_TypingTitle> {
         _mode = _Typing.erasing;
         _schedule(_eraseLetter);
       case _Typing.erasing:
-        setState(() => _shown = (_shown - 1).clamp(0, current.length));
+        setState(() => _shown = (_shown - 1).clamp(0, typingLength(current)));
         if (_shown > 0) return _schedule(_eraseLetter);
         setState(() {
           _current = phrases[_phrase % phrases.length];
@@ -237,8 +237,8 @@ class _TypingTitleState extends ConsumerState<_TypingTitle> {
         });
         _schedule(_beat);
       case _Typing.typing:
-        setState(() => _shown = (_shown + 1).clamp(0, current.length));
-        if (_shown < current.length) return _schedule(_typeLetter);
+        setState(() => _shown = (_shown + 1).clamp(0, typingLength(current)));
+        if (_shown < typingLength(current)) return _schedule(_typeLetter);
         _mode = _Typing.holding;
         _schedule(_hold);
     }
@@ -252,12 +252,14 @@ class _TypingTitleState extends ConsumerState<_TypingTitle> {
     }
     // Opens on the first line already typed.
     final current = _current ??= _phrases().first;
-    if (_shown == 0 && _mode == _Typing.holding) _shown = current.length;
+    if (_shown == 0 && _mode == _Typing.holding) {
+      _shown = typingLength(current);
+    }
     return Row(
       children: [
         Flexible(
           child: Text(
-            current.substring(0, _shown.clamp(0, current.length)),
+            typingPrefix(current, _shown),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: style,
