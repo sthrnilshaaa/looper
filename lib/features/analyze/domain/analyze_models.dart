@@ -500,22 +500,34 @@ class AnalyzeSnapshot {
 
   static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
+  /// The calendar day [days] before (negative) or after [date], at local
+  /// midnight. Adding a Duration would land an hour off on the 23- or
+  /// 25-hour days of a daylight-saving change.
+  static DateTime _addDays(DateTime date, int days) =>
+      DateTime(date.year, date.month, date.day + days);
+
+  /// Days since the epoch, by calendar date: two consecutive calendar days
+  /// differ by 1 however long each of them is.
+  static int _dayNumber(DateTime d) =>
+      DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/
+      Duration.millisecondsPerDay;
+
   static List<DailyCount> _computeDailyCounts(
     List<PlayEvent> events, {
     DateTime? now,
   }) {
     final today = _dateOnly(now ?? DateTime.now());
-    final counts = <DateTime, int>{};
+    final counts = <int, int>{};
     for (final e in events) {
-      final day = _dateOnly(e.playedAt);
-      counts[day] = (counts[day] ?? 0) + 1;
+      final key = _dayNumber(e.playedAt);
+      counts[key] = (counts[key] ?? 0) + 1;
     }
 
     return [
       for (var i = 29; i >= 0; i--)
         DailyCount(
-          date: today.subtract(Duration(days: i)),
-          plays: counts[today.subtract(Duration(days: i))] ?? 0,
+          date: _addDays(today, -i),
+          plays: counts[_dayNumber(_addDays(today, -i))] ?? 0,
         ),
     ];
   }
@@ -548,7 +560,7 @@ class AnalyzeSnapshot {
     var longest = 1;
     var run = 1;
     for (var i = 1; i < days.length; i++) {
-      if (days[i].difference(days[i - 1]).inDays == 1) {
+      if (_dayNumber(days[i]) - _dayNumber(days[i - 1]) == 1) {
         run++;
         if (run > longest) longest = run;
       } else {
@@ -557,18 +569,16 @@ class AnalyzeSnapshot {
     }
 
     final today = _dateOnly(now ?? DateTime.now());
-    final daySet = days.toSet();
+    final daySet = days.map(_dayNumber).toSet();
     var current = 0;
     var cursor = today;
     // A streak is still "current" if today OR yesterday has a play (so it
     // doesn't reset to 0 the moment midnight passes before today's first
     // listen), then walks backward while consecutive days have a play.
-    if (!daySet.contains(cursor)) {
-      cursor = cursor.subtract(const Duration(days: 1));
-    }
-    while (daySet.contains(cursor)) {
+    if (!daySet.contains(_dayNumber(cursor))) cursor = _addDays(today, -1);
+    while (daySet.contains(_dayNumber(cursor))) {
       current++;
-      cursor = cursor.subtract(const Duration(days: 1));
+      cursor = _addDays(cursor, -1);
     }
 
     return StreakInfo(current: current, longest: longest);
