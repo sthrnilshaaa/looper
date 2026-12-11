@@ -1,6 +1,8 @@
 import 'package:looper_player/ui/widgets/common/info_circle_button.dart';
+import 'dart:math' as math;
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -363,119 +365,265 @@ class SettingsSlider extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.s4),
-        LayoutBuilder(
-          builder: (context, box) {
-            final w = box.maxWidth;
-            final textDirection = Directionality.of(context);
-            final valueStyle = label.copyWith(color: Colors.white);
-            // Measured as Text paints them, so the captions keep their
-            // places at any text size, in either layout direction.
-            final vw = _textWidth(
-              context,
-              valueText,
-              valueStyle,
-              textDirection,
-            );
-            final lw = _textWidth(
-              context,
-              l10n.sliderLow,
-              label,
-              textDirection,
-            );
-            final mw = _textWidth(
-              context,
-              l10n.sliderMax,
-              label,
-              textDirection,
-            );
-            // How far the caption's near edge sits from the track's low
-            // end: the start edge, so the caption follows the track when
-            // the layout direction mirrors it.
-            final fromLow = (t * w - vw / 2).clamp(0.0, (w - vw).clamp(0.0, w));
-            // Low / Max step aside when the value reaches them.
-            final hideLow = fromLow < lw + 8;
-            final hideMax = fromLow + vw > w - mw - 8;
-            final captionHeight = _textHeight(
-              context,
-              valueText,
-              valueStyle,
-              textDirection,
-              w,
-            );
-            return SizedBox(
-              height: captionHeight > AppSpacing.s21
-                  ? captionHeight
-                  : AppSpacing.s21,
-              child: Stack(
-                children: [
-                  if (!hideLow)
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(l10n.sliderLow, style: label),
-                    ),
-                  if (!hideMax)
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Text(l10n.sliderMax, style: label),
-                    ),
-                  Positioned.directional(
-                    textDirection: textDirection,
-                    start: fromLow,
-                    child: Text(valueText, style: valueStyle),
-                  ),
-                ],
-              ),
-            );
-          },
+        _SliderCaptions(
+          fraction: t,
+          low: Text(l10n.sliderLow, style: label),
+          value: Text(valueText, style: label.copyWith(color: Colors.white)),
+          max: Text(l10n.sliderMax, style: label),
         ),
       ],
     );
   }
 }
 
-/// [style] as [Text] paints it in [context]: over the ambient default
-/// style, bold when the system asks for bold text.
-TextStyle _paintedStyle(BuildContext context, TextStyle style) {
-  final painted = DefaultTextStyle.of(context).style.merge(style);
-  return MediaQuery.boldTextOf(context)
-      ? painted.merge(const TextStyle(fontWeight: FontWeight.bold))
-      : painted;
+/// Low · value · Max under a slider's track: [low] and [max] at its two ends
+/// and [value] under the end of the fill.
+///
+/// The row lays the three captions out itself, so nothing measures their
+/// text a second time: they keep their places at any text size and under
+/// the system's text settings, and the row is as tall as its tallest caption.
+class _SliderCaptions extends MultiChildRenderObjectWidget {
+  _SliderCaptions({
+    required this.fraction,
+    required Widget low,
+    required Widget value,
+    required Widget max,
+  }) : super(children: [low, value, max]);
+
+  /// How far along the track the fill ends, from 0 (its low end) to 1.
+  final double fraction;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSliderCaptions(
+        fraction: fraction,
+        textDirection: Directionality.of(context),
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSliderCaptions renderObject,
+  ) {
+    renderObject
+      ..fraction = fraction
+      ..textDirection = Directionality.of(context);
+  }
 }
 
-/// The width of one line of [text] at the current text size.
-double _textWidth(
-  BuildContext context,
-  String text,
-  TextStyle style,
-  TextDirection textDirection,
-) {
-  final painter = TextPainter(
-    text: TextSpan(text: text, style: _paintedStyle(context, style)),
-    textDirection: textDirection,
-    textScaler: MediaQuery.textScalerOf(context),
-    maxLines: 1,
-  )..layout();
-  final width = painter.width;
-  painter.dispose();
-  return width;
+class _SliderCaptionParentData extends ContainerBoxParentData<RenderBox> {
+  /// Whether the row leaves this caption out because the value covers it.
+  bool hidden = false;
 }
 
-/// The height [Text] takes for [text] in a box [maxWidth] wide.
-double _textHeight(
-  BuildContext context,
-  String text,
-  TextStyle style,
-  TextDirection textDirection,
-  double maxWidth,
-) {
-  final painter = TextPainter(
-    text: TextSpan(text: text, style: _paintedStyle(context, style)),
-    textDirection: textDirection,
-    textScaler: MediaQuery.textScalerOf(context),
-  )..layout(maxWidth: maxWidth);
-  final height = painter.height;
-  painter.dispose();
-  return height;
+class _RenderSliderCaptions extends RenderBox
+    with ContainerRenderObjectMixin<RenderBox, _SliderCaptionParentData> {
+  _RenderSliderCaptions({
+    required double fraction,
+    required TextDirection textDirection,
+  }) : _fraction = fraction,
+       _textDirection = textDirection;
+
+  double _fraction;
+  double get fraction => _fraction;
+  set fraction(double value) {
+    if (value == _fraction) return;
+    _fraction = value;
+    markNeedsLayout();
+  }
+
+  TextDirection _textDirection;
+  TextDirection get textDirection => _textDirection;
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _SliderCaptionParentData) {
+      child.parentData = _SliderCaptionParentData();
+    }
+  }
+
+  // The captions in the order the widget lists them: Low, value, Max.
+  RenderBox get _low => firstChild!;
+  RenderBox get _value => childAfter(firstChild!)!;
+  RenderBox get _max => childAfter(childAfter(firstChild!)!)!;
+
+  // The row's size once [sizeOf] has given each caption its size: as wide
+  // as it may be, and no shorter than the design's row or its tallest caption.
+  Size _rowSize(
+    BoxConstraints constraints,
+    Size Function(RenderBox caption) sizeOf,
+  ) {
+    var contentWidth = 0.0;
+    var tallest = AppSpacing.s21;
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final captionSize = sizeOf(child);
+      contentWidth = math.max(contentWidth, captionSize.width);
+      tallest = math.max(tallest, captionSize.height);
+      child = childAfter(child);
+    }
+    return constraints.constrain(
+      Size(
+        constraints.hasBoundedWidth ? constraints.maxWidth : contentWidth,
+        tallest,
+      ),
+    );
+  }
+
+  @override
+  void performLayout() {
+    final constraints = this.constraints;
+    // A caption may take the row's width, so a value too wide for the row
+    // wraps instead of running past its end.
+    final captionConstraints = BoxConstraints(maxWidth: constraints.maxWidth);
+    size = _rowSize(constraints, (caption) {
+      caption.layout(captionConstraints, parentUsesSize: true);
+      return caption.size;
+    });
+
+    final low = _low;
+    final value = _value;
+    final max = _max;
+    final w = size.width;
+    // How far the value's near edge sits from the track's low end: the
+    // start edge, so the caption follows the track when the layout direction
+    // mirrors it.
+    final fromLow = (fraction * w - value.size.width / 2).clamp(
+      0.0,
+      (w - value.size.width).clamp(0.0, w),
+    );
+    // Low and Max step aside when the value reaches them.
+    _place(low, 0, hidden: fromLow < low.size.width + AppSpacing.s8);
+    _place(value, fromLow, hidden: false);
+    _place(
+      max,
+      w - max.size.width,
+      hidden: fromLow + value.size.width > w - max.size.width - AppSpacing.s8,
+    );
+  }
+
+  // Puts [child]'s start edge [fromStart] from the row's own start edge and
+  // centres it on the row's line. A hidden caption keeps its place but is
+  // neither painted nor read out.
+  void _place(RenderBox child, double fromStart, {required bool hidden}) {
+    final data = child.parentData as _SliderCaptionParentData;
+    data.offset = Offset(
+      textDirection == TextDirection.ltr
+          ? fromStart
+          : size.width - fromStart - child.size.width,
+      (size.height - child.size.height) / 2,
+    );
+    data.hidden = hidden;
+  }
+
+  // The largest [extent] of the captions, or [least] if that is larger.
+  double _largest(double least, double Function(RenderBox caption) extent) {
+    var largest = least;
+    RenderBox? child = firstChild;
+    while (child != null) {
+      largest = math.max(largest, extent(child));
+      child = childAfter(child);
+    }
+    return largest;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _largest(0, (caption) => caption.getMinIntrinsicWidth(height));
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _largest(0, (caption) => caption.getMaxIntrinsicWidth(height));
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _largest(
+    AppSpacing.s21,
+    (caption) => caption.getMinIntrinsicHeight(width),
+  );
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _largest(
+    AppSpacing.s21,
+    (caption) => caption.getMaxIntrinsicHeight(width),
+  );
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final captionConstraints = BoxConstraints(maxWidth: constraints.maxWidth);
+    return _rowSize(
+      constraints,
+      (caption) => caption.getDryLayout(captionConstraints),
+    );
+  }
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) {
+    final value = _value;
+    final valueBaseline = value.getDistanceToActualBaseline(baseline);
+    if (valueBaseline == null) return null;
+    return valueBaseline +
+        (value.parentData as _SliderCaptionParentData).offset.dy;
+  }
+
+  @override
+  double? computeDryBaseline(
+    BoxConstraints constraints,
+    TextBaseline baseline,
+  ) {
+    final captionConstraints = BoxConstraints(maxWidth: constraints.maxWidth);
+    final valueBaseline = _value.getDryBaseline(captionConstraints, baseline);
+    if (valueBaseline == null) return null;
+    final valueHeight = _value.getDryLayout(captionConstraints).height;
+    return valueBaseline +
+        (computeDryLayout(constraints).height - valueHeight) / 2;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final data = child.parentData as _SliderCaptionParentData;
+      if (!data.hidden) {
+        context.paintChild(child, offset + data.offset);
+      }
+      child = childAfter(child);
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    RenderBox? child = lastChild;
+    while (child != null) {
+      final data = child.parentData as _SliderCaptionParentData;
+      if (!data.hidden &&
+          result.addWithPaintOffset(
+            offset: data.offset,
+            position: position,
+            hitTest: (result, transformed) =>
+                child!.hitTest(result, position: transformed),
+          )) {
+        return true;
+      }
+      child = childBefore(child);
+    }
+    return false;
+  }
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    RenderBox? child = firstChild;
+    while (child != null) {
+      if (!(child.parentData as _SliderCaptionParentData).hidden) {
+        visitor(child);
+      }
+      child = childAfter(child);
+    }
+  }
 }
 
 /// The design's card: #181819, radius 15. A [Material] so ripples paint.
