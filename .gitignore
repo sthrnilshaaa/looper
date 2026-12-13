@@ -48,6 +48,7 @@ one-player.spec/
 .local/
 dist/
 
+
 # Generated from lib/l10n/*.arb by `flutter pub get` (pubspec `generate: true`).
 lib/l10n/app_localizations*.dart
 
@@ -96,6 +97,3 @@ brag-output/
 AGENT_HANDOFF.md
 .gemini/
 .superpowers/
-
-# FVM Version Cache
-.fvm/

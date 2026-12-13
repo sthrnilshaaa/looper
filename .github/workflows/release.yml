@@ -122,11 +122,15 @@ jobs:
             echo "::warning::ENV_JSON_BASE64 not set; building without env.json"
           fi
 
-      # appambit_sdk_flutter 1.2.x ships AppambitSdkFlutterPlugin.kt (wrong case).
+      # appambit_sdk_flutter 1.2.x ships AppambitSdkFlutterPlugin.kt (wrong case); flutter pub get rejects it on Linux.
       - name: Install dependencies
         run: |
           dart pub get --enforce-lockfile
-          dart run tool/repair_appambit_plugin_case.dart
+          find "${PUB_CACHE:-$HOME/.pub-cache}/hosted" \
+            -path '*/appambit_sdk_flutter-*/android/src/main/kotlin/*/AppambitSdkFlutterPlugin.kt' |
+          while read -r f; do
+            mv -v "$f" "$(dirname "$f")/AppAmbitSdkFlutterPlugin.kt"
+          done
           flutter pub get --enforce-lockfile
 
       - name: Build Android Release APKs
@@ -232,7 +236,11 @@ jobs:
       - name: Install Project Dependencies
         run: |
           dart pub get --enforce-lockfile
-          dart run tool/repair_appambit_plugin_case.dart
+          find "${PUB_CACHE:-$HOME/.pub-cache}/hosted" \
+            -path '*/appambit_sdk_flutter-*/android/src/main/kotlin/*/AppambitSdkFlutterPlugin.kt' |
+          while read -r f; do
+            mv -v "$f" "$(dirname "$f")/AppAmbitSdkFlutterPlugin.kt"
+          done
           flutter pub get --enforce-lockfile
 
       - name: Build Linux Packages
@@ -290,7 +298,12 @@ jobs:
       - name: Install Project Dependencies
         run: |
           dart pub get --enforce-lockfile
-          dart run tool/repair_appambit_plugin_case.dart
+          cache=$(cygpath -u "${PUB_CACHE:-$LOCALAPPDATA\\Pub\\Cache}")
+          find "$cache/hosted" \
+            -path '*/appambit_sdk_flutter-*/android/src/main/kotlin/*/AppambitSdkFlutterPlugin.kt' |
+          while read -r f; do
+            mv -v "$f" "$(dirname "$f")/AppAmbitSdkFlutterPlugin.kt"
+          done
           flutter pub get --enforce-lockfile
 
       - name: Install Inno Setup
