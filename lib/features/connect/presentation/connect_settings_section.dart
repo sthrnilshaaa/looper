@@ -28,6 +28,7 @@ class _ConnectSettingsSectionState
   final Map<String, ConnectPeer> _nearby = {};
   Timer? _scanTimer;
   Timer? _pinTimer;
+  StreamSubscription<ConnectPeer>? _peerSubscription;
   DeviceIdentity? _identity;
   List<TrustedDevice> _trusted = const [];
   String? _qrPayload;
@@ -48,6 +49,8 @@ class _ConnectSettingsSectionState
   void dispose() {
     _scanTimer?.cancel();
     _pinTimer?.cancel();
+    unawaited(_peerSubscription?.cancel());
+    if (_scanning) unawaited(_runtime.discovery.stopDiscovery());
     super.dispose();
   }
 
@@ -134,6 +137,8 @@ class _ConnectSettingsSectionState
     if (!_enabled || _busy) return;
     if (_scanning) {
       _scanTimer?.cancel();
+      await _peerSubscription?.cancel();
+      _peerSubscription = null;
       await _runtime.discovery.stopDiscovery();
       if (mounted) setState(() => _scanning = false);
       return;
@@ -144,13 +149,14 @@ class _ConnectSettingsSectionState
       _error = null;
     });
     try {
-      await _runtime.discovery.startDiscovery(
-        onPeerFound: (peer) {
-          if (!mounted || peer.deviceId == _identity?.deviceId) return;
-          setState(() => _nearby[peer.deviceId] = peer);
-        },
-      );
+      _peerSubscription = _runtime.discovery.peers.listen((peer) {
+        if (!mounted || peer.deviceId == _identity?.deviceId) return;
+        setState(() => _nearby[peer.deviceId] = peer);
+      });
+      await _runtime.discovery.startDiscovery(onPeerFound: (_) {});
       _scanTimer = Timer(const Duration(seconds: 20), () async {
+        await _peerSubscription?.cancel();
+        _peerSubscription = null;
         await _runtime.discovery.stopDiscovery();
         if (mounted) setState(() => _scanning = false);
       });

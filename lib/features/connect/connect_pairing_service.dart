@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -10,6 +11,129 @@ import 'package:looper_player/core/services/storage/db_service.dart';
 import 'connect_peer.dart';
 import 'device_identity_service.dart';
 
+/// An authenticated WebSocket session whose underlying socket has exactly one
+/// listener for the entire handshake and message lifetime.
+class ConnectWebSocketSession {
+  const ConnectWebSocketSession._(this._socket, this._pump);
+
+  final WebSocket _socket;
+  final _WebSocketMessagePump _pump;
+
+  Stream<dynamic> get messages => _pump.messages;
+  bool get isOpen => _socket.readyState == WebSocket.open;
+
+  void add(Object? message) => _socket.add(message);
+
+  Future<void> close([int? code, String? reason]) =>
+      _pump.close(code: code, reason: reason);
+}
+
+/// Multiplexes handshake reads and post-auth messages over one WebSocket
+/// subscription. The single-subscription output stream buffers messages until
+/// the authenticated-session owner starts listening.
+class _WebSocketMessagePump {
+  _WebSocketMessagePump(this.socket) {
+    _socketSubscription = socket.listen(
+      _onData,
+      onError: _onError,
+      onDone: _onDone,
+      cancelOnError: true,
+    );
+  }
+
+  final WebSocket socket;
+  final StreamController<dynamic> _messages = StreamController<dynamic>();
+  final Queue<dynamic> _buffered = Queue<dynamic>();
+  final Queue<Completer<dynamic>> _waiters = Queue<Completer<dynamic>>();
+  late final StreamSubscription<dynamic> _socketSubscription;
+
+  bool _forwarding = false;
+  bool _closed = false;
+
+  Stream<dynamic> get messages => _messages.stream;
+
+  Future<dynamic> next() {
+    if (_forwarding) {
+      return Future<dynamic>.error(
+        StateError('Handshake reads ended when forwarding started.'),
+      );
+    }
+    if (_buffered.isNotEmpty) {
+      return Future<dynamic>.value(_buffered.removeFirst());
+    }
+    if (_closed) {
+      return Future<dynamic>.error(
+        StateError('The authenticated WebSocket is closed.'),
+      );
+    }
+    final waiter = Completer<dynamic>();
+    _waiters.addLast(waiter);
+    return waiter.future.timeout(
+      const Duration(seconds: 15),
+      onTimeout: () {
+        _waiters.remove(waiter);
+        throw TimeoutException('Timed out waiting for a WebSocket message.');
+      },
+    );
+  }
+
+  Stream<dynamic> startForwarding() {
+    if (_forwarding) {
+      throw StateError('WebSocket message forwarding already started.');
+    }
+    _forwarding = true;
+    while (_buffered.isNotEmpty) {
+      _messages.add(_buffered.removeFirst());
+    }
+    if (_closed && !_messages.isClosed) {
+      unawaited(_messages.close());
+    }
+    return _messages.stream;
+  }
+
+  void _onData(dynamic message) {
+    if (_forwarding) {
+      _messages.add(message);
+      return;
+    }
+    if (_waiters.isNotEmpty) {
+      _waiters.removeFirst().complete(message);
+    } else {
+      _buffered.addLast(message);
+    }
+  }
+
+  void _onError(Object error, StackTrace stack) {
+    _finish(error, stack);
+  }
+
+  void _onDone() {
+    _finish(StateError('The authenticated WebSocket was closed.'));
+  }
+
+  void _finish(Object error, [StackTrace? stack]) {
+    if (_closed) return;
+    _closed = true;
+    while (_waiters.isNotEmpty) {
+      final waiter = _waiters.removeFirst();
+      if (!waiter.isCompleted) waiter.completeError(error, stack);
+    }
+    if (!_messages.isClosed) {
+      if (_forwarding) _messages.addError(error, stack);
+      unawaited(_messages.close());
+    }
+  }
+
+  Future<void> close({int? code, String? reason}) async {
+    try {
+      await socket.close(code, reason);
+    } finally {
+      _finish(StateError('The authenticated WebSocket was closed.'));
+      await _socketSubscription.cancel();
+    }
+  }
+}
+
 /// Local HTTP/WebSocket server and one-time PIN pairing protocol.
 class ConnectPairingService {
   ConnectPairingService._();
@@ -19,7 +143,12 @@ class ConnectPairingService {
   final DeviceIdentityService _identityService = DeviceIdentityService.instance;
   final Random _random = Random.secure();
   final Set<WebSocket> _sockets = {};
+  final Map<WebSocket, String> _authenticatedSockets = {};
+  final Map<WebSocket, Future<void>> _authenticatedMessageTails = {};
   final Map<String, List<DateTime>> _attemptsByAddress = {};
+
+  Future<void> Function(String deviceId, Map<String, dynamic> message)?
+  onAuthenticatedMessage;
 
   HttpServer? _server;
   StreamSubscription<HttpRequest>? _requests;
@@ -31,6 +160,11 @@ class ConnectPairingService {
   String? get pin => _pin;
   DateTime? get pinExpiresAt => _pinExpiresAt;
   bool get isRunning => _server != null;
+  bool get hasAuthenticatedPeers => _authenticatedSockets.isNotEmpty;
+  Set<String> get authenticatedDeviceIds =>
+      _authenticatedSockets.values.toSet();
+  bool hasAuthenticatedDevice(String deviceId) =>
+      _authenticatedSockets.values.contains(deviceId);
 
   Future<int> start() async {
     if (_server != null) return port;
@@ -183,7 +317,7 @@ class ConnectPairingService {
 
   /// Opens a WebSocket only after verifying the remote device's signed
   /// challenge and proving this installation's own trusted identity.
-  Future<WebSocket> connectTrustedDevice({
+  Future<ConnectWebSocketSession> connectTrustedDevice({
     required ConnectPeer peer,
     required String localDeviceId,
   }) async {
@@ -206,9 +340,9 @@ class ConnectPairingService {
       ).toString(),
     ).timeout(const Duration(seconds: 10));
     socket.pingInterval = const Duration(seconds: 20);
-    final iterator = StreamIterator<dynamic>(socket);
+    final pump = _WebSocketMessagePump(socket);
     try {
-      final challengeData = await _nextMessage(iterator);
+      final challengeData = await _nextPumpedMessage(pump);
       if (challengeData['type'] != 'challenge') {
         throw const FormatException('The remote device rejected this socket.');
       }
@@ -239,16 +373,41 @@ class ConnectPairingService {
           'signature': base64Encode(await _identityService.sign(clientMessage)),
         }),
       );
-      final response = await _nextMessage(iterator);
+      final response = await _nextPumpedMessage(pump);
       if (response['type'] != 'auth_ok') {
         throw const FormatException('The remote device did not authenticate.');
       }
-      await iterator.cancel();
-      return socket;
+      pump.startForwarding();
+      return ConnectWebSocketSession._(socket, pump);
     } catch (_) {
-      await iterator.cancel();
-      await socket.close();
+      await pump.close();
       rethrow;
+    }
+  }
+
+  Future<void> sendToAuthenticatedDevice(
+    String deviceId,
+    Map<String, dynamic> message,
+  ) async {
+    for (final entry in _authenticatedSockets.entries) {
+      if (entry.value == deviceId && entry.key.readyState == WebSocket.open) {
+        entry.key.add(jsonEncode(message));
+        return;
+      }
+    }
+  }
+
+  Future<void> broadcastToAuthenticatedPeers(
+    Map<String, dynamic> message, {
+    String? exceptDeviceId,
+  }) async {
+    final encoded = jsonEncode(message);
+    for (final entry in _authenticatedSockets.entries.toList()) {
+      if (entry.value == exceptDeviceId ||
+          entry.key.readyState != WebSocket.open) {
+        continue;
+      }
+      entry.key.add(encoded);
     }
   }
 
@@ -263,6 +422,8 @@ class ConnectPairingService {
       } catch (_) {}
     }
     _sockets.clear();
+    _authenticatedSockets.clear();
+    _authenticatedMessageTails.clear();
     final server = _server;
     _server = null;
     await server?.close(force: true);
@@ -435,7 +596,8 @@ class ConnectPairingService {
       return;
     }
     _sockets.add(socket);
-    final iterator = StreamIterator<dynamic>(socket);
+    final pump = _WebSocketMessagePump(socket);
+    var authenticated = false;
     try {
       final identity = await _identityService.load();
       final nonce = base64Url.encode(_secureBytes(32));
@@ -450,7 +612,7 @@ class ConnectPairingService {
           'signature': base64Encode(await _identityService.sign(serverMessage)),
         }),
       );
-      final auth = await _nextMessage(iterator);
+      final auth = await _nextPumpedMessage(pump);
       final clientMessage = utf8.encode(
         'looper-connect-ws-client-v1|$nonce|$deviceId|${identity.deviceId}',
       );
@@ -476,23 +638,38 @@ class ConnectPairingService {
       );
       socket.add(jsonEncode({'type': 'auth_ok'}));
 
-      await iterator.cancel();
-      socket.listen(
+      _authenticatedSockets[socket] = deviceId;
+      authenticated = true;
+      pump.startForwarding().listen(
         (message) {
           final data = _decodeMessage(message);
-          if (data?['type'] == 'ping') {
-            socket.add(jsonEncode({'type': 'pong'}));
-          } else {
+          if (data == null) {
             unawaited(
-              socket.close(
-                WebSocketStatus.policyViolation,
-                'Unsupported message',
-              ),
+              socket.close(WebSocketStatus.policyViolation, 'Invalid message'),
             );
+          } else if (data['type'] == 'ping') {
+            socket.add(jsonEncode({'type': 'pong'}));
+          } else if (data['type'] == 'pong') {
+            return;
+          } else {
+            final handler = onAuthenticatedMessage;
+            if (handler == null) return;
+            _authenticatedMessageTails[socket] =
+                (_authenticatedMessageTails[socket] ?? Future<void>.value())
+                    .then((_) => handler(deviceId, data))
+                    .catchError((Object _) {});
           }
         },
-        onDone: () => _sockets.remove(socket),
-        onError: (_) => _sockets.remove(socket),
+        onDone: () {
+          _authenticatedSockets.remove(socket);
+          _authenticatedMessageTails.remove(socket);
+          _sockets.remove(socket);
+        },
+        onError: (_) {
+          _authenticatedSockets.remove(socket);
+          _authenticatedMessageTails.remove(socket);
+          _sockets.remove(socket);
+        },
         cancelOnError: true,
       );
     } on TimeoutException {
@@ -505,8 +682,11 @@ class ConnectPairingService {
         );
       } catch (_) {}
     } finally {
-      await iterator.cancel();
-      if (socket.closeCode != null) _sockets.remove(socket);
+      if (!authenticated || socket.closeCode != null) {
+        await pump.close();
+        _authenticatedSockets.remove(socket);
+        _sockets.remove(socket);
+      }
     }
   }
 
@@ -603,7 +783,8 @@ class ConnectPairingService {
 
   static Map<String, dynamic>? _decodeMessage(dynamic value) {
     try {
-      final decoded = jsonDecode(value as String);
+      if (value is! String || value.length > 256 * 1024) return null;
+      final decoded = jsonDecode(value);
       return decoded is Map<String, dynamic> ? decoded : null;
     } catch (_) {
       return null;
@@ -623,6 +804,16 @@ class ConnectPairingService {
     final data = _decodeMessage(iterator.current);
     if (data == null) {
       throw const FormatException('Invalid message.');
+    }
+    return data;
+  }
+
+  static Future<Map<String, dynamic>> _nextPumpedMessage(
+    _WebSocketMessagePump pump,
+  ) async {
+    final data = _decodeMessage(await pump.next());
+    if (data == null) {
+      throw const FormatException('Invalid WebSocket message.');
     }
     return data;
   }

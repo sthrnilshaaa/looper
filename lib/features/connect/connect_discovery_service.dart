@@ -19,8 +19,12 @@ class ConnectDiscoveryService {
   BonsoirBroadcast? _broadcast;
   BonsoirDiscovery? _discovery;
   StreamSubscription<BonsoirDiscoveryEvent>? _discoverySubscription;
+  final StreamController<ConnectPeer> _peerEvents =
+      StreamController<ConnectPeer>.broadcast();
   void Function(ConnectPeer peer)? _onPeerFound;
   bool _multicastLockHeld = false;
+
+  Stream<ConnectPeer> get peers => _peerEvents.stream;
 
   Future<void> startAdvertising({
     required DeviceIdentity identity,
@@ -91,6 +95,24 @@ class ConnectDiscoveryService {
     }
   }
 
+  Future<List<ConnectPeer>> discoverOnce({
+    Duration duration = const Duration(seconds: 4),
+  }) async {
+    final wasAlreadyRunning = _discovery != null;
+    final peers = <String, ConnectPeer>{};
+    final subscription = _peerEvents.stream.listen(
+      (peer) => peers[peer.deviceId] = peer,
+    );
+    try {
+      await startDiscovery(onPeerFound: (_) {});
+      await Future<void>.delayed(duration);
+    } finally {
+      await subscription.cancel();
+      if (!wasAlreadyRunning) await stopDiscovery();
+    }
+    return peers.values.toList(growable: false);
+  }
+
   Future<void> stopDiscovery() async {
     final discovery = _discovery;
     _discovery = null;
@@ -133,16 +155,16 @@ class ConnectDiscoveryService {
         service.port <= 0) {
       return;
     }
-    _onPeerFound?.call(
-      ConnectPeer(
-        deviceId: deviceId,
-        name: attributes['deviceName'] ?? service.name,
-        platform: attributes['platform'] ?? 'Unknown',
-        host: host,
-        port: service.port,
-        publicKeyBase64: publicKey,
-      ),
+    final peer = ConnectPeer(
+      deviceId: deviceId,
+      name: attributes['deviceName'] ?? service.name,
+      platform: attributes['platform'] ?? 'Unknown',
+      host: host,
+      port: service.port,
+      publicKeyBase64: publicKey,
     );
+    _peerEvents.add(peer);
+    _onPeerFound?.call(peer);
   }
 
   Future<void> _releaseMulticastLock() async {

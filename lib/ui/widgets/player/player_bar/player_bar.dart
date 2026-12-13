@@ -19,6 +19,7 @@ import '../premium_progress_bar.dart';
 import 'equal_height_track_shape.dart';
 import 'package:looper_player/core/theme/app_assets.dart';
 import 'package:looper_player/ui/desktop/equalizer/desktop_equalizer_dialog.dart';
+import 'package:looper_player/features/connect/presentation/connect_device_picker.dart';
 part 'bouncy_tap.dart';
 
 class PlayerBar extends ConsumerWidget {
@@ -27,7 +28,15 @@ class PlayerBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final song = ref.watch(playbackProvider.select((s) => s.currentSong));
-    if (song == null) return const SizedBox.shrink();
+    if (song == null) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: const ConnectDevicePickerButton(),
+        ),
+      );
+    }
 
     return const _PremiumPlayerBar();
   }
@@ -545,6 +554,7 @@ class _PremiumPlayerBar extends ConsumerWidget {
           },
           tooltip: l10n.equalizer,
         ),
+        const ConnectDevicePickerButton(iconOnly: true),
       ],
     );
   }
