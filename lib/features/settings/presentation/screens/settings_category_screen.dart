@@ -384,10 +384,17 @@ class SettingsCategoryScreen extends ConsumerWidget {
           tiles: [
             const EqualizerTile(),
             demo(SettingsDemoKind.fade, const FadePlayPauseStopTile()),
-            sub(settings.fadePlayPauseStop, const [FadeDurationSlider()]),
+            sub(settings.fadePlayPauseStop, const [
+              FadeDurationSlider(),
+              FadeOutOnPauseTile(),
+              FadeInOnResumeTile(),
+            ]),
+            const FadeOnSeekTile(),
+            sub(crossmix.fadeOnSeek, const [FadeOnSeekDurationSlider()]),
             demo(SettingsDemoKind.crossfade, const CrossfadeTile()),
             sub(crossmix.crossfadeEnabled, const [
               CrossfadeDurationSlider(),
+              CrossfadeCurveTile(),
               SmartTransitionsTile(),
               BeatMixingTile(),
             ]),

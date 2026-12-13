@@ -85,8 +85,16 @@ class TransitionDirector {
     final master = _isMuted ? 0.0 : _masterVolume * 100.0;
     try {
       if (_isRunning && _outgoing != null && _incoming != null) {
-        _outgoing!.setVolume((master * _gainOutgoing).clamp(0.0, 150.0));
-        _incoming!.setVolume((master * _gainIncoming).clamp(0.0, 150.0));
+        // Prevent two simultaneous tracks from summing above 100% of master
+        // (which caused a perceived volume boost at the end of songs).
+        final sum = _gainOutgoing + _gainIncoming;
+        final headroom = sum > 1.0 ? 1.0 / sum : 1.0;
+        _outgoing!.setVolume(
+          (master * _gainOutgoing * headroom).clamp(0.0, 150.0),
+        );
+        _incoming!.setVolume(
+          (master * _gainIncoming * headroom).clamp(0.0, 150.0),
+        );
       } else {
         activePlayer.setVolume((master * _skipGain).clamp(0.0, 150.0));
         idlePlayer.setVolume(0.0);
@@ -186,9 +194,9 @@ class TransitionDirector {
       final elapsedUs = _fadeStopwatch?.elapsedMicroseconds ?? 0;
       final t = (elapsedUs / totalUs).clamp(0.0, 1.0);
 
-      // Equal power: cos²(t·π/2) + sin²(t·π/2) = 1.
-      _gainOutgoing = TransitionPlan.calculateOutgoingGain(t);
-      _gainIncoming = TransitionPlan.calculateIncomingGain(t);
+      final curve = plan?.curve ?? CrossfadeCurve.equalPower;
+      _gainOutgoing = TransitionPlan.calculateOutgoingGain(t, curve: curve);
+      _gainIncoming = TransitionPlan.calculateIncomingGain(t, curve: curve);
       _applyGains();
 
       if (t >= (plan?.swapProgress ?? 0.5) && !_swappedThisTransition) {
@@ -267,7 +275,16 @@ class TransitionDirector {
       // flipped again), unless a newer move took over.
       if (!identical(_movingSession, session)) return;
       if (activePlayer.state.settings.mediaSession == null) {
-        await activePlayer.setMediaSession(session);
+        try {
+          await activePlayer.setMediaSession(session);
+        } catch (_) {
+          if (!identical(_movingSession, session)) return;
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+          if (identical(_movingSession, session) &&
+              activePlayer.state.settings.mediaSession == null) {
+            await activePlayer.setMediaSession(session);
+          }
+        }
       }
     } catch (e) {
       LoggerHelper.write('TransitionDirector: media session handover: $e');

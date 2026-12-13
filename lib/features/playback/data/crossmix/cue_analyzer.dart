@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:looper_player/core/services/storage/local_json_store.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
+import 'package:looper_player/features/playback/data/crossmix/beat_tracker.dart';
 import 'package:looper_player/features/playback/domain/crossmix_models.dart';
 import 'package:looper_player/features/playback/domain/lyric_models.dart';
 
@@ -200,11 +201,20 @@ class CueAnalyzer {
       hasFadeOut = (eLast < ePrev && ePrev < ePrev2) || eLast < 0.05;
     }
 
+    final beatResult = BeatTracker.analyzePcm(
+      samples,
+      sampleRate: sampleRate,
+      channels: channels,
+    );
+
     return CrossmixAnalysis(
       songId: songId,
       leadInMs: leadInMs,
       leadOutMs: leadOutMs,
       hasFadeOut: hasFadeOut,
+      bpm: beatResult.bpm,
+      tempoConfidence: beatResult.confidence,
+      beatGridMs: beatResult.beatTimestampsMs,
       energyProfile: energyProfile,
       fileSize: fileSize,
       analyzedAt: DateTime.now().millisecondsSinceEpoch,

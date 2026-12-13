@@ -250,6 +250,7 @@ class AudioService {
     InterruptionPolicy interruptionPolicy,
   ) async {
     await ready;
+    await transitionDirector.sessionReady;
     await _initMediaSession(interruptionPolicy: interruptionPolicy);
   }
 

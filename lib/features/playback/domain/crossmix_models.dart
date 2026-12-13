@@ -20,6 +20,24 @@ enum TransitionStyle {
   cut,
 }
 
+/// User-selectable crossfade volume curve shapes.
+enum CrossfadeCurve {
+  /// Constant acoustic power: cos(t*pi/2) out, sin(t*pi/2) in.
+  equalPower,
+
+  /// Outgoing holds full until 25% then cosine-fades; incoming enters over 0..75%.
+  subtleHold,
+
+  /// Soft linear blend: (1 - t) out, t in.
+  gentleEase,
+
+  /// Smooth Hermite S-curve: s = t^2 * (3 - 2t), zero slope at both ends.
+  smoothSCurve;
+
+  static CrossfadeCurve fromName(String? name) => CrossfadeCurve.values
+      .firstWhere((e) => e.name == name, orElse: () => CrossfadeCurve.equalPower);
+}
+
 /// Settings for Crossmix audio transitions.
 class CrossmixSettings {
   const CrossmixSettings({
@@ -27,6 +45,11 @@ class CrossmixSettings {
     this.durationSeconds = AppDefaults.crossmixDurationSeconds,
     this.smartTransitions = AppDefaults.crossmixSmartTransitions,
     this.beatMixing = AppDefaults.crossmixBeatMixing,
+    this.curve = CrossfadeCurve.equalPower,
+    this.fadeOnSeek = false,
+    this.fadeOnSeekMs = 150,
+    this.fadeOutOnPause = true,
+    this.fadeInOnResume = true,
   });
 
   /// Master switch for crossfade transitions between songs.
@@ -41,6 +64,21 @@ class CrossmixSettings {
   /// Stage 3: Beat-matched transitions (experimental, off by default).
   final bool beatMixing;
 
+  /// Volume curve shape used during the crossfade overlap.
+  final CrossfadeCurve curve;
+
+  /// Whether seeking fades out/in smoothly around the jump.
+  final bool fadeOnSeek;
+
+  /// Duration of the seek fade in milliseconds (20 .. 1000).
+  final int fadeOnSeekMs;
+
+  /// Whether pausing fades volume out before pausing.
+  final bool fadeOutOnPause;
+
+  /// Whether resuming fades volume in after unpausing.
+  final bool fadeInOnResume;
+
   Duration get duration =>
       Duration(milliseconds: (durationSeconds.clamp(1.0, 12.0) * 1000).round());
 
@@ -49,11 +87,21 @@ class CrossmixSettings {
     double? durationSeconds,
     bool? smartTransitions,
     bool? beatMixing,
+    CrossfadeCurve? curve,
+    bool? fadeOnSeek,
+    int? fadeOnSeekMs,
+    bool? fadeOutOnPause,
+    bool? fadeInOnResume,
   }) => CrossmixSettings(
     crossfadeEnabled: crossfadeEnabled ?? this.crossfadeEnabled,
     durationSeconds: durationSeconds ?? this.durationSeconds,
     smartTransitions: smartTransitions ?? this.smartTransitions,
     beatMixing: beatMixing ?? this.beatMixing,
+    curve: curve ?? this.curve,
+    fadeOnSeek: fadeOnSeek ?? this.fadeOnSeek,
+    fadeOnSeekMs: (fadeOnSeekMs ?? this.fadeOnSeekMs).clamp(20, 1000),
+    fadeOutOnPause: fadeOutOnPause ?? this.fadeOutOnPause,
+    fadeInOnResume: fadeInOnResume ?? this.fadeInOnResume,
   );
 
   Map<String, dynamic> toJson() => {
@@ -61,6 +109,11 @@ class CrossmixSettings {
     'durationSeconds': durationSeconds,
     'smartTransitions': smartTransitions,
     'beatMixing': beatMixing,
+    'curve': curve.name,
+    'fadeOnSeek': fadeOnSeek,
+    'fadeOnSeekMs': fadeOnSeekMs,
+    'fadeOutOnPause': fadeOutOnPause,
+    'fadeInOnResume': fadeInOnResume,
   };
 
   factory CrossmixSettings.fromJson(Map<String, dynamic> json) =>
@@ -71,6 +124,11 @@ class CrossmixSettings {
             6.0,
         smartTransitions: json['smartTransitions'] as bool? ?? true,
         beatMixing: json['beatMixing'] as bool? ?? true,
+        curve: CrossfadeCurve.fromName(json['curve'] as String?),
+        fadeOnSeek: json['fadeOnSeek'] as bool? ?? false,
+        fadeOnSeekMs: (json['fadeOnSeekMs'] as num?)?.toInt().clamp(20, 1000) ?? 150,
+        fadeOutOnPause: json['fadeOutOnPause'] as bool? ?? true,
+        fadeInOnResume: json['fadeInOnResume'] as bool? ?? true,
       );
 }
 
@@ -163,6 +221,7 @@ class TransitionPlan {
     required this.outgoingTriggerOffset,
     required this.incomingStartOffset,
     required this.overlapDuration,
+    this.curve = CrossfadeCurve.equalPower,
     this.speedAdjustment = 1.0,
     this.swapProgress = 0.5,
     this.filterCutoffHz,
@@ -172,6 +231,7 @@ class TransitionPlan {
   final Song outgoingSong;
   final Song incomingSong;
   final TransitionStyle style;
+  final CrossfadeCurve curve;
 
   /// Playback position on the outgoing song when the transition should begin.
   final Duration outgoingTriggerOffset;
@@ -194,18 +254,36 @@ class TransitionPlan {
   /// The incoming song's tempo, for easing a beat-match speed-up back.
   final double? incomingBpm;
 
-  /// Equal power volume gain for outgoing player at normalized progress t (0.0 .. 1.0).
-  /// Uses cos(t * pi / 2) with -3dB compensation factor (1 / sqrt(2) at midpoint).
-  static double calculateOutgoingGain(double t) {
-    final progress = t.clamp(0.0, 1.0);
-    return math.cos(progress * math.pi / 2.0);
+  /// Volume gain for outgoing player at normalized progress t (0.0 .. 1.0).
+  static double calculateOutgoingGain(
+    double t, {
+    CrossfadeCurve curve = CrossfadeCurve.equalPower,
+  }) {
+    final p = t.clamp(0.0, 1.0);
+    return switch (curve) {
+      CrossfadeCurve.equalPower => math.cos(p * math.pi / 2.0),
+      CrossfadeCurve.subtleHold => math.cos(
+        ((p - 0.25) / 0.75).clamp(0.0, 1.0) * math.pi / 2.0,
+      ),
+      CrossfadeCurve.gentleEase => 1.0 - p,
+      CrossfadeCurve.smoothSCurve => 1.0 - (p * p * (3.0 - 2.0 * p)),
+    };
   }
 
-  /// Equal power volume gain for incoming player at normalized progress t (0.0 .. 1.0).
-  /// Uses sin(t * pi / 2) with -3dB compensation factor.
-  static double calculateIncomingGain(double t) {
-    final progress = t.clamp(0.0, 1.0);
-    return math.sin(progress * math.pi / 2.0);
+  /// Volume gain for incoming player at normalized progress t (0.0 .. 1.0).
+  static double calculateIncomingGain(
+    double t, {
+    CrossfadeCurve curve = CrossfadeCurve.equalPower,
+  }) {
+    final p = t.clamp(0.0, 1.0);
+    return switch (curve) {
+      CrossfadeCurve.equalPower => math.sin(p * math.pi / 2.0),
+      CrossfadeCurve.subtleHold => math.sin(
+        (p / 0.75).clamp(0.0, 1.0) * math.pi / 2.0,
+      ),
+      CrossfadeCurve.gentleEase => p,
+      CrossfadeCurve.smoothSCurve => p * p * (3.0 - 2.0 * p),
+    };
   }
 
   /// Whether this plan is an active crossfade overlap.

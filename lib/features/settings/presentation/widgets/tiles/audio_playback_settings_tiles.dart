@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/features/playback/data/crossmix/crossmix_settings.dart';
+import 'package:looper_player/features/playback/domain/crossmix_models.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/l10n/app_localizations.dart';
 import '../settings_widgets.dart';
@@ -50,6 +51,98 @@ class FadeDurationSlider extends ConsumerWidget
         ref
             .read(settingsProvider.notifier)
             .updatePlayPauseStopFadeLength(value.round());
+      },
+    );
+  }
+}
+
+class FadeOutOnPauseTile extends ConsumerWidget {
+  const FadeOutOnPauseTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final crossmix = ref.watch(crossmixSettingsProvider);
+    final l10n = AppLocalizations.of(context)!;
+    return SettingsSwitchTile(
+      secondary: const Icon(LucideIcons.pause),
+      title: Text(l10n.fadeOutOnPause, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.fadeOutOnPauseDesc, style: _tileSubtitleStyle()),
+      ),
+      value: crossmix.fadeOutOnPause,
+      onChanged: (value) {
+        ref.read(crossmixSettingsProvider.notifier).setFadeOutOnPause(value);
+      },
+    );
+  }
+}
+
+class FadeInOnResumeTile extends ConsumerWidget {
+  const FadeInOnResumeTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final crossmix = ref.watch(crossmixSettingsProvider);
+    final l10n = AppLocalizations.of(context)!;
+    return SettingsSwitchTile(
+      secondary: const Icon(LucideIcons.play),
+      title: Text(l10n.fadeInOnResume, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.fadeInOnResumeDesc, style: _tileSubtitleStyle()),
+      ),
+      value: crossmix.fadeInOnResume,
+      onChanged: (value) {
+        ref.read(crossmixSettingsProvider.notifier).setFadeInOnResume(value);
+      },
+    );
+  }
+}
+
+class FadeOnSeekTile extends ConsumerWidget {
+  const FadeOnSeekTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final crossmix = ref.watch(crossmixSettingsProvider);
+    final l10n = AppLocalizations.of(context)!;
+    return SettingsSwitchTile(
+      secondary: const Icon(LucideIcons.fastForward),
+      title: Text(l10n.fadeOnSeek, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.fadeOnSeekDesc, style: _tileSubtitleStyle()),
+      ),
+      value: crossmix.fadeOnSeek,
+      onChanged: (value) {
+        ref.read(crossmixSettingsProvider.notifier).setFadeOnSeek(value);
+      },
+    );
+  }
+}
+
+class FadeOnSeekDurationSlider extends ConsumerWidget
+    implements SettingsStandaloneCard {
+  const FadeOnSeekDurationSlider({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final crossmix = ref.watch(crossmixSettingsProvider);
+    final l10n = AppLocalizations.of(context)!;
+    return SettingsSliderTile(
+      icon: LucideIcons.sliders,
+      title: l10n.fadeOnSeekDuration,
+      subtitle: l10n.fadeOnSeekDurationDesc,
+      value: crossmix.fadeOnSeekMs.toDouble(),
+      min: 20,
+      max: 1000,
+      divisions: 98,
+      suffix: 'ms',
+      onChanged: (value) {
+        ref
+            .read(crossmixSettingsProvider.notifier)
+            .setFadeOnSeekMs(value.round());
       },
     );
   }
@@ -144,6 +237,44 @@ class BeatMixingTile extends ConsumerWidget {
       onChanged: (value) {
         ref.read(crossmixSettingsProvider.notifier).setBeatMixing(value);
       },
+    );
+  }
+}
+
+class CrossfadeCurveTile extends ConsumerWidget {
+  const CrossfadeCurveTile({super.key});
+
+  static String _labelFor(CrossfadeCurve curve, AppLocalizations l10n) =>
+      switch (curve) {
+        CrossfadeCurve.equalPower => l10n.crossfadeCurveEqualPower,
+        CrossfadeCurve.subtleHold => l10n.crossfadeCurveSubtleHold,
+        CrossfadeCurve.gentleEase => l10n.crossfadeCurveGentleEase,
+        CrossfadeCurve.smoothSCurve => l10n.crossfadeCurveSmoothSCurve,
+      };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final crossmix = ref.watch(crossmixSettingsProvider);
+    final l10n = AppLocalizations.of(context)!;
+    return ListTile(
+      leading: const Icon(LucideIcons.activity, color: Colors.white),
+      title: Text(l10n.crossfadeType, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.crossfadeTypeDesc, style: _tileSubtitleStyle()),
+      ),
+      trailing: SettingsDropdown<CrossfadeCurve>(
+        value: crossmix.curve,
+        items: [
+          for (final c in CrossfadeCurve.values)
+            DropdownMenuItem(value: c, child: Text(_labelFor(c, l10n))),
+        ],
+        onChanged: (value) {
+          if (value != null) {
+            ref.read(crossmixSettingsProvider.notifier).setCurve(value);
+          }
+        },
+      ),
     );
   }
 }

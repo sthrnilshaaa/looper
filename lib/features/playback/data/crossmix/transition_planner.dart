@@ -201,6 +201,7 @@ class TransitionPlanner {
       outgoingSong: outgoingSong,
       incomingSong: incomingSong,
       style: style,
+      curve: settings.curve,
       outgoingTriggerOffset: triggerOffset,
       incomingStartOffset: leadInOffset,
       overlapDuration: effectiveOverlap,

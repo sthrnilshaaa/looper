@@ -41,6 +41,21 @@ class CrossmixSettingsNotifier extends Notifier<CrossmixSettings> {
 
   Future<void> setBeatMixing(bool enabled) =>
       update((s) => s.copyWith(beatMixing: enabled));
+
+  Future<void> setCurve(CrossfadeCurve curve) =>
+      update((s) => s.copyWith(curve: curve));
+
+  Future<void> setFadeOnSeek(bool enabled) =>
+      update((s) => s.copyWith(fadeOnSeek: enabled));
+
+  Future<void> setFadeOnSeekMs(int ms) =>
+      update((s) => s.copyWith(fadeOnSeekMs: ms));
+
+  Future<void> setFadeOutOnPause(bool enabled) =>
+      update((s) => s.copyWith(fadeOutOnPause: enabled));
+
+  Future<void> setFadeInOnResume(bool enabled) =>
+      update((s) => s.copyWith(fadeInOnResume: enabled));
 }
 
 final crossmixSettingsProvider =

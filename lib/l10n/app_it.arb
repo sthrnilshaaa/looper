@@ -2181,5 +2181,17 @@
   "blurStyleStudio": "Studio",
   "blurStyleVista": "Vista",
   "desktopSidebarNav": "Navigazione laterale",
-  "desktopSidebarNavDesc": "Mostra il menu laterale invece della barra di icone mobile"
+  "desktopSidebarNavDesc": "Mostra il menu laterale invece della barra di icone mobile",
+  "crossfadeType": "Crossfade Curve",
+  "crossfadeTypeDesc": "How the outgoing and incoming songs blend during a crossfade",
+  "crossfadeCurveEqualPower": "Equal Power",
+  "crossfadeCurveSubtleHold": "Subtle Hold",
+  "crossfadeCurveGentleEase": "Gentle Ease",
+  "crossfadeCurveSmoothSCurve": "Smooth S-Curve",
+  "fadeOnSeekDuration": "Seek Fade Duration",
+  "fadeOnSeekDurationDesc": "Duration of the fade when seeking to a new position",
+  "fadeOutOnPause": "Fade Out on Pause",
+  "fadeOutOnPauseDesc": "Smoothly ramp volume down when pausing playback",
+  "fadeInOnResume": "Fade In on Resume",
+  "fadeInOnResumeDesc": "Smoothly ramp volume up when resuming playback"
 }

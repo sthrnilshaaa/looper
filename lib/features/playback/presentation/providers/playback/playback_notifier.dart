@@ -1904,8 +1904,11 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     final remaining = dur - position;
 
     final crossfadeDuration = crossmixSettings.duration;
-    // Arming window: at [duration - crossfadeLength - 9s]
-    final armingThreshold = crossfadeDuration + const Duration(seconds: 9);
+    // Arming window: 9s before crossfade starts, plus up to 12s when smart
+    // transitions can pull realMusicEnd earlier via leadOutMs.
+    final armingThreshold =
+        crossfadeDuration +
+        Duration(seconds: crossmixSettings.smartTransitions ? 21 : 9);
 
     if (remaining <= armingThreshold && remaining > crossfadeDuration) {
       if (!director.isArmed && !_isTransitionArming) {
@@ -1914,10 +1917,14 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     }
 
     if (director.isArmed && !director.isRunning) {
-      // Go/no-go at [crossfadeLength + 1.2s]
-      final goNoGoThreshold =
-          crossfadeDuration + const Duration(milliseconds: 1200);
-      if (remaining <= goNoGoThreshold) {
+      final plan = director.currentPlan;
+      final triggerOffset =
+          plan?.outgoingTriggerOffset ?? (dur - crossfadeDuration);
+      // Go/no-go 1.2s before the actual trigger point (not only dur - crossfade)
+      // so smart-trimmed outros still run the check before starting.
+      final goNoGoPosition =
+          triggerOffset - const Duration(milliseconds: 1200);
+      if (position >= goNoGoPosition) {
         if (!director.checkGoNoGo()) {
           LoggerHelper.write(
             'Playback: Go/No-Go check failed. Cancelling crossmix.',
@@ -1928,9 +1935,6 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       }
 
       // Check if trigger point reached
-      final plan = director.currentPlan;
-      final triggerOffset =
-          plan?.outgoingTriggerOffset ?? (dur - crossfadeDuration);
       if (position >= triggerOffset || remaining <= crossfadeDuration) {
         _startCrossmix(director, plan);
       }
@@ -2033,6 +2037,10 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         : (_playlist.isNotEmpty ? _playlist.first : null);
     if (nextSong == null) return;
 
+    _isTransitioning = true;
+    director.onCancel = () {
+      _isTransitioning = false;
+    };
     director.startTransition(
       generation: _loadGeneration,
       customDuration: plan?.overlapDuration,
@@ -2043,22 +2051,27 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         _pauseListenSegment();
         unawaited(_flushListenedTime());
 
+        final audio = ref.read(audioServiceProvider);
+        final playerDur = audio.player.state.playback.duration;
         state = state.copyWith(
           currentSong: nextSong,
-          duration: nextSong.duration != null
-              ? Duration(milliseconds: nextSong.duration!)
-              : Duration.zero,
+          duration: playerDur > Duration.zero
+              ? playerDur
+              : (nextSong.duration != null
+                    ? Duration(milliseconds: nextSong.duration!)
+                    : Duration.zero),
           position: plan?.incomingStartOffset ?? Duration.zero,
         );
 
         _updateNotification(forceFresh: true);
         ref.read(lyricsProvider.notifier).fetchForSong(nextSong);
         ref.read(equalizerProvider.notifier).onSongChanged(nextSong);
-        final audio = ref.read(audioServiceProvider);
         unawaited(_applyNormalization(nextSong));
 
         // The director flipped roles before this callback: `player` is now
         // the incoming song's player.
+        _pendingCompletion = false;
+        _completedResetSinceLoad = !audio.player.state.playback.completed;
         _bindPlayerSubscriptions(audio.player);
       },
       onCompleteCallback: () {
@@ -2809,8 +2822,11 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     _updateNotification();
 
     final settings = ref.read(settingsProvider);
+    final fadeOutOnPause = ref.read(crossmixSettingsProvider).fadeOutOnPause;
     try {
-      if (settings.fadePlayPauseStop && settings.playPauseStopFadeLength > 0) {
+      if (settings.fadePlayPauseStop &&
+          fadeOutOnPause &&
+          settings.playPauseStopFadeLength > 0) {
         final finished = await _fader.fadeTo(
           0.0,
           Duration(milliseconds: settings.playPauseStopFadeLength),
@@ -2899,16 +2915,17 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     }
 
     if (mpvAlreadyPlaying) {
-      _fadeIn();
+      _fadeIn(forResume: true);
       return;
     }
     // Start from silence only if mpv is really paused; a pause fade that
     // was cut short is still audible and just reverses from where it is.
-    if (!player.state.playback.playWhenReady && _fadeLength() > Duration.zero) {
+    if (!player.state.playback.playWhenReady &&
+        _fadeLength(forResume: true) > Duration.zero) {
       _fader.set(0.0);
     }
     await ref.read(audioServiceProvider).resume();
-    _fadeIn();
+    _fadeIn(forResume: true);
   }
 
   /// Playback ran out on its own: end of the queue, or the song-count sleep
@@ -3254,10 +3271,22 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       return;
     }
 
+    final crossmix = ref.read(crossmixSettingsProvider);
+    final doSeekFade =
+        crossmix.fadeOnSeek && state.isPlaying && !state.isScrubbing;
+    final seekFadeDur = Duration(milliseconds: crossmix.fadeOnSeekMs);
+    if (doSeekFade) {
+      final finished = await _fader.fadeTo(0.0, seekFadeDur);
+      if (!finished) return;
+    }
+
     try {
       await player.seek(position);
       state = state.copyWith(position: position);
       if (!state.isScrubbing) _applyVolume();
+      if (doSeekFade) {
+        unawaited(_fader.fadeTo(1.0, seekFadeDur));
+      }
       if (ref.read(settingsProvider).persistQueue) {
         ref
             .read(settingsProvider.notifier)
@@ -4519,16 +4548,20 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
   }
 
   /// Duration of the play/pause/stop fade, or zero when fading is off.
-  Duration _fadeLength() {
+  Duration _fadeLength({bool forResume = false}) {
     final settings = ref.read(settingsProvider);
-    return settings.fadePlayPauseStop && settings.playPauseStopFadeLength > 0
-        ? Duration(milliseconds: settings.playPauseStopFadeLength)
-        : Duration.zero;
+    if (!settings.fadePlayPauseStop || settings.playPauseStopFadeLength <= 0) {
+      return Duration.zero;
+    }
+    if (forResume && !ref.read(crossmixSettingsProvider).fadeInOnResume) {
+      return Duration.zero;
+    }
+    return Duration(milliseconds: settings.playPauseStopFadeLength);
   }
 
   /// Brings the fade gain back to full, fading if fades are enabled.
-  void _fadeIn() {
-    unawaited(_fader.fadeTo(1.0, _fadeLength()));
+  void _fadeIn({bool forResume = false}) {
+    unawaited(_fader.fadeTo(1.0, _fadeLength(forResume: forResume)));
   }
 }
 
