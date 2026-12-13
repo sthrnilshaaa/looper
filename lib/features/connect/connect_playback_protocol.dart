@@ -1,8 +1,78 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:path/path.dart' as p;
+
+class ConnectTrackMedia {
+  const ConnectTrackMedia({
+    required this.trackKey,
+    this.artworkBytes,
+    this.artworkMime,
+    this.lrcText,
+    this.plainLyrics,
+  });
+
+  static const int maxArtworkBytes = 512 * 1024;
+  static const int maxLyricsCharacters = 256 * 1024;
+
+  final String trackKey;
+  final Uint8List? artworkBytes;
+  final String? artworkMime;
+  final String? lrcText;
+  final String? plainLyrics;
+
+  factory ConnectTrackMedia.fromJson(Map<String, dynamic> json) {
+    final trackKey = json['trackKey'];
+    if (trackKey is! String || trackKey.isEmpty || trackKey.length > 256) {
+      throw const FormatException('Track media has an invalid track key.');
+    }
+
+    Uint8List? artworkBytes;
+    final artworkBase64 = json['artworkBase64'];
+    if (artworkBase64 is String && artworkBase64.isNotEmpty) {
+      if (artworkBase64.length > maxArtworkBytes * 2) {
+        throw const FormatException('Track artwork is too large.');
+      }
+      try {
+        artworkBytes = Uint8List.fromList(base64Decode(artworkBase64));
+      } on FormatException {
+        throw const FormatException('Track artwork is invalid.');
+      }
+      if (artworkBytes.length > maxArtworkBytes) {
+        throw const FormatException('Track artwork is too large.');
+      }
+      if (artworkBytes.isEmpty) artworkBytes = null;
+    }
+
+    String? readLyrics(String key) {
+      final value = json[key];
+      if (value is! String || value.isEmpty) return null;
+      if (value.length > maxLyricsCharacters) {
+        throw const FormatException('Track lyrics are too large.');
+      }
+      return value;
+    }
+
+    final mime = json['artworkMime'];
+    return ConnectTrackMedia(
+      trackKey: trackKey,
+      artworkBytes: artworkBytes,
+      artworkMime: mime is String && mime.startsWith('image/') ? mime : null,
+      lrcText: readLyrics('lrcText'),
+      plainLyrics: readLyrics('plainLyrics'),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'trackKey': trackKey,
+    if (artworkBytes != null) 'artworkBase64': base64Encode(artworkBytes!),
+    if (artworkMime != null) 'artworkMime': artworkMime,
+    if (lrcText != null) 'lrcText': lrcText,
+    if (plainLyrics != null) 'plainLyrics': plainLyrics,
+  };
+}
 
 /// Wire representation of a track. Local filesystem paths are never sent;
 /// remote URIs are included only when the source itself is a stream URL.

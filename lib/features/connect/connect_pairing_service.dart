@@ -149,6 +149,7 @@ class ConnectPairingService {
 
   Future<void> Function(String deviceId, Map<String, dynamic> message)?
   onAuthenticatedMessage;
+  Future<void> Function(String deviceId)? onAuthenticatedSession;
 
   HttpServer? _server;
   StreamSubscription<HttpRequest>? _requests;
@@ -672,6 +673,10 @@ class ConnectPairingService {
         },
         cancelOnError: true,
       );
+      final sessionHandler = onAuthenticatedSession;
+      if (sessionHandler != null) {
+        unawaited(sessionHandler(deviceId).catchError((Object _) {}));
+      }
     } on TimeoutException {
       await socket.close(WebSocketStatus.goingAway, 'Authentication timed out');
     } catch (_) {
@@ -783,7 +788,7 @@ class ConnectPairingService {
 
   static Map<String, dynamic>? _decodeMessage(dynamic value) {
     try {
-      if (value is! String || value.length > 256 * 1024) return null;
+      if (value is! String || value.length > 2 * 1024 * 1024) return null;
       final decoded = jsonDecode(value);
       return decoded is Map<String, dynamic> ? decoded : null;
     } catch (_) {

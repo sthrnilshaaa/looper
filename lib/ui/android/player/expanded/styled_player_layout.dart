@@ -35,6 +35,7 @@ import 'package:looper_player/features/playback/presentation/widgets/lyrics/adva
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
+import 'package:looper_player/ui/widgets/common/song_artwork.dart';
 
 import '../../shell/music_bar/fluid_player_motion.dart';
 import '../lyrics/lyrics_route.dart';
@@ -2817,12 +2818,10 @@ class _StyledArtworkImage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final art = song.artPath;
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final staticArt = OptimizedImage(
+    final staticArt = SongArtworkImage(
+      song: song,
       key: ValueKey(song.id),
-      imagePath: art != null && !art.startsWith('http') ? art : null,
-      imageUrl: art != null && art.startsWith('http') ? art : null,
       fit: BoxFit.cover,
       cacheWidth: (MediaQuery.sizeOf(context).width * dpr).toInt(),
     );

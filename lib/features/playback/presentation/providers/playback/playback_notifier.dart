@@ -6,7 +6,10 @@ import 'package:flutter/services.dart';
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:looper_player/features/connect/connect_playback_protocol.dart';
 import 'package:looper_player/features/connect/connect_runtime.dart';
@@ -51,6 +54,39 @@ part 'playback_state.dart';
 part 'listen_tracking.dart';
 part 'maintenance.dart';
 
+Uint8List? _compressConnectArtwork(Uint8List bytes) {
+  if (bytes.isEmpty) return null;
+  try {
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null ||
+        decoded.width <= 0 ||
+        decoded.height <= 0 ||
+        math.max(decoded.width, decoded.height) <= 0) {
+      return null;
+    }
+    final scale = math.min(1.0, 512 / math.max(decoded.width, decoded.height));
+    final width = math.max(1, (decoded.width * scale).round());
+    final height = math.max(1, (decoded.height * scale).round());
+    final thumbnail = width == decoded.width && height == decoded.height
+        ? decoded
+        : img.copyResize(
+            decoded,
+            width: width,
+            height: height,
+            interpolation: img.Interpolation.average,
+          );
+    final compressed = img.encodeJpg(thumbnail, quality: 78);
+    if (compressed.isEmpty ||
+        compressed.length > ConnectTrackMedia.maxArtworkBytes) {
+      return null;
+    }
+    return Uint8List.fromList(compressed);
+  } catch (_) {
+    // Unknown/corrupt formats are simply omitted from Connect track media.
+    return null;
+  }
+}
+
 @Riverpod(keepAlive: true)
 class Playback extends _$Playback {
   Player get player => ref.read(audioServiceProvider).player;
@@ -59,8 +95,12 @@ class Playback extends _$Playback {
   int _currentIndex = -1;
   bool _isTransitioning = false;
   bool isRemoteUpdate = false;
+  bool _playbackDisposed = false;
   PlaybackState? _localStateBeforeRemote;
   Timer? _connectPositionTimer;
+  Timer? _remotePositionTimer;
+  DateTime? _remotePositionAnchorTime;
+  Duration _remotePositionAnchor = Duration.zero;
   DateTime _lastConnectSeekTime = DateTime.fromMillisecondsSinceEpoch(0);
   int _loadGeneration = 0;
   bool _isTransitionArming = false;
@@ -119,7 +159,9 @@ class Playback extends _$Playback {
 
   @override
   PlaybackState build() {
+    _playbackDisposed = false;
     ref.onDispose(() {
+      _playbackDisposed = true;
       _disposePlayback();
       ConnectRuntime.instance.detachPlayback();
     });
@@ -141,11 +183,13 @@ class Playback extends _$Playback {
     audioSvc.onPlayPause = _onRemotePlayPause;
     audioSvc.onStop = _onRemoteStop;
     ConnectRuntime.instance.attachPlayback(
-      onCommand: _applyRemoteConnectCommand,
-      onTargetChanged: _onConnectTargetChanged,
-      onSnapshot: _applyConnectSnapshot,
+      onCommand: _deferRemoteConnectCommand,
+      onTargetChanged: _deferConnectTargetChanged,
+      onSnapshot: _deferConnectSnapshot,
       snapshotBuilder: _buildConnectSnapshot,
+      trackMediaBuilder: _buildConnectTrackMedia,
       isLocalPlaying: () => !state.isRemoteControl && state.isPlaying,
+      onTrackMedia: _deferConnectTrackMedia,
     );
     listenSelf(_onPlaybackStateChanged);
     _init();
@@ -263,6 +307,100 @@ class Playback extends _$Playback {
     };
   }
 
+  Future<Map<String, Object?>?> _buildConnectTrackMedia(String trackKey) async {
+    final song = state.currentSong;
+    if (song == null ||
+        state.isRemoteControl ||
+        isRemoteUpdate ||
+        ConnectTrackDescriptor.fromSong(song).trackKey != trackKey) {
+      return null;
+    }
+
+    Uint8List? artworkBytes;
+    try {
+      final sourceBytes = await _readConnectArtwork(song.artPath);
+      if (sourceBytes != null) {
+        artworkBytes = await compute(_compressConnectArtwork, sourceBytes);
+      }
+    } catch (error, stack) {
+      LoggerHelper.write('Connect artwork extraction failed', error, stack);
+    }
+
+    String? lyrics = song.lyrics;
+    try {
+      if (lyrics == null || lyrics.trim().isEmpty) {
+        lyrics = await LyricsFetcher.fetchLyrics(song);
+      }
+    } catch (error, stack) {
+      LoggerHelper.write('Connect lyrics extraction failed', error, stack);
+    }
+    final lyricsText = lyrics
+        ?.replaceFirst(RegExp(r'^\[source:[^\]]*\]\n?'), '')
+        .trim();
+    final cleanLyrics =
+        lyricsText != null &&
+            lyricsText.length <= ConnectTrackMedia.maxLyricsCharacters
+        ? lyricsText
+        : null;
+    final bool isSynced = cleanLyrics != null && LrcParser.isTimed(cleanLyrics);
+    final media = ConnectTrackMedia(
+      trackKey: trackKey,
+      artworkBytes: artworkBytes,
+      artworkMime: artworkBytes == null ? null : 'image/jpeg',
+      lrcText: isSynced ? cleanLyrics : null,
+      plainLyrics: cleanLyrics != null && cleanLyrics.isNotEmpty && !isSynced
+          ? cleanLyrics
+          : null,
+    );
+
+    final latestSong = state.currentSong;
+    if (latestSong == null ||
+        state.isRemoteControl ||
+        ConnectTrackDescriptor.fromSong(latestSong).trackKey != trackKey) {
+      return null;
+    }
+    return media.toJson();
+  }
+
+  Future<Uint8List?> _readConnectArtwork(String? artPath) async {
+    if (artPath == null || artPath.isEmpty) return null;
+    const maxSourceBytes = 12 * 1024 * 1024;
+    if (artPath.startsWith('http://') || artPath.startsWith('https://')) {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 4);
+      try {
+        final request = await client
+            .getUrl(Uri.parse(artPath))
+            .timeout(const Duration(seconds: 5));
+        final response = await request.close().timeout(
+          const Duration(seconds: 5),
+        );
+        if (response.statusCode < 200 ||
+            response.statusCode >= 300 ||
+            response.contentLength > maxSourceBytes) {
+          return null;
+        }
+        final bytes = BytesBuilder(copy: false);
+        var length = 0;
+        await for (final chunk in response.timeout(
+          const Duration(seconds: 5),
+        )) {
+          length += chunk.length;
+          if (length > maxSourceBytes) return null;
+          bytes.add(chunk);
+        }
+        return bytes.takeBytes();
+      } finally {
+        client.close(force: true);
+      }
+    }
+
+    final file = File(artPath);
+    if (!await file.exists()) return null;
+    if (await file.length() > maxSourceBytes) return null;
+    return file.readAsBytes();
+  }
+
   void _publishConnectSnapshot() {
     if (isRemoteUpdate || state.isRemoteControl) return;
     final snapshot = _buildConnectSnapshot();
@@ -304,10 +442,74 @@ class Playback extends _$Playback {
     }
   }
 
+  // Connect is a singleton outside Riverpod and may receive a socket event
+  // while this provider is still building. Cross-provider work is always
+  // moved to the next microtask, after the provider has published its state.
+  Future<void> _deferRemoteConnectCommand(
+    String sourceDeviceId,
+    Map<String, dynamic> message,
+  ) => Future<void>.microtask(() async {
+    if (_playbackDisposed) return;
+    await _applyRemoteConnectCommand(sourceDeviceId, message);
+  });
+
+  Future<void> _deferConnectTargetChanged(bool isRemoteTarget) =>
+      Future<void>.microtask(() async {
+        if (_playbackDisposed) return;
+        await _onConnectTargetChanged(isRemoteTarget);
+      });
+
+  void _deferConnectSnapshot(ConnectPlaybackSnapshot? snapshot) {
+    unawaited(
+      Future<void>.microtask(() {
+        if (_playbackDisposed) return;
+        final previous = isRemoteUpdate;
+        isRemoteUpdate = true;
+        try {
+          _applyConnectSnapshot(snapshot);
+        } finally {
+          isRemoteUpdate = previous;
+        }
+      }).catchError((Object error, StackTrace stack) {
+        LoggerHelper.write(
+          'Connect snapshot could not be applied to playback.',
+          error,
+          stack,
+        );
+      }),
+    );
+  }
+
+  void _deferConnectTrackMedia(ConnectTrackMedia media) {
+    unawaited(
+      Future<void>.microtask(() {
+        if (_playbackDisposed) return;
+        final previous = isRemoteUpdate;
+        isRemoteUpdate = true;
+        try {
+          _applyConnectTrackMedia(media);
+        } finally {
+          isRemoteUpdate = previous;
+        }
+      }).catchError((Object error, StackTrace stack) {
+        LoggerHelper.write(
+          'Connect track media could not be applied to playback.',
+          error,
+          stack,
+        );
+      }),
+    );
+  }
+
   Future<void> _onConnectTargetChanged(bool isRemoteTarget) async {
     if (isRemoteTarget) {
       if (state.isRemoteControl) return;
       _localStateBeforeRemote = state;
+      _remotePositionTimer?.cancel();
+      _remotePositionTimer = null;
+      ref
+          .read(lyricsProvider.notifier)
+          .clearRemoteLyrics(song: state.currentSong);
       _pauseListenSegment();
       unawaited(_flushListenedTime());
       unawaited(
@@ -329,15 +531,30 @@ class Playback extends _$Playback {
 
     final localState = _localStateBeforeRemote;
     _localStateBeforeRemote = null;
+    _remotePositionTimer?.cancel();
+    _remotePositionTimer = null;
+    _remotePositionAnchorTime = null;
     if (localState == null) {
       await _runRemoteUpdate(() async {
-        state = state.copyWith(isRemoteControl: false);
+        state = state.copyWith(
+          isRemoteControl: false,
+          remoteArtworkBytes: null,
+          remoteTrackKey: null,
+        );
       });
       return;
     }
     await _runRemoteUpdate(() async {
-      state = localState.copyWith(isRemoteControl: false, isPlaying: false);
+      state = localState.copyWith(
+        isRemoteControl: false,
+        isPlaying: false,
+        remoteArtworkBytes: null,
+        remoteTrackKey: null,
+      );
     });
+    if (localState.currentSong != null) {
+      ref.read(lyricsProvider.notifier).fetchForSong(localState.currentSong!);
+    }
     if (localState.isPlaying) await _resumeFromUser();
   }
 
@@ -365,13 +582,18 @@ class Playback extends _$Playback {
       'all' => RepeatMode.all,
       _ => RepeatMode.off,
     };
+    final trackKey = remoteTrack?.trackKey;
+    final trackChanged = state.remoteTrackKey != trackKey;
+    final remotePosition = Duration(milliseconds: snapshot?.positionMs ?? 0);
+    _remotePositionAnchor = remotePosition;
+    _remotePositionAnchorTime = DateTime.now();
     final previous = isRemoteUpdate;
     isRemoteUpdate = true;
     try {
       state = state.copyWith(
         currentSong: currentSong,
         isPlaying: snapshot?.isPlaying ?? false,
-        position: Duration(milliseconds: snapshot?.positionMs ?? 0),
+        position: remotePosition,
         duration: Duration(milliseconds: snapshot?.track?.durationMs ?? 0),
         volume: snapshot?.volume ?? state.volume,
         isShuffle: snapshot?.shuffleEnabled ?? state.isShuffle,
@@ -382,7 +604,63 @@ class Playback extends _$Playback {
         isBuffering: false,
         isStreaming: false,
         buffer: Duration.zero,
+        remoteTrackKey: trackKey,
+        remoteArtworkBytes: trackChanged ? null : state.remoteArtworkBytes,
       );
+    } finally {
+      isRemoteUpdate = previous;
+    }
+    if (trackChanged) {
+      ref.read(lyricsProvider.notifier).clearRemoteLyrics(song: currentSong);
+    }
+    _updateRemotePositionTimer(snapshot?.isPlaying == true);
+  }
+
+  void _updateRemotePositionTimer(bool isPlaying) {
+    if (!isPlaying || !state.isRemoteControl) {
+      _remotePositionTimer?.cancel();
+      _remotePositionTimer = null;
+      return;
+    }
+    _remotePositionTimer ??= Timer.periodic(const Duration(milliseconds: 50), (
+      _,
+    ) {
+      final anchorTime = _remotePositionAnchorTime;
+      if (!state.isRemoteControl || !state.isPlaying || anchorTime == null) {
+        _remotePositionTimer?.cancel();
+        _remotePositionTimer = null;
+        return;
+      }
+      final nextPosition =
+          _remotePositionAnchor + DateTime.now().difference(anchorTime);
+      final clamped =
+          state.duration > Duration.zero && nextPosition > state.duration
+          ? state.duration
+          : nextPosition;
+      if (state.position != clamped) {
+        state = state.copyWith(position: clamped);
+      }
+    });
+  }
+
+  void _applyConnectTrackMedia(ConnectTrackMedia media) {
+    if (!state.isRemoteControl ||
+        state.remoteTrackKey != media.trackKey ||
+        state.currentSong == null) {
+      return;
+    }
+    final previous = isRemoteUpdate;
+    isRemoteUpdate = true;
+    try {
+      state = state.copyWith(remoteArtworkBytes: media.artworkBytes);
+      ref
+          .read(lyricsProvider.notifier)
+          .setRemoteLyrics(
+            state.currentSong!,
+            media.trackKey,
+            lrcText: media.lrcText,
+            plainLyrics: media.plainLyrics,
+          );
     } finally {
       isRemoteUpdate = previous;
     }
@@ -1043,7 +1321,7 @@ class Playback extends _$Playback {
         state = state.copyWith(isRemoteControl: true, isPlaying: false);
       });
       final remoteSnapshot = connectRuntime.remoteSnapshot;
-      if (remoteSnapshot != null) _applyConnectSnapshot(remoteSnapshot);
+      if (remoteSnapshot != null) _deferConnectSnapshot(remoteSnapshot);
       return;
     }
 
@@ -2615,6 +2893,8 @@ class Playback extends _$Playback {
           ? duration
           : position;
       _lastSeekTime = DateTime.now();
+      _remotePositionAnchor = clamped;
+      _remotePositionAnchorTime = _lastSeekTime;
       state = state.copyWith(position: clamped);
       _sendRemoteCommand(
         'seek',
@@ -3592,7 +3872,9 @@ class Playback extends _$Playback {
     _bufferingDebounceTimer?.cancel();
     _bufferingStallTimer?.cancel();
     _connectPositionTimer?.cancel();
+    _remotePositionTimer?.cancel();
     _connectPositionTimer = null;
+    _remotePositionTimer = null;
     _silenceTimer?.cancel();
     _sleepTimer?.cancel();
     _fader.cancel();

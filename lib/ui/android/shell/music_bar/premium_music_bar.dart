@@ -15,7 +15,7 @@ import 'package:looper_player/features/settings/presentation/providers/settings_
 import 'package:looper_player/ui/android/player/expanded/android_expanded_player.dart';
 import 'package:looper_player/ui/android/player/expanded/gesture_artwork.dart';
 import 'package:looper_player/ui/android/player/expanded/styled_player_layout.dart';
-import 'package:looper_player/ui/widgets/common/optimized_image.dart';
+import 'package:looper_player/ui/widgets/common/song_artwork.dart';
 import 'package:looper_player/core/utils/responsive.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/core/utils/music_bar_motion_log.dart';
@@ -425,6 +425,9 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
   Widget build(BuildContext context) {
     final song = ref.watch(playbackProvider.select((s) => s.currentSong));
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final remoteArtworkBytes = ref.watch(
+      playbackProvider.select((s) => s.remoteArtworkBytes),
+    );
     final settings = ref.watch(settingsProvider);
     final useBlur = settings.enableDynamicTheming;
     final motionSettings = ref.watch(animatedArtworkSettingsProvider);
@@ -440,7 +443,8 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     // The expanded panel's background; playerDynamicBackground gives it the
     // art without app-wide Dynamic Theming.
     final showArtBackground =
-        (useBlur || settings.playerDynamicBackground) && song?.artPath != null;
+        (useBlur || settings.playerDynamicBackground) &&
+        (song?.artPath != null || remoteArtworkBytes != null);
     ref.listen<int>(playerCollapseTriggerProvider, (prev, next) {
       if (settings.enableSlideGesture) {
         _isDragging = false;
@@ -798,14 +802,13 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
     // At rest the bar shows a still cover: a video or the playing bars there
     // redrew the whole screen, backdrop blur included, on every frame.
     Widget? morphStill;
-    if (song.artPath != null) {
+    if (song.artPath != null || remoteArtworkBytes != null) {
       final double dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
       final double decodeWidth = isLandscape
           ? expandedSlotRect.width
           : windowSize.width;
-      morphImage = OptimizedImage(
-        imagePath: !song.artPath!.startsWith('http') ? song.artPath : null,
-        imageUrl: song.artPath!.startsWith('http') ? song.artPath : null,
+      morphImage = SongArtworkImage(
+        song: song,
         fit: BoxFit.cover,
         cacheWidth: (decodeWidth * dpr).toInt(),
       );
@@ -1116,11 +1119,7 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                       progressVelocity: progVel,
                       settleTarget: target,
                     );
-                    _settle(
-                      target,
-                      velocity: progVel,
-                      motionSeq: seq,
-                    );
+                    _settle(target, velocity: progVel, motionSeq: seq);
                   }
                   ..onCancel = () {
                     if (!_isDragging) return;

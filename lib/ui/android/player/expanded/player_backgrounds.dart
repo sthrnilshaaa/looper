@@ -12,6 +12,7 @@ import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/core/utils/responsive.dart';
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
+import 'package:looper_player/ui/widgets/common/song_artwork.dart';
 import 'package:looper_player/ui/widgets/player/player_gradient/animated_player_gradient.dart';
 import 'player_landscape_layout.dart';
 
@@ -93,13 +94,8 @@ class ForegroundAlbumArt extends ConsumerWidget {
 
     final staticArt = AspectRatio(
       aspectRatio: 1.0,
-      child: OptimizedImage(
-        imagePath: song.artPath != null && !song.artPath!.startsWith('http')
-            ? song.artPath
-            : null,
-        imageUrl: song.artPath != null && song.artPath!.startsWith('http')
-            ? song.artPath
-            : null,
+      child: SongArtworkImage(
+        song: song,
         fit: BoxFit.cover,
         cacheWidth: (decodeWidth * dpr).toInt(),
       ),
@@ -134,16 +130,7 @@ class ForegroundAlbumArt extends ConsumerWidget {
 
     final staticGlow = AspectRatio(
       aspectRatio: 1.0,
-      child: OptimizedImage(
-        imagePath: song.artPath != null && !song.artPath!.startsWith('http')
-            ? song.artPath
-            : null,
-        imageUrl: song.artPath != null && song.artPath!.startsWith('http')
-            ? song.artPath
-            : null,
-        fit: BoxFit.cover,
-        cacheWidth: 64,
-      ),
+      child: SongArtworkImage(song: song, fit: BoxFit.cover, cacheWidth: 64),
     );
 
     return Stack(

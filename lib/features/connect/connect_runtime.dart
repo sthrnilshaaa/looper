@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -47,6 +48,7 @@ class _ConnectPeerSession {
 class ConnectRuntime extends ChangeNotifier {
   ConnectRuntime._() {
     pairing.onAuthenticatedMessage = _handleAuthenticatedMessage;
+    pairing.onAuthenticatedSession = _sendInitialAuthenticatedState;
   }
 
   static final ConnectRuntime instance = ConnectRuntime._();
@@ -62,6 +64,12 @@ class ConnectRuntime extends ChangeNotifier {
   final Map<String, DateTime> _retryAfter = {};
   final Map<String, ConnectPeer> _latestPeers = {};
   final Set<String> _blockedControllers = {};
+  final LinkedHashMap<String, ConnectTrackMedia> _trackMediaCache =
+      LinkedHashMap<String, ConnectTrackMedia>();
+  final Map<String, String> _sentMediaTrackByPeer = {};
+  final Map<String, String> _requestedMedia = {};
+  final Map<String, Future<void>> _mediaSends = {};
+  String? _appliedRemoteMediaKey;
   Timer? _peerDiscoveryTimer;
   Future<List<ConnectPeer>>? _peerScan;
   bool _scanningForPeers = false;
@@ -82,7 +90,10 @@ class ConnectRuntime extends ChangeNotifier {
   Future<void> Function(bool isRemoteTarget)? onTargetChanged;
   void Function(ConnectPlaybackSnapshot? snapshot)? onRemoteSnapshot;
   Map<String, Object?>? Function()? localSnapshotBuilder;
+  Future<Map<String, Object?>?> Function(String trackKey)?
+  localTrackMediaBuilder;
   bool Function()? localPlaybackIsPlaying;
+  void Function(ConnectTrackMedia media)? onRemoteTrackMedia;
 
   bool get isEnabled => pairing.isRunning;
   bool get isControllingRemote => activeDevice != null;
@@ -99,13 +110,29 @@ class ConnectRuntime extends ChangeNotifier {
     required Future<void> Function(bool isRemoteTarget) onTargetChanged,
     required void Function(ConnectPlaybackSnapshot? snapshot) onSnapshot,
     required Map<String, Object?>? Function() snapshotBuilder,
+    required Future<Map<String, Object?>?> Function(String trackKey)
+    trackMediaBuilder,
     required bool Function() isLocalPlaying,
+    required void Function(ConnectTrackMedia media) onTrackMedia,
   }) {
     onRemoteCommand = onCommand;
     this.onTargetChanged = onTargetChanged;
     onRemoteSnapshot = onSnapshot;
     localSnapshotBuilder = snapshotBuilder;
+    localTrackMediaBuilder = trackMediaBuilder;
     localPlaybackIsPlaying = isLocalPlaying;
+    onRemoteTrackMedia = onTrackMedia;
+    unawaited(
+      Future<void>.microtask(
+        _resendInitialStateToAuthenticatedPeers,
+      ).catchError((Object error, StackTrace stack) {
+        LoggerHelper.write(
+          'Connect could not send its current state to existing peers.',
+          error,
+          stack,
+        );
+      }),
+    );
   }
 
   void detachPlayback() {
@@ -113,7 +140,9 @@ class ConnectRuntime extends ChangeNotifier {
     onTargetChanged = null;
     onRemoteSnapshot = null;
     localSnapshotBuilder = null;
+    localTrackMediaBuilder = null;
     localPlaybackIsPlaying = null;
+    onRemoteTrackMedia = null;
   }
 
   Future<void> start() async {
@@ -242,11 +271,7 @@ class ConnectRuntime extends ChangeNotifier {
       return null;
     }
 
-    final connectionFuture = _openPeerSession(
-      device,
-      peer,
-      sendInitialSnapshot: !ignoreBackoff,
-    );
+    final connectionFuture = _openPeerSession(device, peer);
     _connectingPeers[device.deviceId] = connectionFuture;
     try {
       return await connectionFuture;
@@ -259,9 +284,8 @@ class ConnectRuntime extends ChangeNotifier {
 
   Future<_ConnectPeerSession> _openPeerSession(
     TrustedDevice device,
-    ConnectPeer peer, {
-    required bool sendInitialSnapshot,
-  }) async {
+    ConnectPeer peer,
+  ) async {
     final epoch = _connectionEpoch;
     try {
       final localIdentity = await identity.load();
@@ -302,18 +326,7 @@ class ConnectRuntime extends ChangeNotifier {
       );
       _reconnectAttempts.remove(device.deviceId);
       _retryAfter.remove(device.deviceId);
-      final localSnapshot = sendInitialSnapshot
-          ? localSnapshotBuilder?.call()
-          : null;
-      if (localSnapshot != null) {
-        final snapshotMessage = <String, Object?>{
-          ...localSnapshot,
-          'type': 'state_snapshot',
-          'originDeviceId': localIdentity.deviceId,
-          'sequence': ++_outgoingSequence,
-        };
-        socket.add(jsonEncode(snapshotMessage));
-      }
+      _sendInitialStateToSession(session, localIdentity.deviceId);
       socket.add(
         jsonEncode({
           'type': 'request_snapshot',
@@ -332,6 +345,243 @@ class ConnectRuntime extends ChangeNotifier {
       );
       rethrow;
     }
+  }
+
+  void _sendInitialStateToSession(
+    _ConnectPeerSession session,
+    String localDeviceId, {
+    bool forceMedia = true,
+  }) {
+    final snapshot = localSnapshotBuilder?.call();
+    if (snapshot == null || !session.socket.isOpen) return;
+    session.socket.add(
+      jsonEncode({
+        ...snapshot,
+        'type': 'state_snapshot',
+        'originDeviceId': localDeviceId,
+        'sequence': ++_outgoingSequence,
+      }),
+    );
+    final trackKey = _trackKeyFromSnapshot(snapshot);
+    if (trackKey != null) {
+      _sendTrackMediaInBackground(
+        session.device.deviceId,
+        trackKey,
+        session: session,
+        force: forceMedia,
+      );
+    }
+  }
+
+  Future<void> _sendInitialAuthenticatedState(
+    String deviceId, {
+    bool forceMedia = true,
+  }) async {
+    final snapshot = localSnapshotBuilder?.call();
+    if (snapshot == null) return;
+    final localIdentity = await identity.load();
+    await pairing.sendToAuthenticatedDevice(deviceId, {
+      ...snapshot,
+      'type': 'state_snapshot',
+      'originDeviceId': localIdentity.deviceId,
+      'sequence': ++_outgoingSequence,
+    });
+    final trackKey = _trackKeyFromSnapshot(snapshot);
+    if (trackKey != null) {
+      _sendTrackMediaInBackground(deviceId, trackKey, force: forceMedia);
+    }
+  }
+
+  Future<void> _resendInitialStateToAuthenticatedPeers() async {
+    if (!isEnabled || localSnapshotBuilder == null) return;
+    final localId = (await identity.load()).deviceId;
+    for (final session in _peerSessions.values.toList()) {
+      _sendInitialStateToSession(session, localId, forceMedia: false);
+    }
+    for (final deviceId in pairing.authenticatedDeviceIds) {
+      await _sendInitialAuthenticatedState(deviceId, forceMedia: false);
+    }
+  }
+
+  String? _trackKeyFromSnapshot(Map<String, Object?> snapshot) {
+    final track = snapshot['track'];
+    if (track is! Map) return null;
+    final key = track['trackKey'];
+    return key is String && key.isNotEmpty ? key : null;
+  }
+
+  Future<void> _sendTrackMediaToPeer(
+    String deviceId,
+    String trackKey, {
+    _ConnectPeerSession? session,
+    bool force = false,
+  }) async {
+    if (isRemoteUpdate || !isEnabled) return;
+    if (!force && _sentMediaTrackByPeer[deviceId] == trackKey) return;
+    final sendKey = '$deviceId:$trackKey';
+    final pending = _mediaSends[sendKey];
+    if (pending != null) return pending;
+    final send = () async {
+      final builder = localTrackMediaBuilder;
+      if (builder == null) return;
+      final media = await builder(trackKey);
+      if (media == null || media['trackKey'] != trackKey) return;
+      final localIdentity = await identity.load();
+      final message = <String, Object?>{
+        ...media,
+        'type': 'track_media',
+        'originDeviceId': localIdentity.deviceId,
+        'sequence': ++_outgoingSequence,
+      };
+      final currentSession = session ?? _peerSessions[deviceId];
+      if (currentSession?.socket.isOpen == true) {
+        currentSession!.socket.add(jsonEncode(message));
+      } else {
+        await pairing.sendToAuthenticatedDevice(
+          deviceId,
+          Map<String, dynamic>.from(message),
+        );
+      }
+      _sentMediaTrackByPeer[deviceId] = trackKey;
+    }();
+    _mediaSends[sendKey] = send;
+    try {
+      await send;
+    } finally {
+      if (identical(_mediaSends[sendKey], send)) {
+        _mediaSends.remove(sendKey);
+      }
+    }
+  }
+
+  void _sendTrackMediaInBackground(
+    String deviceId,
+    String trackKey, {
+    _ConnectPeerSession? session,
+    bool force = false,
+  }) {
+    unawaited(
+      _sendTrackMediaToPeer(
+        deviceId,
+        trackKey,
+        session: session,
+        force: force,
+      ).catchError((Object error, StackTrace stack) {
+        LoggerHelper.write(
+          'Connect track media send failed for $deviceId',
+          error,
+          stack,
+        );
+      }),
+    );
+  }
+
+  Future<void> _requestTrackMedia(
+    String deviceId,
+    String trackKey, {
+    _ConnectPeerSession? session,
+  }) async {
+    if (_trackMediaCache.containsKey(trackKey) ||
+        _requestedMedia[deviceId] == trackKey) {
+      return;
+    }
+    _requestedMedia[deviceId] = trackKey;
+    final localIdentity = await identity.load();
+    final message = jsonEncode({
+      'type': 'request_track_media',
+      'trackKey': trackKey,
+      'originDeviceId': localIdentity.deviceId,
+      'sequence': ++_outgoingSequence,
+    });
+    final currentSession = session ?? _peerSessions[deviceId];
+    if (currentSession?.socket.isOpen == true) {
+      currentSession!.socket.add(message);
+    } else {
+      await pairing.sendToAuthenticatedDevice(deviceId, {
+        'type': 'request_track_media',
+        'trackKey': trackKey,
+        'originDeviceId': localIdentity.deviceId,
+        'sequence': _outgoingSequence,
+      });
+    }
+  }
+
+  ConnectTrackMedia? cachedTrackMedia(String trackKey) {
+    final media = _trackMediaCache.remove(trackKey);
+    if (media != null) _trackMediaCache[trackKey] = media;
+    return media;
+  }
+
+  void _cacheTrackMedia(ConnectTrackMedia media) {
+    _trackMediaCache.remove(media.trackKey);
+    _trackMediaCache[media.trackKey] = media;
+    while (_trackMediaCache.length > 6) {
+      _trackMediaCache.remove(_trackMediaCache.keys.first);
+    }
+  }
+
+  Future<void> _receiveTrackMedia(
+    String sourceDeviceId,
+    Map<String, dynamic> message,
+  ) async {
+    try {
+      final media = ConnectTrackMedia.fromJson(message);
+      _cacheTrackMedia(media);
+      if (activeDeviceId == sourceDeviceId &&
+          remoteSnapshot?.track?.trackKey == media.trackKey) {
+        final appliedKey = '$sourceDeviceId:${media.trackKey}';
+        final handler = onRemoteTrackMedia;
+        if (handler != null && _appliedRemoteMediaKey != appliedKey) {
+          _appliedRemoteMediaKey = appliedKey;
+          final previous = isRemoteUpdate;
+          isRemoteUpdate = true;
+          try {
+            handler(media);
+          } finally {
+            isRemoteUpdate = previous;
+          }
+        }
+      }
+    } on FormatException catch (error) {
+      LoggerHelper.write('Connect rejected track media: $error');
+    }
+  }
+
+  void _syncRemoteTrackMedia(
+    String deviceId,
+    ConnectPlaybackSnapshot snapshot, {
+    _ConnectPeerSession? session,
+  }) {
+    final trackKey = snapshot.track?.trackKey;
+    if (trackKey == null || activeDevice?.deviceId != deviceId) return;
+    final cached = cachedTrackMedia(trackKey);
+    if (cached != null) {
+      final appliedKey = '$deviceId:$trackKey';
+      final handler = onRemoteTrackMedia;
+      if (handler != null && _appliedRemoteMediaKey != appliedKey) {
+        _appliedRemoteMediaKey = appliedKey;
+        final previous = isRemoteUpdate;
+        isRemoteUpdate = true;
+        try {
+          handler(cached);
+        } finally {
+          isRemoteUpdate = previous;
+        }
+      }
+      return;
+    }
+    unawaited(
+      _requestTrackMedia(deviceId, trackKey, session: session).catchError((
+        Object error,
+        StackTrace stack,
+      ) {
+        LoggerHelper.write(
+          'Connect track media request failed for $deviceId',
+          error,
+          stack,
+        );
+      }),
+    );
   }
 
   Future<void> _handlePeerMessage(
@@ -353,6 +603,14 @@ class ConnectRuntime extends ChangeNotifier {
             'sequence': ++_outgoingSequence,
           }),
         );
+        final trackKey = _trackKeyFromSnapshot(snapshot);
+        if (trackKey != null) {
+          _sendTrackMediaInBackground(
+            session.device.deviceId,
+            trackKey,
+            session: session,
+          );
+        }
       }
       return;
     }
@@ -372,6 +630,22 @@ class ConnectRuntime extends ChangeNotifier {
     }
     if (type == 'release_control') {
       await _handleReleaseControl(session.device.deviceId);
+      return;
+    }
+    if (type == 'request_track_media') {
+      final trackKey = message['trackKey'];
+      if (trackKey is String && trackKey.isNotEmpty) {
+        _sendTrackMediaInBackground(
+          session.device.deviceId,
+          trackKey,
+          session: session,
+          force: true,
+        );
+      }
+      return;
+    }
+    if (type == 'track_media') {
+      await _receiveTrackMedia(session.device.deviceId, message);
       return;
     }
     if (_commandTypes.contains(type)) {
@@ -417,6 +691,11 @@ class ConnectRuntime extends ChangeNotifier {
       final snapshot = ConnectPlaybackSnapshot.fromJson(message);
       if (activeDevice?.deviceId == session.device.deviceId) {
         await _applyRemoteSnapshot(message);
+        _syncRemoteTrackMedia(
+          session.device.deviceId,
+          snapshot,
+          session: session,
+        );
       } else if (_canAutoAttach(
         snapshot,
         sourceDeviceId: session.device.deviceId,
@@ -432,6 +711,11 @@ class ConnectRuntime extends ChangeNotifier {
         final snapshot = Map<String, dynamic>.from(message['snapshot'] as Map)
           ..['type'] = 'state_snapshot';
         await _applyRemoteSnapshot(snapshot);
+        _syncRemoteTrackMedia(
+          session.device.deviceId,
+          ConnectPlaybackSnapshot.fromJson(snapshot),
+          session: session,
+        );
       }
     }
   }
@@ -458,6 +742,11 @@ class ConnectRuntime extends ChangeNotifier {
     remoteSnapshot = snapshot;
     await onTargetChanged?.call(true);
     onRemoteSnapshot?.call(snapshot);
+    _syncRemoteTrackMedia(
+      device.deviceId,
+      snapshot,
+      session: _peerSessions[device.deviceId],
+    );
     notifyListeners();
   }
 
@@ -494,6 +783,8 @@ class ConnectRuntime extends ChangeNotifier {
   }) async {
     if (!identical(_peerSessions[session.device.deviceId], session)) return;
     _peerSessions.remove(session.device.deviceId);
+    _sentMediaTrackByPeer.remove(session.device.deviceId);
+    _requestedMedia.remove(session.device.deviceId);
     final attempts = (_reconnectAttempts[session.device.deviceId] ?? 0) + 1;
     _reconnectAttempts[session.device.deviceId] = attempts;
     final shift = (attempts - 1).clamp(0, 6).toInt();
@@ -568,6 +859,7 @@ class ConnectRuntime extends ChangeNotifier {
   Future<void> selectLocal({bool notifyPeers = true}) async {
     final wasRemote = isControllingRemote;
     _userSelectedLocal = true;
+    _appliedRemoteMediaKey = null;
     if (notifyPeers) {
       _blockedControllers
         ..addAll(pairing.authenticatedDeviceIds)
@@ -694,6 +986,8 @@ class ConnectRuntime extends ChangeNotifier {
         );
       }
       _userSelectedLocal = false;
+      _appliedRemoteMediaKey = null;
+      _requestedMedia.remove(target.device.deviceId);
       final previousTargetId = activeDevice?.deviceId;
       if (previousTargetId != null &&
           previousTargetId != target.device.deviceId) {
@@ -782,6 +1076,20 @@ class ConnectRuntime extends ChangeNotifier {
     for (final session in _peerSessions.values) {
       if (session.socket.isOpen) session.socket.add(encoded);
     }
+    final trackKey = _trackKeyFromSnapshot(snapshot);
+    if (trackKey != null) {
+      _broadcastTrackMedia(trackKey);
+    }
+  }
+
+  void _broadcastTrackMedia(String trackKey) {
+    final peerIds = <String>{
+      ...pairing.authenticatedDeviceIds,
+      ..._peerSessions.keys,
+    };
+    for (final deviceId in peerIds) {
+      _sendTrackMediaInBackground(deviceId, trackKey);
+    }
   }
 
   Future<void> _broadcastSnapshotToOthers(String exceptDeviceId) async {
@@ -804,6 +1112,16 @@ class ConnectRuntime extends ChangeNotifier {
         entry.value.socket.add(encoded);
       }
     }
+    final trackKey = _trackKeyFromSnapshot(snapshot);
+    if (trackKey != null) {
+      final peerIds = <String>{
+        ...pairing.authenticatedDeviceIds,
+        ..._peerSessions.keys,
+      }..remove(exceptDeviceId);
+      for (final deviceId in peerIds) {
+        _sendTrackMediaInBackground(deviceId, trackKey);
+      }
+    }
   }
 
   Future<void> _handleAuthenticatedMessage(
@@ -821,7 +1139,24 @@ class ConnectRuntime extends ChangeNotifier {
           'originDeviceId': localIdentity.deviceId,
           'sequence': ++_outgoingSequence,
         });
+        final trackKey = _trackKeyFromSnapshot(snapshot);
+        if (trackKey != null) {
+          _sendTrackMediaInBackground(sourceDeviceId, trackKey);
+        }
       }
+      return;
+    }
+
+    if (type == 'request_track_media') {
+      final trackKey = message['trackKey'];
+      if (trackKey is String && trackKey.isNotEmpty) {
+        _sendTrackMediaInBackground(sourceDeviceId, trackKey, force: true);
+      }
+      return;
+    }
+
+    if (type == 'track_media') {
+      await _receiveTrackMedia(sourceDeviceId, message);
       return;
     }
 
@@ -847,6 +1182,7 @@ class ConnectRuntime extends ChangeNotifier {
       final snapshot = ConnectPlaybackSnapshot.fromJson(message);
       if (sourceDeviceId == activeDevice?.deviceId) {
         await _applyRemoteSnapshot(message);
+        _syncRemoteTrackMedia(sourceDeviceId, snapshot);
       } else if (_canAutoAttach(snapshot, sourceDeviceId: sourceDeviceId)) {
         final device = await _findTrustedDevice(sourceDeviceId);
         if (device != null) {
@@ -868,6 +1204,10 @@ class ConnectRuntime extends ChangeNotifier {
         final snapshot = Map<String, dynamic>.from(message['snapshot'] as Map)
           ..['type'] = 'state_snapshot';
         await _applyRemoteSnapshot(snapshot);
+        _syncRemoteTrackMedia(
+          sourceDeviceId,
+          ConnectPlaybackSnapshot.fromJson(snapshot),
+        );
       }
       return;
     }
@@ -956,7 +1296,7 @@ class ConnectRuntime extends ChangeNotifier {
   };
 
   static Map<String, dynamic>? _decodeMessage(dynamic value) {
-    if (value is! String || value.length > 256 * 1024) return null;
+    if (value is! String || value.length > 2 * 1024 * 1024) return null;
     try {
       final decoded = jsonDecode(value);
       return decoded is Map<String, dynamic> ? decoded : null;

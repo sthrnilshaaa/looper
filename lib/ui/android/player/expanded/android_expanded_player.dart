@@ -45,6 +45,7 @@ import 'package:looper_player/ui/widgets/player/quality_badge.dart';
 import '../../shell/music_bar/fluid_player_motion.dart';
 
 import 'package:looper_player/ui/widgets/common/scrolling_text.dart';
+import 'package:looper_player/ui/widgets/common/song_artwork.dart';
 import 'package:looper_player/features/playback/data/audio_analyzer.dart';
 import 'package:looper_player/features/playback/data/device_audio_info.dart';
 import 'package:looper_player/core/providers/player_expand_provider.dart';
@@ -60,6 +61,7 @@ import 'player_style_picker.dart';
 
 import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
 import 'package:looper_player/features/artwork/domain/animated_artwork_models.dart';
+import 'package:looper_player/features/artwork/presentation/widgets/animated_artwork_widget.dart';
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/services/screen_awake.dart';
@@ -1263,6 +1265,53 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
 
     // Immersive portrait top: art from the screen top to the title row,
     // with the top bar, lyric line and title over it.
+    Widget buildImmersiveArtwork() {
+      final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+      final placeholder = ColoredBox(
+        color: Colors.white10,
+        child: Center(
+          child: Icon(
+            Icons.music_note_rounded,
+            color: Colors.white24,
+            size: 80.s,
+          ),
+        ),
+      );
+      final staticArt = SizedBox.expand(
+        child: SongArtworkImage(
+          song: song,
+          fit: BoxFit.cover,
+          cacheWidth: (screenSize.width * dpr).round(),
+          placeholder: placeholder,
+        ),
+      );
+      final motion = ref
+          .watch(animatedArtworkForSongProvider(song))
+          .asData
+          ?.value;
+      final motionSource = motion != null && motion.hasMotion
+          ? motion.bestTallMedia ?? motion.bestSquareMedia
+          : null;
+      return KeyedSubtree(
+        key: ValueKey(song.id),
+        child: ImmersiveHeroArt.decorate(
+          ClipRect(
+            child: AnimatedScale(
+              scale: 1,
+              duration: AppDurations.long1,
+              curve: AppCurves.standard,
+              child: AnimatedArtworkWidget(
+                mediaSource: motionSource,
+                staticFallback: staticArt,
+                fit: BoxFit.cover,
+              ),
+            ),
+          ),
+          fadeHeight: 160 * k,
+        ),
+      );
+    }
+
     Widget buildImmersiveTop() => Stack(
       fit: StackFit.expand,
       children: [
@@ -1302,17 +1351,9 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                     ? Hero(
                         tag: 'album_art',
                         flightShuttleBuilder: artworkFlightShuttle,
-                        child: ImmersiveHeroArt(
-                          key: ValueKey(song.id),
-                          song: song,
-                          fadeHeight: 160 * k,
-                        ),
+                        child: buildImmersiveArtwork(),
                       )
-                    : ImmersiveHeroArt(
-                        key: ValueKey(song.id),
-                        song: song,
-                        fadeHeight: 160 * k,
-                      ),
+                    : buildImmersiveArtwork(),
               ),
             ),
           ),
