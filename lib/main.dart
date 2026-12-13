@@ -42,11 +42,13 @@ import 'core/services/window/window_geometry_listener.dart';
 import 'core/utils/ui_utils.dart';
 
 import 'package:looper_player/core/utils/l10n.dart';
+import 'package:looper_player/features/connect/connect_runtime.dart';
 
 final dbInitializerProvider = FutureProvider<void>((ref) async {
   LoggerHelper.write('dbInitializerProvider: Initializing db and settings...');
   await DbService.init();
   await ref.read(settingsProvider.notifier).initialization;
+  await ConnectRuntime.instance.restoreIfEnabled();
   LoggerHelper.write('dbInitializerProvider: Initialization finished.');
 });
 

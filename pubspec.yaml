@@ -71,6 +71,9 @@ dependencies:
   skeletonizer: ^3.0.0
   crypto: ^3.0.7
   audio_metadata_reader: ^1.8.1
+  bonsoir: ^7.1.5
+  cryptography: ^2.9.0
+  qr_flutter: ^4.1.0
 
 
 dev_dependencies:
