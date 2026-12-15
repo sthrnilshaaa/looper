@@ -6,8 +6,13 @@ import 'package:flutter/services.dart';
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:looper_player/features/connect/connect_playback_protocol.dart';
+import 'package:looper_player/features/connect/connect_runtime.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:looper_player/core/utils/logger_helper.dart';
 import 'package:looper_player/core/services/audio/android_audio_focus_manager.dart';
@@ -49,6 +54,39 @@ part 'playback_state.dart';
 part 'listen_tracking.dart';
 part 'maintenance.dart';
 
+Uint8List? _compressConnectArtwork(Uint8List bytes) {
+  if (bytes.isEmpty) return null;
+  try {
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null ||
+        decoded.width <= 0 ||
+        decoded.height <= 0 ||
+        math.max(decoded.width, decoded.height) <= 0) {
+      return null;
+    }
+    final scale = math.min(1.0, 512 / math.max(decoded.width, decoded.height));
+    final width = math.max(1, (decoded.width * scale).round());
+    final height = math.max(1, (decoded.height * scale).round());
+    final thumbnail = width == decoded.width && height == decoded.height
+        ? decoded
+        : img.copyResize(
+            decoded,
+            width: width,
+            height: height,
+            interpolation: img.Interpolation.average,
+          );
+    final compressed = img.encodeJpg(thumbnail, quality: 78);
+    if (compressed.isEmpty ||
+        compressed.length > ConnectTrackMedia.maxArtworkBytes) {
+      return null;
+    }
+    return Uint8List.fromList(compressed);
+  } catch (_) {
+    // Unknown/corrupt formats are simply omitted from Connect track media.
+    return null;
+  }
+}
+
 @Riverpod(keepAlive: true)
 class Playback extends _$Playback {
   Player get player => ref.read(audioServiceProvider).player;
@@ -56,6 +94,14 @@ class Playback extends _$Playback {
   List<Song> _originalPlaylist = [];
   int _currentIndex = -1;
   bool _isTransitioning = false;
+  bool isRemoteUpdate = false;
+  bool _playbackDisposed = false;
+  PlaybackState? _localStateBeforeRemote;
+  Timer? _connectPositionTimer;
+  Timer? _remotePositionTimer;
+  DateTime? _remotePositionAnchorTime;
+  Duration _remotePositionAnchor = Duration.zero;
+  DateTime _lastConnectSeekTime = DateTime.fromMillisecondsSinceEpoch(0);
   int _loadGeneration = 0;
   bool _isTransitionArming = false;
   Duration? _pendingSeek;
@@ -113,7 +159,12 @@ class Playback extends _$Playback {
 
   @override
   PlaybackState build() {
-    ref.onDispose(_disposePlayback);
+    _playbackDisposed = false;
+    ref.onDispose(() {
+      _playbackDisposed = true;
+      _disposePlayback();
+      ConnectRuntime.instance.detachPlayback();
+    });
     if (Platform.isAndroid) {
       ref.read(androidAudioFocusManagerProvider);
     }
@@ -131,6 +182,16 @@ class Playback extends _$Playback {
     audioSvc.onPause = _onRemotePause;
     audioSvc.onPlayPause = _onRemotePlayPause;
     audioSvc.onStop = _onRemoteStop;
+    ConnectRuntime.instance.attachPlayback(
+      onCommand: _deferRemoteConnectCommand,
+      onTargetChanged: _deferConnectTargetChanged,
+      onSnapshot: _deferConnectSnapshot,
+      snapshotBuilder: _buildConnectSnapshot,
+      trackMediaBuilder: _buildConnectTrackMedia,
+      isLocalPlaying: () => !state.isRemoteControl && state.isPlaying,
+      onTrackMedia: _deferConnectTrackMedia,
+    );
+    listenSelf(_onPlaybackStateChanged);
     _init();
     _initWidgetChannel();
     ref.listen<LyricsState>(lyricsProvider, (previous, next) {
@@ -174,6 +235,727 @@ class Playback extends _$Playback {
       }
     });
     return PlaybackState();
+  }
+
+  bool get _routesToRemoteDevice => state.isRemoteControl && !isRemoteUpdate;
+
+  void _onPlaybackStateChanged(PlaybackState? previous, PlaybackState next) {
+    _updateConnectPositionTimer(next);
+    if (isRemoteUpdate || next.isRemoteControl) return;
+
+    final previousTrack = previous?.currentSong == null
+        ? null
+        : ConnectTrackDescriptor.fromSong(previous!.currentSong!).trackKey;
+    final nextTrack = next.currentSong == null
+        ? null
+        : ConnectTrackDescriptor.fromSong(next.currentSong!).trackKey;
+    final queueChanged =
+        previous == null ||
+        previous.queue.length != next.queue.length ||
+        List.generate(
+              previous.queue.length,
+              (index) => ConnectTrackDescriptor.fromSong(
+                previous.queue[index],
+              ).trackKey,
+            ).join('|') !=
+            next.queue
+                .map((song) => ConnectTrackDescriptor.fromSong(song).trackKey)
+                .join('|');
+    final seekChanged = _lastConnectSeekTime != _lastSeekTime;
+    if (seekChanged) _lastConnectSeekTime = _lastSeekTime;
+
+    if (previous == null ||
+        previousTrack != nextTrack ||
+        previous.isPlaying != next.isPlaying ||
+        previous.volume != next.volume ||
+        previous.isShuffle != next.isShuffle ||
+        previous.repeatMode != next.repeatMode ||
+        queueChanged ||
+        seekChanged) {
+      _publishConnectSnapshot();
+    }
+  }
+
+  void _updateConnectPositionTimer(PlaybackState next) {
+    if (next.isRemoteControl || !next.isPlaying) {
+      _connectPositionTimer?.cancel();
+      _connectPositionTimer = null;
+      return;
+    }
+    _connectPositionTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!isRemoteUpdate && !state.isRemoteControl && state.isPlaying) {
+        _publishConnectSnapshot();
+      }
+    });
+  }
+
+  Map<String, Object?>? _buildConnectSnapshot() {
+    if (state.isRemoteControl || isRemoteUpdate) return null;
+    return {
+      'track': state.currentSong == null
+          ? null
+          : ConnectTrackDescriptor.fromSong(state.currentSong!).toJson(),
+      'isPlaying': state.isPlaying,
+      'positionMs': state.position.inMilliseconds,
+      'volume': state.volume,
+      'shuffleEnabled': state.isShuffle,
+      'repeatMode': state.repeatMode.name,
+      'queueIndex': _currentIndex,
+      'queueSummary': state.queue
+          .map((song) => ConnectTrackDescriptor.fromSong(song).toJson())
+          .toList(),
+    };
+  }
+
+  Future<Map<String, Object?>?> _buildConnectTrackMedia(String trackKey) async {
+    final song = state.currentSong;
+    if (song == null ||
+        state.isRemoteControl ||
+        isRemoteUpdate ||
+        ConnectTrackDescriptor.fromSong(song).trackKey != trackKey) {
+      return null;
+    }
+
+    Uint8List? artworkBytes;
+    try {
+      final sourceBytes = await _readConnectArtwork(song.artPath);
+      if (sourceBytes != null) {
+        artworkBytes = await compute(_compressConnectArtwork, sourceBytes);
+      }
+    } catch (error, stack) {
+      LoggerHelper.write('Connect artwork extraction failed', error, stack);
+    }
+
+    String? lyrics = song.lyrics;
+    try {
+      if (lyrics == null || lyrics.trim().isEmpty) {
+        lyrics = await LyricsFetcher.fetchLyrics(song);
+      }
+    } catch (error, stack) {
+      LoggerHelper.write('Connect lyrics extraction failed', error, stack);
+    }
+    final lyricsText = lyrics
+        ?.replaceFirst(RegExp(r'^\[source:[^\]]*\]\n?'), '')
+        .trim();
+    final cleanLyrics =
+        lyricsText != null &&
+            lyricsText.length <= ConnectTrackMedia.maxLyricsCharacters
+        ? lyricsText
+        : null;
+    final bool isSynced = cleanLyrics != null && LrcParser.isTimed(cleanLyrics);
+    final media = ConnectTrackMedia(
+      trackKey: trackKey,
+      artworkBytes: artworkBytes,
+      artworkMime: artworkBytes == null ? null : 'image/jpeg',
+      lrcText: isSynced ? cleanLyrics : null,
+      plainLyrics: cleanLyrics != null && cleanLyrics.isNotEmpty && !isSynced
+          ? cleanLyrics
+          : null,
+    );
+
+    final latestSong = state.currentSong;
+    if (latestSong == null ||
+        state.isRemoteControl ||
+        ConnectTrackDescriptor.fromSong(latestSong).trackKey != trackKey) {
+      return null;
+    }
+    return media.toJson();
+  }
+
+  Future<Uint8List?> _readConnectArtwork(String? artPath) async {
+    if (artPath == null || artPath.isEmpty) return null;
+    const maxSourceBytes = 12 * 1024 * 1024;
+    if (artPath.startsWith('http://') || artPath.startsWith('https://')) {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 4);
+      try {
+        final request = await client
+            .getUrl(Uri.parse(artPath))
+            .timeout(const Duration(seconds: 5));
+        final response = await request.close().timeout(
+          const Duration(seconds: 5),
+        );
+        if (response.statusCode < 200 ||
+            response.statusCode >= 300 ||
+            response.contentLength > maxSourceBytes) {
+          return null;
+        }
+        final bytes = BytesBuilder(copy: false);
+        var length = 0;
+        await for (final chunk in response.timeout(
+          const Duration(seconds: 5),
+        )) {
+          length += chunk.length;
+          if (length > maxSourceBytes) return null;
+          bytes.add(chunk);
+        }
+        return bytes.takeBytes();
+      } finally {
+        client.close(force: true);
+      }
+    }
+
+    final file = File(artPath);
+    if (!await file.exists()) return null;
+    if (await file.length() > maxSourceBytes) return null;
+    return file.readAsBytes();
+  }
+
+  void _publishConnectSnapshot() {
+    if (isRemoteUpdate || state.isRemoteControl) return;
+    final snapshot = _buildConnectSnapshot();
+    if (snapshot == null) return;
+    unawaited(
+      ConnectRuntime.instance.broadcastPlaybackSnapshot(snapshot).catchError((
+        Object error,
+        StackTrace stack,
+      ) {
+        LoggerHelper.write('Connect state broadcast failed', error, stack);
+      }),
+    );
+  }
+
+  void _sendRemoteCommand(
+    String command, {
+    Map<String, Object?> arguments = const {},
+  }) {
+    unawaited(
+      ConnectRuntime.instance
+          .sendCommand(command, arguments: arguments)
+          .catchError((Object error, StackTrace stack) {
+            LoggerHelper.write(
+              'Connect remote command failed: $command',
+              error,
+              stack,
+            );
+          }),
+    );
+  }
+
+  Future<T> _runRemoteUpdate<T>(Future<T> Function() action) async {
+    final previous = isRemoteUpdate;
+    isRemoteUpdate = true;
+    try {
+      return await action();
+    } finally {
+      isRemoteUpdate = previous;
+    }
+  }
+
+  // Connect is a singleton outside Riverpod and may receive a socket event
+  // while this provider is still building. Cross-provider work is always
+  // moved to the next microtask, after the provider has published its state.
+  Future<void> _deferRemoteConnectCommand(
+    String sourceDeviceId,
+    Map<String, dynamic> message,
+  ) => Future<void>.microtask(() async {
+    if (_playbackDisposed) return;
+    await _applyRemoteConnectCommand(sourceDeviceId, message);
+  });
+
+  Future<void> _deferConnectTargetChanged(bool isRemoteTarget) =>
+      Future<void>.microtask(() async {
+        if (_playbackDisposed) return;
+        await _onConnectTargetChanged(isRemoteTarget);
+      });
+
+  void _deferConnectSnapshot(ConnectPlaybackSnapshot? snapshot) {
+    unawaited(
+      Future<void>.microtask(() {
+        if (_playbackDisposed) return;
+        final previous = isRemoteUpdate;
+        isRemoteUpdate = true;
+        try {
+          _applyConnectSnapshot(snapshot);
+        } finally {
+          isRemoteUpdate = previous;
+        }
+      }).catchError((Object error, StackTrace stack) {
+        LoggerHelper.write(
+          'Connect snapshot could not be applied to playback.',
+          error,
+          stack,
+        );
+      }),
+    );
+  }
+
+  void _deferConnectTrackMedia(ConnectTrackMedia media) {
+    unawaited(
+      Future<void>.microtask(() {
+        if (_playbackDisposed) return;
+        final previous = isRemoteUpdate;
+        isRemoteUpdate = true;
+        try {
+          _applyConnectTrackMedia(media);
+        } finally {
+          isRemoteUpdate = previous;
+        }
+      }).catchError((Object error, StackTrace stack) {
+        LoggerHelper.write(
+          'Connect track media could not be applied to playback.',
+          error,
+          stack,
+        );
+      }),
+    );
+  }
+
+  Future<void> _onConnectTargetChanged(bool isRemoteTarget) async {
+    if (isRemoteTarget) {
+      if (state.isRemoteControl) return;
+      _localStateBeforeRemote = state;
+      _remotePositionTimer?.cancel();
+      _remotePositionTimer = null;
+      ref
+          .read(lyricsProvider.notifier)
+          .clearRemoteLyrics(song: state.currentSong);
+      _pauseListenSegment();
+      unawaited(_flushListenedTime());
+      unawaited(
+        _savePerSongProgress(state.currentSong, state.position, state.duration),
+      );
+      await _runRemoteUpdate(() async {
+        state = state.copyWith(
+          isRemoteControl: true,
+          isPlaying: false,
+          isBuffering: false,
+        );
+        if (_localStateBeforeRemote?.isPlaying ?? false) {
+          ref.read(audioServiceProvider).transitionDirector.pauseTransition();
+          await ref.read(audioServiceProvider).pause();
+        }
+      });
+      return;
+    }
+
+    final localState = _localStateBeforeRemote;
+    _localStateBeforeRemote = null;
+    _remotePositionTimer?.cancel();
+    _remotePositionTimer = null;
+    _remotePositionAnchorTime = null;
+    if (localState == null) {
+      await _runRemoteUpdate(() async {
+        state = state.copyWith(
+          isRemoteControl: false,
+          remoteArtworkBytes: null,
+          remoteTrackKey: null,
+        );
+      });
+      return;
+    }
+    await _runRemoteUpdate(() async {
+      state = localState.copyWith(
+        isRemoteControl: false,
+        isPlaying: false,
+        remoteArtworkBytes: null,
+        remoteTrackKey: null,
+      );
+    });
+    if (localState.currentSong != null) {
+      ref.read(lyricsProvider.notifier).fetchForSong(localState.currentSong!);
+    }
+    if (localState.isPlaying) await _resumeFromUser();
+  }
+
+  void _applyConnectSnapshot(ConnectPlaybackSnapshot? snapshot) {
+    if (!state.isRemoteControl) return;
+    final queue =
+        snapshot?.queueSummary
+            .map((track) => track.toPlaceholderSong())
+            .toList() ??
+        const <Song>[];
+    Song? currentSong;
+    final remoteTrack = snapshot?.track;
+    if (remoteTrack != null) {
+      currentSong = queue
+          .where(
+            (song) =>
+                ConnectTrackDescriptor.fromSong(song).trackKey ==
+                remoteTrack.trackKey,
+          )
+          .firstOrNull;
+      currentSong ??= remoteTrack.toPlaceholderSong();
+    }
+    final repeatMode = switch (snapshot?.repeatMode) {
+      'one' => RepeatMode.one,
+      'all' => RepeatMode.all,
+      _ => RepeatMode.off,
+    };
+    final trackKey = remoteTrack?.trackKey;
+    final trackChanged = state.remoteTrackKey != trackKey;
+    final remotePosition = Duration(milliseconds: snapshot?.positionMs ?? 0);
+    _remotePositionAnchor = remotePosition;
+    _remotePositionAnchorTime = DateTime.now();
+    final previous = isRemoteUpdate;
+    isRemoteUpdate = true;
+    try {
+      state = state.copyWith(
+        currentSong: currentSong,
+        isPlaying: snapshot?.isPlaying ?? false,
+        position: remotePosition,
+        duration: Duration(milliseconds: snapshot?.track?.durationMs ?? 0),
+        volume: snapshot?.volume ?? state.volume,
+        isShuffle: snapshot?.shuffleEnabled ?? state.isShuffle,
+        repeatMode: repeatMode,
+        queue: queue,
+        queueSourceKey: null,
+        isRemoteControl: true,
+        isBuffering: false,
+        isStreaming: false,
+        buffer: Duration.zero,
+        remoteTrackKey: trackKey,
+        remoteArtworkBytes: trackChanged ? null : state.remoteArtworkBytes,
+      );
+    } finally {
+      isRemoteUpdate = previous;
+    }
+    if (trackChanged) {
+      ref.read(lyricsProvider.notifier).clearRemoteLyrics(song: currentSong);
+    }
+    _updateRemotePositionTimer(snapshot?.isPlaying == true);
+  }
+
+  void _updateRemotePositionTimer(bool isPlaying) {
+    if (!isPlaying || !state.isRemoteControl) {
+      _remotePositionTimer?.cancel();
+      _remotePositionTimer = null;
+      return;
+    }
+    _remotePositionTimer ??= Timer.periodic(const Duration(milliseconds: 50), (
+      _,
+    ) {
+      final anchorTime = _remotePositionAnchorTime;
+      if (!state.isRemoteControl || !state.isPlaying || anchorTime == null) {
+        _remotePositionTimer?.cancel();
+        _remotePositionTimer = null;
+        return;
+      }
+      final nextPosition =
+          _remotePositionAnchor + DateTime.now().difference(anchorTime);
+      final clamped =
+          state.duration > Duration.zero && nextPosition > state.duration
+          ? state.duration
+          : nextPosition;
+      if (state.position != clamped) {
+        state = state.copyWith(position: clamped);
+      }
+    });
+  }
+
+  void _applyConnectTrackMedia(ConnectTrackMedia media) {
+    if (!state.isRemoteControl ||
+        state.remoteTrackKey != media.trackKey ||
+        state.currentSong == null) {
+      return;
+    }
+    final previous = isRemoteUpdate;
+    isRemoteUpdate = true;
+    try {
+      state = state.copyWith(remoteArtworkBytes: media.artworkBytes);
+      ref
+          .read(lyricsProvider.notifier)
+          .setRemoteLyrics(
+            state.currentSong!,
+            media.trackKey,
+            lrcText: media.lrcText,
+            plainLyrics: media.plainLyrics,
+          );
+    } finally {
+      isRemoteUpdate = previous;
+    }
+  }
+
+  Future<void> _applyRemoteConnectCommand(
+    String sourceDeviceId,
+    Map<String, dynamic> message,
+  ) async {
+    if (state.isRemoteControl) {
+      throw StateError(
+        'This device is currently controlling another Looper device.',
+      );
+    }
+    await _runRemoteUpdate(() async {
+      switch (message['type']) {
+        case 'play':
+          final track = _readConnectTrack(message['track']);
+          if (track == null) return;
+          final queue = await _resolveConnectQueue(message['queueSummary']);
+          if (queue.isEmpty) {
+            queue.add(
+              await _resolveConnectTrack(track) ?? track.toPlaceholderSong(),
+            );
+          }
+          var index = queue.indexWhere(
+            (song) => _connectTrackMatches(song, track),
+          );
+          if (index < 0) {
+            queue.insert(0, track.toPlaceholderSong());
+            index = 0;
+          }
+          _setConnectQueue(queue, index);
+          await _playConnectQueueIndex(
+            index,
+            positionMs: (message['positionMs'] as num?)?.toInt(),
+          );
+          break;
+        case 'pause':
+          await _pauseFromUser();
+          break;
+        case 'toggle_play_pause':
+          await togglePlay();
+          break;
+        case 'seek':
+          final position = (message['positionMs'] as num?)?.toInt();
+          if (position != null) {
+            await seek(
+              Duration(milliseconds: position.clamp(0, 1 << 60).toInt()),
+            );
+          }
+          break;
+        case 'next':
+          await skipNext();
+          break;
+        case 'previous':
+          await skipPrevious(force: message['force'] == true);
+          break;
+        case 'set_volume':
+          final volume = (message['volume'] as num?)?.toDouble();
+          if (volume != null) setVolume(volume.clamp(0.0, 1.0).toDouble());
+          break;
+        case 'toggle_shuffle':
+          await toggleShuffle();
+          break;
+        case 'cycle_repeat':
+          nextRepeatMode();
+          break;
+        case 'play_queue':
+          final queue = await _resolveConnectQueue(message['queueSummary']);
+          final shuffle = message['shuffleEnabled'];
+          if (shuffle is bool) {
+            state = state.copyWith(isShuffle: shuffle);
+            await ref.read(settingsProvider.notifier).updateShuffle(shuffle);
+          }
+          final index = (message['queueIndex'] as num?)?.toInt() ?? 0;
+          _setConnectQueue(queue, index);
+          if (queue.isEmpty) {
+            state = state.copyWith(
+              currentSong: null,
+              isPlaying: false,
+              position: Duration.zero,
+              duration: Duration.zero,
+            );
+            await player.stop();
+          } else {
+            await _playConnectQueueIndex(_currentIndex);
+          }
+          break;
+        case 'jump_to_index':
+          final index = (message['index'] as num?)?.toInt();
+          if (index != null) await _playConnectQueueIndex(index);
+          break;
+        case 'add_to_queue':
+          final track = _readConnectTrack(message['track']);
+          if (track == null) return;
+          final song =
+              await _resolveConnectTrack(track) ?? track.toPlaceholderSong();
+          if (message['next'] == true) {
+            addNext(song);
+          } else {
+            addToQueue(song);
+          }
+          break;
+        case 'remove_from_queue':
+          final trackKey = message['trackKey'];
+          if (trackKey is String) {
+            final requestedIndex = (message['queueIndex'] as num?)?.toInt();
+            final index =
+                requestedIndex != null &&
+                    requestedIndex >= 0 &&
+                    requestedIndex < _playlist.length &&
+                    ConnectTrackDescriptor.fromSong(
+                          _playlist[requestedIndex],
+                        ).trackKey ==
+                        trackKey
+                ? requestedIndex
+                : _playlist.indexWhere(
+                    (song) =>
+                        ConnectTrackDescriptor.fromSong(song).trackKey ==
+                        trackKey,
+                  );
+            if (index >= 0) await removeFromQueue(index);
+          }
+          break;
+        case 'reorder_queue':
+          final keys = message['trackKeys'];
+          if (keys is List) {
+            await _applyConnectQueueOrder(
+              keys.whereType<String>().toList(growable: false),
+            );
+          }
+          break;
+      }
+    });
+  }
+
+  ConnectTrackDescriptor? _readConnectTrack(Object? value) {
+    try {
+      return ConnectTrackDescriptor.fromJson(value);
+    } on FormatException catch (error) {
+      LoggerHelper.write('Invalid Connect track descriptor: $error');
+      return null;
+    }
+  }
+
+  Future<List<Song>> _resolveConnectQueue(Object? rawQueue) async {
+    if (rawQueue is! List) return <Song>[];
+    final tracks = <ConnectTrackDescriptor>[];
+    for (final rawTrack in rawQueue) {
+      final track = _readConnectTrack(rawTrack);
+      if (track != null) tracks.add(track);
+    }
+    if (tracks.isEmpty) return <Song>[];
+    final librarySongs = await _loadConnectLibrarySongs();
+    final songs = <Song>[];
+    for (final track in tracks) {
+      songs.add(
+        await _resolveConnectTrack(track, librarySongs: librarySongs) ??
+            track.toPlaceholderSong(),
+      );
+    }
+    return songs;
+  }
+
+  Future<Song?> _resolveConnectTrack(
+    ConnectTrackDescriptor track, {
+    List<Song>? librarySongs,
+  }) async {
+    if (track.uri != null) {
+      final exactUri = await DbService.withRecovery<Song?>(
+        operation: 'resolving a Connect stream',
+        action: (database) => database.songs.getByPath(track.uri!),
+      );
+      if (exactUri != null) return exactUri;
+    }
+
+    final songs = librarySongs ?? await _loadConnectLibrarySongs();
+    for (final song in songs) {
+      if (ConnectTrackDescriptor.fromSong(song).trackKey == track.trackKey) {
+        return song;
+      }
+    }
+
+    final filename = track.filename?.toLowerCase();
+    // Tags can differ across libraries, so use filename+duration and then
+    // normalized metadata+duration as cross-platform fallbacks.
+    for (final song in songs) {
+      if (_connectTrackMatches(song, track, filename: filename)) return song;
+    }
+    return null;
+  }
+
+  Future<List<Song>> _loadConnectLibrarySongs() =>
+      DbService.withRecovery<List<Song>>(
+        operation: 'matching Connect tracks',
+        action: (database) => database.songs.where().findAll(),
+      );
+
+  bool _connectTrackMatches(
+    Song song,
+    ConnectTrackDescriptor track, {
+    String? filename,
+  }) {
+    if (ConnectTrackDescriptor.fromSong(song).trackKey == track.trackKey) {
+      return true;
+    }
+    filename ??= track.filename?.toLowerCase();
+    final localFilename = p
+        .basename(song.path.replaceAll(r'\', '/'))
+        .toLowerCase();
+    final durationMatches =
+        track.durationMs != null &&
+        song.duration != null &&
+        (song.duration! - track.durationMs!).abs() <= 2000;
+    if (!durationMatches) return false;
+    final filenameMatches = filename != null && filename == localFilename;
+    final titleMatches =
+        song.title.trim().toLowerCase() == track.title.trim().toLowerCase();
+    final artistMatches =
+        track.artist == null ||
+        track.artist!.trim().isEmpty ||
+        song.artist?.trim().toLowerCase() == track.artist!.trim().toLowerCase();
+    final albumMatches =
+        track.album == null ||
+        track.album!.trim().isEmpty ||
+        song.album?.trim().toLowerCase() == track.album!.trim().toLowerCase();
+    return filenameMatches || (titleMatches && artistMatches && albumMatches);
+  }
+
+  void _setConnectQueue(List<Song> queue, int requestedIndex) {
+    _playlist = List<Song>.from(queue);
+    _originalPlaylist = List<Song>.from(queue);
+    _manualQueueCount = 0;
+    _soloQueue = queue.length == 1;
+    _currentIndex = queue.isEmpty
+        ? -1
+        : requestedIndex.clamp(0, queue.length - 1).toInt();
+    state = state.copyWith(queue: List<Song>.unmodifiable(_playlist));
+  }
+
+  Future<void> _playConnectQueueIndex(int index, {int? positionMs}) async {
+    if (index < 0 || index >= _playlist.length) return;
+    _currentIndex = index;
+    final song = _playlist[index];
+    if (song.path.startsWith('connect-missing://')) {
+      await _setUnavailableRemoteTrack(song, positionMs ?? 0);
+      return;
+    }
+    await play(
+      song,
+      initialPosition: positionMs == null
+          ? null
+          : Duration(milliseconds: positionMs.clamp(0, 1 << 60).toInt()),
+    );
+  }
+
+  Future<void> _setUnavailableRemoteTrack(Song song, int positionMs) async {
+    final durationMs = song.duration ?? 0;
+    state = state.copyWith(
+      currentSong: song,
+      isPlaying: false,
+      position: Duration(milliseconds: positionMs.clamp(0, durationMs).toInt()),
+      duration: Duration(milliseconds: durationMs),
+      queue: List<Song>.unmodifiable(_playlist),
+    );
+    try {
+      await ref.read(audioServiceProvider).pause();
+    } catch (_) {}
+  }
+
+  Future<void> _applyConnectQueueOrder(List<String> trackKeys) async {
+    if (_playlist.isEmpty || trackKeys.isEmpty) return;
+    final remaining = List<Song>.from(_playlist);
+    final reordered = <Song>[];
+    for (final key in trackKeys) {
+      final index = remaining.indexWhere(
+        (song) => ConnectTrackDescriptor.fromSong(song).trackKey == key,
+      );
+      if (index >= 0) reordered.add(remaining.removeAt(index));
+    }
+    reordered.addAll(remaining);
+    final currentKey = state.currentSong == null
+        ? null
+        : ConnectTrackDescriptor.fromSong(state.currentSong!).trackKey;
+    _playlist = reordered;
+    if (!state.isShuffle) _originalPlaylist = List<Song>.from(reordered);
+    _currentIndex = currentKey == null
+        ? -1
+        : reordered.indexWhere(
+            (song) =>
+                ConnectTrackDescriptor.fromSong(song).trackKey == currentKey,
+          );
+    state = state.copyWith(queue: List<Song>.unmodifiable(reordered));
+    await _saveQueueState();
   }
 
   void updateNotification({bool forceFresh = false}) {
@@ -228,6 +1010,7 @@ class Playback extends _$Playback {
 
     _subscriptions.add(
       p.stream.playing.skip(1).listen((playing) {
+        if (state.isRemoteControl) return;
         // Safety net: a faded pause leaves the fade gain at 0, so if mpv
         // starts playing through any path that didn't fade back in
         // (plugin auto-resume, repeat-one, ...) it would play silently.
@@ -286,6 +1069,7 @@ class Playback extends _$Playback {
 
     _subscriptions.add(
       p.stream.position.skip(1).listen((position) {
+        if (state.isRemoteControl) return;
         if (!state.isScrubbing) {
           // seek() already set state.position to the seek target the
           // instant it was called, before the native player actually
@@ -372,7 +1156,7 @@ class Playback extends _$Playback {
 
     _subscriptions.add(
       p.stream.demuxerCacheState.skip(1).listen((cacheState) {
-        if (!state.isStreaming) return;
+        if (state.isRemoteControl || !state.isStreaming) return;
         if (cacheState.eofCached && !_eofCached) {
           _eofCached = true;
           if (state.duration > Duration.zero &&
@@ -385,7 +1169,7 @@ class Playback extends _$Playback {
 
     _subscriptions.add(
       p.stream.buffer.skip(1).listen((buf) {
-        if (!state.isStreaming || _eofCached) return;
+        if (state.isRemoteControl || !state.isStreaming || _eofCached) return;
         final dur = state.duration;
         if (dur <= Duration.zero) return;
         final stepMs = (dur.inMilliseconds / 100)
@@ -403,7 +1187,7 @@ class Playback extends _$Playback {
 
     _subscriptions.add(
       p.stream.duration.skip(1).listen((duration) {
-        if (duration != Duration.zero) {
+        if (!state.isRemoteControl && duration != Duration.zero) {
           state = state.copyWith(
             duration: duration,
             buffer: _eofCached && state.isStreaming ? duration : state.buffer,
@@ -414,6 +1198,7 @@ class Playback extends _$Playback {
 
     _subscriptions.add(
       p.stream.completed.skip(1).listen((completed) {
+        if (state.isRemoteControl) return;
         debugPrint("======== COMPLETED ========");
         debugPrint("completed = $completed");
         debugPrint("position  = ${p.state.playback.position}");
@@ -445,6 +1230,8 @@ class Playback extends _$Playback {
 
     // Load last settings
     final settings = ref.read(settingsProvider);
+    final connectRuntime = ConnectRuntime.instance;
+    final remoteTargetAtStartup = connectRuntime.isControllingRemote;
     state = state.copyWith(
       volume: settings.volume,
       isShuffle: settings.shuffle,
@@ -500,20 +1287,24 @@ class Playback extends _$Playback {
           duration: song.duration != null
               ? Duration(milliseconds: song.duration!)
               : Duration.zero,
+          isRemoteControl: false,
         );
         ref.read(lyricsProvider.notifier).fetchForSong(song);
         ref.read(equalizerProvider.notifier).onSongChanged(song);
         _updateWidgetState();
 
-        final initialPos = Duration(milliseconds: settings.lastPositionMs);
-        Future.delayed(const Duration(milliseconds: 500), () async {
-          await play(
-            song,
-            forceDisableCrossfade: true,
-            play: settings.resumeOnStart,
-            initialPosition: initialPos,
-          );
-        });
+        if (!remoteTargetAtStartup) {
+          final initialPos = Duration(milliseconds: settings.lastPositionMs);
+          Future.delayed(const Duration(milliseconds: 500), () async {
+            if (ConnectRuntime.instance.isControllingRemote) return;
+            await play(
+              song,
+              forceDisableCrossfade: true,
+              play: settings.resumeOnStart,
+              initialPosition: initialPos,
+            );
+          });
+        }
       }
     } else {
       await ref
@@ -521,11 +1312,28 @@ class Playback extends _$Playback {
           .updateLastQueueState([], -1, null, positionMs: 0);
     }
 
+    if (connectRuntime.isControllingRemote) {
+      _localStateBeforeRemote = state.copyWith(
+        isRemoteControl: false,
+        isPlaying: settings.resumeOnStart && state.currentSong != null,
+      );
+      await _runRemoteUpdate(() async {
+        state = state.copyWith(isRemoteControl: true, isPlaying: false);
+      });
+      final remoteSnapshot = connectRuntime.remoteSnapshot;
+      if (remoteSnapshot != null) _deferConnectSnapshot(remoteSnapshot);
+      return;
+    }
+
     // Ensure dynamic queue is populated right after startup loading finishes
     await _ensureDynamicQueue();
   }
 
   Future<void> playAtIndex(int index) async {
+    if (_routesToRemoteDevice) {
+      _sendRemoteCommand('jump_to_index', arguments: {'index': index});
+      return;
+    }
     if (index >= 0 && index < _playlist.length) {
       final endOfManual = _currentIndex + _manualQueueCount;
       _manualQueueCount = (index < endOfManual) ? endOfManual - index : 0;
@@ -535,6 +1343,7 @@ class Playback extends _$Playback {
   }
 
   void _updateBuffering() {
+    if (state.isRemoteControl) return;
     final raw =
         player.state.network.buffering ||
         (state.isStreaming && player.state.playback.seeking);
@@ -570,6 +1379,32 @@ class Playback extends _$Playback {
     int? sourcePlaylistId,
   }) async {
     if (songs.isEmpty) return;
+    if (_routesToRemoteDevice) {
+      final currentIndex = songs.indexWhere(
+        (song) => song.path == state.currentSong?.path,
+      );
+      final remoteQueue = List<Song>.from(songs);
+      final shuffleEnabled = shuffle || state.isShuffle;
+      final startIndex = shuffleEnabled ? 0 : math.max(0, currentIndex);
+      if (shuffleEnabled) {
+        final current = currentIndex < 0
+            ? null
+            : remoteQueue.removeAt(currentIndex);
+        remoteQueue.shuffle();
+        if (current != null) remoteQueue.insert(0, current);
+      }
+      _sendRemoteCommand(
+        'play_queue',
+        arguments: {
+          'queueSummary': remoteQueue
+              .map((song) => ConnectTrackDescriptor.fromSong(song).toJson())
+              .toList(),
+          'queueIndex': startIndex,
+          'shuffleEnabled': shuffleEnabled,
+        },
+      );
+      return;
+    }
     // Enabling shuffle rearranges the old queue. Preserve its manual entries
     // before that rearrangement changes which songs follow the current one.
     final manualSongs = _manualQueueSongs;
@@ -613,6 +1448,21 @@ class Playback extends _$Playback {
     bool continueCurrent = false,
     int? sourcePlaylistId,
   }) {
+    if (_routesToRemoteDevice) {
+      final remoteQueue = List<Song>.from(songs);
+      if (state.isShuffle) remoteQueue.shuffle();
+      _sendRemoteCommand(
+        'play_queue',
+        arguments: {
+          'queueSummary': remoteQueue
+              .map((song) => ConnectTrackDescriptor.fromSong(song).toJson())
+              .toList(),
+          'queueIndex': state.isShuffle ? 0 : initialIndex,
+          'shuffleEnabled': state.isShuffle,
+        },
+      );
+      return;
+    }
     _setPlaylist(
       songs,
       manualSongs: _manualQueueSongs,
@@ -625,6 +1475,17 @@ class Playback extends _$Playback {
   /// Plays [song] as the whole queue, with nothing auto-added after it
   /// (Settings > Queue > Search Plays Only That Song).
   Future<void> playOnly(Song song) async {
+    if (_routesToRemoteDevice) {
+      _sendRemoteCommand(
+        'play_queue',
+        arguments: {
+          'queueSummary': [ConnectTrackDescriptor.fromSong(song).toJson()],
+          'queueIndex': 0,
+          'shuffleEnabled': state.isShuffle,
+        },
+      );
+      return;
+    }
     _playlist = [song];
     _originalPlaylist = [song];
     _currentIndex = 0;
@@ -973,6 +1834,31 @@ class Playback extends _$Playback {
     bool blockDuringCall = true,
     int? sourcePlaylistId,
   }) async {
+    if (_routesToRemoteDevice) {
+      var queue = state.queue;
+      var index = queue.indexWhere(
+        (item) =>
+            ConnectTrackDescriptor.fromSong(item).trackKey ==
+            ConnectTrackDescriptor.fromSong(song).trackKey,
+      );
+      if (queue.isEmpty || index == -1) {
+        queue = [song];
+        index = 0;
+      }
+      _sendRemoteCommand(
+        'play',
+        arguments: {
+          'track': ConnectTrackDescriptor.fromSong(song).toJson(),
+          'queueSummary': queue
+              .map((item) => ConnectTrackDescriptor.fromSong(item).toJson())
+              .toList(),
+          'queueIndex': index,
+          if (initialPosition != null)
+            'positionMs': initialPosition.inMilliseconds,
+        },
+      );
+      return;
+    }
     _silenceTimer?.cancel();
     _songCompletionTimer?.cancel();
     _pausedForRouteChange = false;
@@ -1277,6 +2163,13 @@ class Playback extends _$Playback {
   }
 
   void addToQueue(Song song) {
+    if (_routesToRemoteDevice) {
+      _sendRemoteCommand(
+        'add_to_queue',
+        arguments: {'track': ConnectTrackDescriptor.fromSong(song).toJson()},
+      );
+      return;
+    }
     // Remove duplicate upcoming songs if present
     final startSearchIndex = _currentIndex + _manualQueueCount;
     for (int i = _playlist.length - 1; i > startSearchIndex; i--) {
@@ -1332,6 +2225,37 @@ class Playback extends _$Playback {
 
   /// Adds [song] to the queue, or takes it out if it is already coming up.
   void toggleInQueue(Song song) {
+    if (_routesToRemoteDevice) {
+      final trackKey = ConnectTrackDescriptor.fromSong(song).trackKey;
+      final currentKey = state.currentSong == null
+          ? null
+          : ConnectTrackDescriptor.fromSong(state.currentSong!).trackKey;
+      final currentIndex = currentKey == null
+          ? -1
+          : state.queue.indexWhere(
+              (queued) =>
+                  ConnectTrackDescriptor.fromSong(queued).trackKey ==
+                  currentKey,
+            );
+      final index = state.queue.indexWhere(
+        (queued) =>
+            ConnectTrackDescriptor.fromSong(queued).trackKey == trackKey &&
+            ConnectTrackDescriptor.fromSong(queued).trackKey != currentKey,
+        currentIndex + 1,
+      );
+      if (index >= 0) {
+        _sendRemoteCommand(
+          'remove_from_queue',
+          arguments: {'trackKey': trackKey, 'queueIndex': index},
+        );
+      } else {
+        _sendRemoteCommand(
+          'add_to_queue',
+          arguments: {'track': ConnectTrackDescriptor.fromSong(song).toJson()},
+        );
+      }
+      return;
+    }
     final at = _playlist.indexWhere(
       (s) => s.path == song.path,
       _currentIndex + 1,
@@ -1344,6 +2268,16 @@ class Playback extends _$Playback {
   }
 
   void addNext(Song song) {
+    if (_routesToRemoteDevice) {
+      _sendRemoteCommand(
+        'add_to_queue',
+        arguments: {
+          'track': ConnectTrackDescriptor.fromSong(song).toJson(),
+          'next': true,
+        },
+      );
+      return;
+    }
     // Remove from the upcoming queue (if present) to prevent immediate duplicate playback
     for (int i = _playlist.length - 1; i > _currentIndex; i--) {
       if (_playlist[i].path == song.path) {
@@ -1520,6 +2454,10 @@ class Playback extends _$Playback {
   }
 
   Future<void> togglePlay() async {
+    if (_routesToRemoteDevice) {
+      _sendRemoteCommand('toggle_play_pause');
+      return;
+    }
     if (state.isPlaying) {
       await _pauseFromUser();
     } else {
@@ -1660,6 +2598,7 @@ class Playback extends _$Playback {
   // --- OS media-session commands (already applied to mpv, see build()) ---
 
   Future<void> _onRemotePlay() async {
+    if (state.isRemoteControl) return;
     _silenceTimer?.cancel();
     state = state.copyWith(isPlaying: true);
     _updateNotification();
@@ -1676,6 +2615,7 @@ class Playback extends _$Playback {
   }
 
   void _onRemotePause() {
+    if (state.isRemoteControl) return;
     // Only a pause that stopped playback: the plugin also sends one at the
     // start of a call while already paused, and stamping that made the
     // call's Bluetooth route switch read as an unplug that stopped us, so
@@ -1696,6 +2636,7 @@ class Playback extends _$Playback {
   }
 
   Future<void> _onRemotePlayPause() async {
+    if (state.isRemoteControl) return;
     // The plugin resolves the toggle against its own play intent and
     // applies it asynchronously; let that land, then follow whichever way
     // it went instead of toggling our own flag (the two can disagree).
@@ -1708,12 +2649,14 @@ class Playback extends _$Playback {
   }
 
   void _onRemoteStop() {
+    if (state.isRemoteControl) return;
     // mpv's stop unloads the file; remember where to pick up again.
     _resumePositionAfterStop = state.position;
     _onRemotePause();
   }
 
   void _onRemoteSeek(Duration target) {
+    if (state.isRemoteControl) return;
     _songCompletionTimer?.cancel();
     _lastSeekTime = DateTime.now();
     final clamped = target < Duration.zero
@@ -1729,16 +2672,22 @@ class Playback extends _$Playback {
   // The OS therefore always shows those as off, so treat each press as a
   // toggle/cycle of the app's own mode, as before.
   void _onRemoteShuffle(bool _) {
+    if (state.isRemoteControl) return;
     unawaited(player.setShuffle(false));
     unawaited(toggleShuffle());
   }
 
   void _onRemoteRepeat(Loop _) {
+    if (state.isRemoteControl) return;
     unawaited(player.setLoop(Loop.off));
     nextRepeatMode();
   }
 
   Future<void> skipNext({bool isManual = true}) async {
+    if (_routesToRemoteDevice) {
+      _sendRemoteCommand('next');
+      return;
+    }
     if (_playlist.isEmpty) return;
 
     final director = ref.read(audioServiceProvider).transitionDirector;
@@ -1801,6 +2750,10 @@ class Playback extends _$Playback {
   }
 
   Future<void> skipPrevious({bool force = false}) async {
+    if (_routesToRemoteDevice) {
+      _sendRemoteCommand('previous', arguments: {'force': force});
+      return;
+    }
     if (_playlist.isEmpty) return;
     final director = ref.read(audioServiceProvider).transitionDirector;
     if (director.isRunning) {
@@ -1835,6 +2788,10 @@ class Playback extends _$Playback {
   }
 
   Future<void> toggleShuffle() async {
+    if (_routesToRemoteDevice) {
+      _sendRemoteCommand('toggle_shuffle');
+      return;
+    }
     final newState = !state.isShuffle;
     state = state.copyWith(isShuffle: newState);
     await ref.read(settingsProvider.notifier).updateShuffle(newState);
@@ -1891,6 +2848,10 @@ class Playback extends _$Playback {
   }
 
   void nextRepeatMode() {
+    if (_routesToRemoteDevice) {
+      _sendRemoteCommand('cycle_repeat');
+      return;
+    }
     final nextMode = RepeatMode
         .values[(state.repeatMode.index + 1) % RepeatMode.values.length];
     state = state.copyWith(repeatMode: nextMode);
@@ -1899,6 +2860,13 @@ class Playback extends _$Playback {
   }
 
   void setVolume(double volume) {
+    if (_routesToRemoteDevice) {
+      _sendRemoteCommand(
+        'set_volume',
+        arguments: {'volume': volume.clamp(0.0, 1.0)},
+      );
+      return;
+    }
     state = state.copyWith(volume: volume);
     _applyVolume();
     ref.read(settingsProvider.notifier).updateVolume(volume);
@@ -1917,6 +2885,23 @@ class Playback extends _$Playback {
   }
 
   Future<void> seek(Duration position) async {
+    if (_routesToRemoteDevice) {
+      final duration = state.duration;
+      final clamped = position < Duration.zero
+          ? Duration.zero
+          : duration > Duration.zero && position > duration
+          ? duration
+          : position;
+      _lastSeekTime = DateTime.now();
+      _remotePositionAnchor = clamped;
+      _remotePositionAnchorTime = _lastSeekTime;
+      state = state.copyWith(position: clamped);
+      _sendRemoteCommand(
+        'seek',
+        arguments: {'positionMs': clamped.inMilliseconds},
+      );
+      return;
+    }
     final director = ref.read(audioServiceProvider).transitionDirector;
     if (director.isRunning) {
       // Before the swap the UI still shows the old song, so its position
@@ -1955,6 +2940,10 @@ class Playback extends _$Playback {
   }
 
   void startScrubbing() {
+    if (_routesToRemoteDevice) {
+      state = state.copyWith(isScrubbing: true);
+      return;
+    }
     _lastSeekTime = DateTime.now();
     _pendingSeek = null;
     state = state.copyWith(isScrubbing: true);
@@ -1962,6 +2951,10 @@ class Playback extends _$Playback {
   }
 
   Future<void> stopScrubbing() async {
+    if (_routesToRemoteDevice) {
+      state = state.copyWith(isScrubbing: false);
+      return;
+    }
     _lastSeekTime = DateTime.now();
     final target = _pendingSeek;
     _pendingSeek = null;
@@ -1980,6 +2973,35 @@ class Playback extends _$Playback {
   /// Reshuffles upcoming songs in the queue following the current track,
   /// preserving playback continuity without stopping or restarting the active song.
   Future<void> shuffleUpcomingQueue({String? rotationSongPath}) async {
+    if (_routesToRemoteDevice) {
+      final order = List<Song>.from(state.queue);
+      if (order.length > 1) {
+        final currentKey = state.currentSong == null
+            ? null
+            : ConnectTrackDescriptor.fromSong(state.currentSong!).trackKey;
+        final currentIndex = currentKey == null
+            ? -1
+            : order.indexWhere(
+                (song) =>
+                    ConnectTrackDescriptor.fromSong(song).trackKey ==
+                    currentKey,
+              );
+        final start = currentIndex < 0 ? 0 : currentIndex + 1;
+        if (order.length - start > 1) {
+          final upcoming = order.sublist(start)..shuffle();
+          order.replaceRange(start, order.length, upcoming);
+          _sendRemoteCommand(
+            'reorder_queue',
+            arguments: {
+              'trackKeys': order
+                  .map((song) => ConnectTrackDescriptor.fromSong(song).trackKey)
+                  .toList(),
+            },
+          );
+        }
+      }
+      return;
+    }
     if (_playlist.length <= 1) return;
 
     final targetSongPath = rotationSongPath ?? state.currentSong?.path;
@@ -2055,6 +3077,49 @@ class Playback extends _$Playback {
     int newIndex, {
     String? rotationSongPath,
   }) async {
+    if (_routesToRemoteDevice) {
+      final order = List<Song>.from(state.queue);
+      if (oldIndex < 0 ||
+          oldIndex >= order.length ||
+          newIndex < 0 ||
+          newIndex > order.length) {
+        return;
+      }
+      final targetPath = rotationSongPath ?? state.currentSong?.path;
+      final rotationIndex = targetPath == null
+          ? -1
+          : order.indexWhere((song) => song.path == targetPath);
+      List<Song> reordered;
+      if (rotationIndex < 0) {
+        reordered = order;
+        if (newIndex > oldIndex) newIndex -= 1;
+        final song = reordered.removeAt(oldIndex);
+        reordered.insert(newIndex.clamp(0, reordered.length), song);
+      } else {
+        final displayed = [
+          ...order.sublist(rotationIndex),
+          ...order.sublist(0, rotationIndex),
+        ];
+        if (newIndex > oldIndex) newIndex -= 1;
+        final song = displayed.removeAt(oldIndex);
+        displayed.insert(newIndex.clamp(0, displayed.length), song);
+        final n = displayed.length;
+        final offset = (n - rotationIndex) % n;
+        reordered = [
+          ...displayed.sublist(offset),
+          ...displayed.sublist(0, offset),
+        ];
+      }
+      _sendRemoteCommand(
+        'reorder_queue',
+        arguments: {
+          'trackKeys': reordered
+              .map((item) => ConnectTrackDescriptor.fromSong(item).trackKey)
+              .toList(),
+        },
+      );
+      return;
+    }
     if (_playlist.isEmpty) return;
 
     final targetSongPath = rotationSongPath ?? state.currentSong?.path;
@@ -2109,6 +3174,19 @@ class Playback extends _$Playback {
   }
 
   Future<void> removeFromQueue(int index) async {
+    if (_routesToRemoteDevice) {
+      if (index < 0 || index >= state.queue.length) return;
+      _sendRemoteCommand(
+        'remove_from_queue',
+        arguments: {
+          'trackKey': ConnectTrackDescriptor.fromSong(
+            state.queue[index],
+          ).trackKey,
+          'queueIndex': index,
+        },
+      );
+      return;
+    }
     if (index >= 0 && index < _playlist.length) {
       final song = _playlist[index];
       if (index == _currentIndex) {
@@ -2137,6 +3215,20 @@ class Playback extends _$Playback {
   /// player still has a song to show (clearQueue left it black), and the
   /// queue isn't auto-filled again until the next play.
   Future<void> clearUpNext() async {
+    if (_routesToRemoteDevice) {
+      final current = state.currentSong;
+      _sendRemoteCommand(
+        'play_queue',
+        arguments: {
+          'queueSummary': current == null
+              ? const <Map<String, Object?>>[]
+              : [ConnectTrackDescriptor.fromSong(current).toJson()],
+          'queueIndex': 0,
+          'shuffleEnabled': state.isShuffle,
+        },
+      );
+      return;
+    }
     final current = state.currentSong;
     if (current == null) return clearQueue();
     _soloQueue = true;
@@ -2149,6 +3241,17 @@ class Playback extends _$Playback {
   }
 
   Future<void> clearQueue() async {
+    if (_routesToRemoteDevice) {
+      _sendRemoteCommand(
+        'play_queue',
+        arguments: {
+          'queueSummary': const <Map<String, Object?>>[],
+          'queueIndex': -1,
+          'shuffleEnabled': state.isShuffle,
+        },
+      );
+      return;
+    }
     _soloQueue = false;
     _playlist = [];
     _originalPlaylist = [];
@@ -2164,6 +3267,7 @@ class Playback extends _$Playback {
   }
 
   Future<void> toggleFavorite() async {
+    if (_routesToRemoteDevice) return;
     final song = state.currentSong;
     if (song == null) return;
 
@@ -2767,6 +3871,10 @@ class Playback extends _$Playback {
     _subscriptions.clear();
     _bufferingDebounceTimer?.cancel();
     _bufferingStallTimer?.cancel();
+    _connectPositionTimer?.cancel();
+    _remotePositionTimer?.cancel();
+    _connectPositionTimer = null;
+    _remotePositionTimer = null;
     _silenceTimer?.cancel();
     _sleepTimer?.cancel();
     _fader.cancel();
@@ -2935,6 +4043,7 @@ class Playback extends _$Playback {
   }
 
   Future<void> _saveQueueState() async {
+    if (isRemoteUpdate || state.isRemoteControl) return;
     final settings = ref.read(settingsProvider);
     if (!settings.persistQueue) return;
     final songIds = _playlist.map((s) => s.id).toList();
@@ -2949,6 +4058,7 @@ class Playback extends _$Playback {
   }
 
   Future<void> _ensureDynamicQueue() async {
+    if (isRemoteUpdate || state.isRemoteControl) return;
     if (_soloQueue) return;
     const int bufferSize = 5;
     // Loading the whole library on every skip was the main skip-spam cost.

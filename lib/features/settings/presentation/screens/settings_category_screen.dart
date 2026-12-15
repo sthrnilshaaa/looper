@@ -42,6 +42,7 @@ import 'package:looper_player/ui/widgets/common/setup_kit.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/features/playback/data/crossmix/crossmix_settings.dart';
 import 'package:looper_player/ui/android/player/expanded/expressive_player_widgets.dart';
+import 'package:looper_player/features/connect/presentation/connect_settings_section.dart';
 
 import 'package:looper_player/core/theme/app_tokens.dart';
 
@@ -408,6 +409,10 @@ class SettingsCategoryScreen extends ConsumerWidget {
           title: l10n.sectionInternet,
           tiles: const [InternetModeTile(), DownloadMissingArtworkTile()],
         ),
+      ];
+    } else if (categoryId == 'connect') {
+      sections = [
+        (title: 'Looper Connect', tiles: const [ConnectSettingsSection()]),
       ];
     } else if (categoryId == 'playback') {
       // "Miscellaneous".

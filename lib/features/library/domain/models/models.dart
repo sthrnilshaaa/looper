@@ -548,3 +548,18 @@ class AppSettings {
   /// bar with the accent color instead of only the active lyric line.
   bool? fullAccentColors;
 }
+
+@collection
+class TrustedDevice {
+  Id id = Isar.autoIncrement;
+
+  @Index(unique: true, replace: true)
+  late String deviceId;
+
+  late String deviceName;
+  late String platform;
+  late String publicKeyBase64;
+  late String sharedSecretBase64;
+  late DateTime pairedAt;
+  late DateTime lastSeenAt;
+}

@@ -55,18 +55,7 @@ extension _MiniPlayerContent on PremiumMusicBarState {
                 borderRadius: BorderRadius.circular(artRadius),
                 child: Hero(
                   tag: 'album_art',
-                  child: OptimizedImage(
-                    imagePath:
-                        song.artPath != null &&
-                            !song.artPath!.startsWith('http')
-                        ? song.artPath
-                        : null,
-                    imageUrl:
-                        song.artPath != null && song.artPath!.startsWith('http')
-                        ? song.artPath
-                        : null,
-                    fit: BoxFit.cover,
-                  ),
+                  child: SongArtworkImage(song: song, fit: BoxFit.cover),
                 ),
               ),
             ),

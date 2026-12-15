@@ -45,6 +45,7 @@ import 'package:looper_player/ui/widgets/player/quality_badge.dart';
 import '../../shell/music_bar/fluid_player_motion.dart';
 
 import 'package:looper_player/ui/widgets/common/scrolling_text.dart';
+import 'package:looper_player/ui/widgets/common/song_artwork.dart';
 import 'package:looper_player/features/playback/data/audio_analyzer.dart';
 import 'package:looper_player/features/playback/data/device_audio_info.dart';
 import 'package:looper_player/core/providers/player_expand_provider.dart';
@@ -60,11 +61,13 @@ import 'player_style_picker.dart';
 
 import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
 import 'package:looper_player/features/artwork/domain/animated_artwork_models.dart';
+import 'package:looper_player/features/artwork/presentation/widgets/animated_artwork_widget.dart';
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/services/screen_awake.dart';
 
 import 'package:looper_player/core/theme/app_tokens.dart';
+import 'package:looper_player/features/connect/presentation/connect_device_picker.dart';
 export 'position_reporter.dart';
 export 'player_backgrounds.dart';
 
@@ -76,7 +79,10 @@ Future<AudioAnalysis?> currentSongAnalysis(Ref ref) async {
   final currentSongPath = ref.watch(
     playbackProvider.select((s) => s.currentSong?.path),
   );
-  if (currentSongPath == null) return null;
+  final isRemoteControl = ref.watch(
+    playbackProvider.select((s) => s.isRemoteControl),
+  );
+  if (currentSongPath == null || isRemoteControl) return null;
 
   // 300ms debounce to prevent multiple concurrent probes when fast-skipping
   await Future.delayed(const Duration(milliseconds: 300));
@@ -431,85 +437,97 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                 ],
               ),
             ),
-            Consumer(
-              builder: (context, ref, child) {
-                final isSleepActive = ref.watch(
-                  playbackProvider.select((s) => s.isSleepTimerActive),
-                );
-                final durationRemaining = ref.watch(
-                  playbackProvider.select((s) => s.sleepTimerDurationRemaining),
-                );
-                final durationInitial = ref.watch(
-                  playbackProvider.select((s) => s.sleepTimerDurationInitial),
-                );
-                final songsRemaining = ref.watch(
-                  playbackProvider.select((s) => s.sleepTimerSongsRemaining),
-                );
-                final songsInitial = ref.watch(
-                  playbackProvider.select((s) => s.sleepTimerSongsInitial),
-                );
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const ConnectDevicePickerButton(iconOnly: true),
+                Consumer(
+                  builder: (context, ref, child) {
+                    final isSleepActive = ref.watch(
+                      playbackProvider.select((s) => s.isSleepTimerActive),
+                    );
+                    final durationRemaining = ref.watch(
+                      playbackProvider.select(
+                        (s) => s.sleepTimerDurationRemaining,
+                      ),
+                    );
+                    final durationInitial = ref.watch(
+                      playbackProvider.select(
+                        (s) => s.sleepTimerDurationInitial,
+                      ),
+                    );
+                    final songsRemaining = ref.watch(
+                      playbackProvider.select(
+                        (s) => s.sleepTimerSongsRemaining,
+                      ),
+                    );
+                    final songsInitial = ref.watch(
+                      playbackProvider.select((s) => s.sleepTimerSongsInitial),
+                    );
 
-                Widget iconChild;
-                if (isSleepActive) {
-                  double progress = 1.0;
-                  String label = '';
-                  if (durationRemaining != null) {
-                    if (durationInitial != null &&
-                        durationInitial.inMilliseconds > 0) {
-                      progress =
-                          (durationRemaining.inMilliseconds /
-                                  durationInitial.inMilliseconds)
-                              .clamp(0.0, 1.0);
-                    }
-                    final minutes = durationRemaining.inMinutes;
-                    if (minutes >= 1) {
-                      label = '${minutes}m';
+                    Widget iconChild;
+                    if (isSleepActive) {
+                      double progress = 1.0;
+                      String label = '';
+                      if (durationRemaining != null) {
+                        if (durationInitial != null &&
+                            durationInitial.inMilliseconds > 0) {
+                          progress =
+                              (durationRemaining.inMilliseconds /
+                                      durationInitial.inMilliseconds)
+                                  .clamp(0.0, 1.0);
+                        }
+                        final minutes = durationRemaining.inMinutes;
+                        if (minutes >= 1) {
+                          label = '${minutes}m';
+                        } else {
+                          final seconds = durationRemaining.inSeconds;
+                          label = '${seconds}s';
+                        }
+                      } else if (songsRemaining != null) {
+                        if (songsInitial != null && songsInitial > 0) {
+                          progress = (songsRemaining / songsInitial).clamp(
+                            0.0,
+                            1.0,
+                          );
+                        }
+                        label = '$songsRemaining';
+                      }
+
+                      iconChild = SleepTimerClock(
+                        progress: progress,
+                        label: label,
+                        color: Theme.of(context).colorScheme.primary,
+                      );
                     } else {
-                      final seconds = durationRemaining.inSeconds;
-                      label = '${seconds}s';
-                    }
-                  } else if (songsRemaining != null) {
-                    if (songsInitial != null && songsInitial > 0) {
-                      progress = (songsRemaining / songsInitial).clamp(
-                        0.0,
-                        1.0,
+                      iconChild = SvgPicture.asset(
+                        AppIcons.more,
+                        colorFilter: const ColorFilter.mode(
+                          Colors.white,
+                          BlendMode.srcIn,
+                        ),
+                        width: AppIcons.morebuttonsize.s,
+                        height: AppIcons.morebuttonsize.s,
                       );
                     }
-                    label = '$songsRemaining';
-                  }
 
-                  iconChild = SleepTimerClock(
-                    progress: progress,
-                    label: label,
-                    color: Theme.of(context).colorScheme.primary,
-                  );
-                } else {
-                  iconChild = SvgPicture.asset(
-                    AppIcons.more,
-                    colorFilter: const ColorFilter.mode(
-                      Colors.white,
-                      BlendMode.srcIn,
-                    ),
-                    width: AppIcons.morebuttonsize.s,
-                    height: AppIcons.morebuttonsize.s,
-                  );
-                }
+                    return PremiumSection(
+                      height: 48,
+                      width: 48,
+                      useBlur: true,
+                      useExpanded: false,
+                      showShadow: false,
+                      forceNoBlur: true,
+                      backgroundColor: Colors.transparent,
+                      showBorder: false,
+                      onTap: () => _showMoreOptionsBottomSheet(context, ref),
+                      borderRadius: BorderRadius.circular(AppRadius.x5l),
 
-                return PremiumSection(
-                  height: 48,
-                  width: 48,
-                  useBlur: true,
-                  useExpanded: false,
-                  showShadow: false,
-                  forceNoBlur: true,
-                  backgroundColor: Colors.transparent,
-                  showBorder: false,
-                  onTap: () => _showMoreOptionsBottomSheet(context, ref),
-                  borderRadius: BorderRadius.circular(AppRadius.x5l),
-
-                  child: iconChild,
-                );
-              },
+                      child: iconChild,
+                    );
+                  },
+                ),
+              ],
             ),
           ],
         ),
@@ -1247,6 +1265,53 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
 
     // Immersive portrait top: art from the screen top to the title row,
     // with the top bar, lyric line and title over it.
+    Widget buildImmersiveArtwork() {
+      final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+      final placeholder = ColoredBox(
+        color: Colors.white10,
+        child: Center(
+          child: Icon(
+            Icons.music_note_rounded,
+            color: Colors.white24,
+            size: 80.s,
+          ),
+        ),
+      );
+      final staticArt = SizedBox.expand(
+        child: SongArtworkImage(
+          song: song,
+          fit: BoxFit.cover,
+          cacheWidth: (screenSize.width * dpr).round(),
+          placeholder: placeholder,
+        ),
+      );
+      final motion = ref
+          .watch(animatedArtworkForSongProvider(song))
+          .asData
+          ?.value;
+      final motionSource = motion != null && motion.hasMotion
+          ? motion.bestTallMedia ?? motion.bestSquareMedia
+          : null;
+      return KeyedSubtree(
+        key: ValueKey(song.id),
+        child: ImmersiveHeroArt.decorate(
+          ClipRect(
+            child: AnimatedScale(
+              scale: 1,
+              duration: AppDurations.long1,
+              curve: AppCurves.standard,
+              child: AnimatedArtworkWidget(
+                mediaSource: motionSource,
+                staticFallback: staticArt,
+                fit: BoxFit.cover,
+              ),
+            ),
+          ),
+          fadeHeight: 160 * k,
+        ),
+      );
+    }
+
     Widget buildImmersiveTop() => Stack(
       fit: StackFit.expand,
       children: [
@@ -1286,17 +1351,9 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                     ? Hero(
                         tag: 'album_art',
                         flightShuttleBuilder: artworkFlightShuttle,
-                        child: ImmersiveHeroArt(
-                          key: ValueKey(song.id),
-                          song: song,
-                          fadeHeight: 160 * k,
-                        ),
+                        child: buildImmersiveArtwork(),
                       )
-                    : ImmersiveHeroArt(
-                        key: ValueKey(song.id),
-                        song: song,
-                        fadeHeight: 160 * k,
-                      ),
+                    : buildImmersiveArtwork(),
               ),
             ),
           ),

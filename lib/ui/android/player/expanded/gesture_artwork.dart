@@ -449,8 +449,14 @@ class _GestureArtworkWithFeedbackState
         child: ValueListenableBuilder<double>(
           valueListenable: ref.watch(playerExpandProgressProvider),
           builder: (context, expandProgress, child) {
+            // The mini-art morph remains above this layer until the handoff,
+            // but reveal the real cover just before it so a spring settling
+            // fractionally below kFluidHandoff can't leave the open player blank.
+            const artworkRevealProgress = kFluidHandoff - 0.05;
             final double opacity =
-                !enableSlide || expandProgress >= kFluidHandoff ? 1.0 : 0.0;
+                !enableSlide || expandProgress >= artworkRevealProgress
+                ? 1.0
+                : 0.0;
             return Opacity(opacity: opacity, child: child);
           },
           child: AnimatedPadding(

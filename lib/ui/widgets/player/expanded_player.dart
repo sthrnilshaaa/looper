@@ -4,7 +4,7 @@ import 'package:looper_player/core/utils/song_metadata.dart';
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
-import 'package:looper_player/ui/widgets/common/optimized_image.dart';
+import 'package:looper_player/ui/widgets/common/song_artwork.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/core/providers/navigation_provider.dart';
 import 'package:squiggly_slider/slider.dart';
@@ -115,8 +115,8 @@ class ExpandedPlayer extends ConsumerWidget {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(24.s),
-                      child: OptimizedImage(
-                        imagePath: song.artPath,
+                      child: SongArtworkImage(
+                        song: song,
                         fit: BoxFit.cover,
                         placeholder: Container(
                           color: Colors.white10,

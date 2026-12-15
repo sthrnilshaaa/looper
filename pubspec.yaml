@@ -56,6 +56,7 @@ dependencies:
   http: ^1.6.0
   xml: ^6.6.1
   cached_network_image: ^3.4.1
+  image: ^4.3.0
   flutter_cache_manager: ^3.4.1
   share_plus: ^13.3.0
   wakelock_plus: ^1.8.0
@@ -71,6 +72,9 @@ dependencies:
   skeletonizer: ^3.0.0
   crypto: ^3.0.7
   audio_metadata_reader: ^1.8.1
+  bonsoir: ^7.1.5
+  cryptography: ^2.9.0
+  qr_flutter: ^4.1.0
 
 
 dev_dependencies:

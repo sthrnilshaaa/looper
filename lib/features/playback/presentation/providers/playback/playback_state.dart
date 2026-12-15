@@ -25,6 +25,9 @@ class PlaybackState {
 
   /// Demuxer buffer position ahead of the playhead (for streamed songs).
   final Duration buffer;
+  final bool isRemoteControl;
+  final Uint8List? remoteArtworkBytes;
+  final String? remoteTrackKey;
 
   /// [collectionKey] of the songs the current queue was loaded from, so a
   /// collection can tell whether it is the one playing (shuffled or not).
@@ -62,6 +65,9 @@ class PlaybackState {
     this.isStreaming = false,
     this.isBuffering = false,
     this.buffer = Duration.zero,
+    this.isRemoteControl = false,
+    this.remoteArtworkBytes,
+    this.remoteTrackKey,
   });
 
   PlaybackState copyWith({
@@ -84,6 +90,9 @@ class PlaybackState {
     bool? isStreaming,
     bool? isBuffering,
     Duration? buffer,
+    bool? isRemoteControl,
+    Object? remoteArtworkBytes = _sentinel,
+    Object? remoteTrackKey = _sentinel,
   }) {
     return PlaybackState(
       currentSong: currentSong == _sentinel
@@ -117,6 +126,13 @@ class PlaybackState {
       isStreaming: isStreaming ?? this.isStreaming,
       isBuffering: isBuffering ?? this.isBuffering,
       buffer: buffer ?? this.buffer,
+      isRemoteControl: isRemoteControl ?? this.isRemoteControl,
+      remoteArtworkBytes: remoteArtworkBytes == _sentinel
+          ? this.remoteArtworkBytes
+          : remoteArtworkBytes as Uint8List?,
+      remoteTrackKey: remoteTrackKey == _sentinel
+          ? this.remoteTrackKey
+          : remoteTrackKey as String?,
     );
   }
 }

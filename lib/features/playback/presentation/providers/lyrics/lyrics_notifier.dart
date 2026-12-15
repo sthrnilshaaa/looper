@@ -64,6 +64,7 @@ class Lyrics extends _$Lyrics {
   /// re-time it in place.
   Song? _shownSong;
   String? _shownLrc;
+  String? _remoteTrackKey;
 
   @override
   LyricsState build() => LyricsState();
@@ -73,11 +74,37 @@ class Lyrics extends _$Lyrics {
     bool force = false,
     bool includeInstrumental = false,
   }) {
-    _fetchLyrics(
-      song,
-      force: force,
-      includeInstrumental: includeInstrumental,
-    );
+    _fetchLyrics(song, force: force, includeInstrumental: includeInstrumental);
+  }
+
+  void setRemoteLyrics(
+    Song song,
+    String trackKey, {
+    String? lrcText,
+    String? plainLyrics,
+  }) {
+    if (_remoteTrackKey == trackKey &&
+        state.songPath == song.path &&
+        state.rawLrc != null) {
+      return;
+    }
+    _remoteTrackKey = trackKey;
+    final lyrics = lrcText?.trim().isNotEmpty == true
+        ? '[source:connect_remote]\n${lrcText!.trim()}'
+        : plainLyrics?.trim().isNotEmpty == true
+        ? '[source:connect_remote]\n${plainLyrics!.trim()}'
+        : null;
+    _applyLrcToState(song, lyrics);
+  }
+
+  /// Clears the displayed lyrics without reading playbackProvider. Callers
+  /// pass the already-known song to avoid a Playback -> Lyrics -> Playback
+  /// provider cycle during playback initialization.
+  void clearRemoteLyrics({Song? song}) {
+    _remoteTrackKey = null;
+    _shownSong = null;
+    _shownLrc = null;
+    state = LyricsState(songId: song?.id, songPath: song?.path);
   }
 
   Future<void> _fetchLyrics(

@@ -23,6 +23,7 @@ import android.provider.Settings
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.os.PowerManager
+import android.net.wifi.WifiManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -38,10 +39,12 @@ class MainActivity : FlutterActivity() {
     private val AUDIO_INFO_CHANNEL = "com.looper.player/audio_info"
     private val SYSTEM_UI_CHANNEL = "com.looper.player/system_ui"
     private val HAPTICS_CHANNEL = "com.looper.player/haptics"
+    private val CONNECT_NETWORK_CHANNEL = "com.looper.player/connect_network"
     private val SAF_PICK_FOLDER_REQUEST_CODE = 9273
     private val MEDIA_WRITE_REQUEST_CODE = 9274
     private val MEDIA_BATCH_DELETE_REQUEST_CODE = 9275
     private var wakeLock: PowerManager.WakeLock? = null
+    private var connectMulticastLock: WifiManager.MulticastLock? = null
     // Whether Flutter asked for the navigation bar to be hidden (the lyrics
     // screen does while its controls are hidden). Re-applied on resume since
     // the system brings the bars back when the app leaves the foreground.
@@ -116,6 +119,47 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         activeEngine = flutterEngine
         io.flutter.embedding.engine.FlutterEngineCache.getInstance().put("looper_cached_engine", flutterEngine)
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            CONNECT_NETWORK_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "acquireMulticastLock" -> {
+                    try {
+                        val wifiManager = applicationContext.getSystemService(
+                            Context.WIFI_SERVICE
+                        ) as? WifiManager
+                        if (wifiManager == null) {
+                            result.error("NO_WIFI_SERVICE", "Wi-Fi service unavailable", null)
+                        } else {
+                            val lock = connectMulticastLock ?: wifiManager
+                                .createMulticastLock("LooperConnectDiscovery")
+                                .also {
+                                    it.setReferenceCounted(false)
+                                    connectMulticastLock = it
+                                }
+                            if (!lock.isHeld) lock.acquire()
+                            result.success(null)
+                        }
+                    } catch (error: Exception) {
+                        result.error("MULTICAST_LOCK_FAILED", error.message, null)
+                    }
+                }
+                "releaseMulticastLock" -> {
+                    try {
+                        connectMulticastLock?.let { lock ->
+                            if (lock.isHeld) lock.release()
+                        }
+                        connectMulticastLock = null
+                        result.success(null)
+                    } catch (error: Exception) {
+                        result.error("MULTICAST_UNLOCK_FAILED", error.message, null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         
         try {
             startService(Intent(this, LooperTaskService::class.java))
@@ -815,6 +859,12 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         volumeObserver?.let { contentResolver.unregisterContentObserver(it) }
         volumeObserver = null
+        connectMulticastLock?.let { lock ->
+            try {
+                if (lock.isHeld) lock.release()
+            } catch (_: Exception) {}
+        }
+        connectMulticastLock = null
         releaseWakeLock()
         inAppUpdater?.onDestroy()
         activeEngine = null
