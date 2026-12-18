@@ -29,9 +29,13 @@ import 'package:looper_player/features/playback/data/lyrics_cache.dart';
 import 'package:looper_player/features/playback/data/lyrics_fetcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:looper_player/core/services/storage/db_service.dart';
+import 'package:looper_player/core/services/storage/local_json_store.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
+import 'package:looper_player/features/library/presentation/providers/library/library_notifier.dart';
 import 'package:looper_player/features/playback/presentation/providers/lyrics/lyrics_notifier.dart';
 import 'package:looper_player/features/playback/presentation/providers/equalizer/equalizer_notifier.dart';
+import 'package:looper_player/features/playback/domain/playback_session_state.dart';
+import 'package:looper_player/features/playback/data/playback_session_coordinator.dart';
 import 'package:looper_player/core/services/audio/audio_normalization.dart';
 import 'package:metadata_god/metadata_god.dart';
 import 'package:isar_community/isar.dart';
@@ -88,7 +92,7 @@ Uint8List? _compressConnectArtwork(Uint8List bytes) {
 }
 
 @Riverpod(keepAlive: true)
-class Playback extends _$Playback {
+class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
   Player get player => ref.read(audioServiceProvider).player;
   List<Song> _playlist = [];
   List<Song> _originalPlaylist = [];
@@ -109,6 +113,19 @@ class Playback extends _$Playback {
   Timer? _bufferingStallTimer;
   bool _rawBuffering = false;
   bool _eofCached = false;
+  bool _isRestoring = true;
+  bool _hasRestored = false;
+  bool _preparingRestoredSession = false;
+  Timer? _sessionCheckpointTimer;
+  int _lastSessionCheckpointPositionMs = -1;
+  int? _queueContextId;
+  late final PlaybackSessionCoordinator _sessionCoordinator =
+      PlaybackSessionCoordinator(
+        write: (session) =>
+            LocalJsonStore.write(_playbackSessionKey, session.toJson()),
+      );
+
+  static const String _playbackSessionKey = 'playback_session';
 
   void _publishQueue() => state = state.copyWith(queue: List.from(_playlist));
   Timer? _silenceTimer;
@@ -160,6 +177,20 @@ class Playback extends _$Playback {
   @override
   PlaybackState build() {
     _playbackDisposed = false;
+    WidgetsBinding.instance.addObserver(this);
+    if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
+      try {
+        windowManager.addListener(this);
+        unawaited(
+          windowManager.setPreventClose(true).catchError((Object error) {
+            LoggerHelper.write(
+              'Could not enable desktop close checkpointing.',
+              error,
+            );
+          }),
+        );
+      } catch (_) {}
+    }
     ref.onDispose(() {
       _playbackDisposed = true;
       _disposePlayback();
@@ -182,15 +213,6 @@ class Playback extends _$Playback {
     audioSvc.onPause = _onRemotePause;
     audioSvc.onPlayPause = _onRemotePlayPause;
     audioSvc.onStop = _onRemoteStop;
-    ConnectRuntime.instance.attachPlayback(
-      onCommand: _deferRemoteConnectCommand,
-      onTargetChanged: _deferConnectTargetChanged,
-      onSnapshot: _deferConnectSnapshot,
-      snapshotBuilder: _buildConnectSnapshot,
-      trackMediaBuilder: _buildConnectTrackMedia,
-      isLocalPlaying: () => !state.isRemoteControl && state.isPlaying,
-      onTrackMedia: _deferConnectTrackMedia,
-    );
     listenSelf(_onPlaybackStateChanged);
     _init();
     _initWidgetChannel();
@@ -239,9 +261,47 @@ class Playback extends _$Playback {
 
   bool get _routesToRemoteDevice => state.isRemoteControl && !isRemoteUpdate;
 
+  void _attachConnectPlayback() {
+    ConnectRuntime.instance.attachPlayback(
+      onCommand: _deferRemoteConnectCommand,
+      onTargetChanged: _deferConnectTargetChanged,
+      onSnapshot: _deferConnectSnapshot,
+      snapshotBuilder: _buildConnectSnapshot,
+      trackMediaBuilder: _buildConnectTrackMedia,
+      isLocalPlaying: () => !state.isRemoteControl && state.isPlaying,
+      onTrackMedia: _deferConnectTrackMedia,
+    );
+  }
+
   void _onPlaybackStateChanged(PlaybackState? previous, PlaybackState next) {
     _updateConnectPositionTimer(next);
-    if (isRemoteUpdate || next.isRemoteControl) return;
+    _updateSessionCheckpointTimer(next);
+    if (!isRemoteUpdate &&
+        !next.isRemoteControl &&
+        _hasRestored &&
+        !_isRestoring) {
+      final trackChanged =
+          previous?.currentSong?.path != next.currentSong?.path;
+      final sessionQueueChanged =
+          previous == null ||
+          previous.queue.length != next.queue.length ||
+          List.generate(
+                previous.queue.length,
+                (index) =>
+                    '${previous.queue[index].id}:${previous.queue[index].path}',
+              ).join('\n') !=
+              next.queue.map((song) => '${song.id}:${song.path}').join('\n');
+      final sessionChanged =
+          trackChanged ||
+          sessionQueueChanged ||
+          previous.isShuffle != next.isShuffle ||
+          previous.repeatMode != next.repeatMode ||
+          previous.volume != next.volume ||
+          (previous.isPlaying && !next.isPlaying) ||
+          (!next.isPlaying && previous.position != next.position);
+      if (sessionChanged) unawaited(_savePlaybackSession());
+    }
+    if (isRemoteUpdate || next.isRemoteControl || _isRestoring) return;
 
     final previousTrack = previous?.currentSong == null
         ? null
@@ -276,6 +336,49 @@ class Playback extends _$Playback {
     }
   }
 
+  void _updateSessionCheckpointTimer(PlaybackState next) {
+    if (!_hasRestored || next.isRemoteControl || !next.isPlaying) {
+      _sessionCheckpointTimer?.cancel();
+      _sessionCheckpointTimer = null;
+      return;
+    }
+    _sessionCheckpointTimer ??= Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!_hasRestored || !state.isPlaying || state.isRemoteControl) return;
+      final positionMs = state.position.inMilliseconds;
+      if (positionMs <= _lastSessionCheckpointPositionMs) return;
+      _lastSessionCheckpointPositionMs = positionMs;
+      unawaited(_savePlaybackSession(positionMs: positionMs));
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden) {
+      unawaited(_savePlaybackSession(capturePlayerPosition: true, flush: true));
+    }
+  }
+
+  @override
+  void onWindowClose() {
+    unawaited(_saveThenCloseWindow());
+  }
+
+  Future<void> _saveThenCloseWindow() async {
+    await _savePlaybackSession(capturePlayerPosition: true, flush: true);
+    try {
+      await windowManager.destroy();
+    } catch (error, stack) {
+      LoggerHelper.write(
+        'Could not close the desktop window cleanly.',
+        error,
+        stack,
+      );
+    }
+  }
+
   void _updateConnectPositionTimer(PlaybackState next) {
     if (next.isRemoteControl || !next.isPlaying) {
       _connectPositionTimer?.cancel();
@@ -283,14 +386,22 @@ class Playback extends _$Playback {
       return;
     }
     _connectPositionTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!isRemoteUpdate && !state.isRemoteControl && state.isPlaying) {
+      if (!isRemoteUpdate &&
+          _hasRestored &&
+          !_isRestoring &&
+          !state.isRemoteControl &&
+          state.isPlaying) {
         _publishConnectSnapshot();
       }
     });
   }
 
   Map<String, Object?>? _buildConnectSnapshot() {
-    if (state.isRemoteControl || isRemoteUpdate) return null;
+    if (state.isRemoteControl ||
+        isRemoteUpdate ||
+        ConnectRuntime.instance.isControllingRemote) {
+      return null;
+    }
     return {
       'track': state.currentSong == null
           ? null
@@ -1231,7 +1342,6 @@ class Playback extends _$Playback {
     // Load last settings
     final settings = ref.read(settingsProvider);
     final connectRuntime = ConnectRuntime.instance;
-    final remoteTargetAtStartup = connectRuntime.isControllingRemote;
     state = state.copyWith(
       volume: settings.volume,
       isShuffle: settings.shuffle,
@@ -1254,68 +1364,27 @@ class Playback extends _$Playback {
     await audioSvc.configureHardwareExclusive(settings.exclusiveHardwareMode);
     await audioSvc.setStopOnTaskRemoved(settings.stopOnTaskRemoved);
 
-    final savedSongIds = settings.lastQueueSongIds;
-    final savedIndex = settings.lastQueueIndex;
-
-    if (settings.persistQueue) {
-      List<Song> loadedSongs = [];
-      int targetIndex = 0;
-      if (savedSongIds.isNotEmpty) {
-        for (final id in savedSongIds) {
-          final song = await DbService.isar.songs.get(id);
-          if (song != null) loadedSongs.add(song);
-        }
-        if (savedIndex >= 0 && savedIndex < loadedSongs.length) {
-          targetIndex = savedIndex;
-        }
-      } else if (settings.lastPlayedSongId != null) {
-        final song = await DbService.isar.songs.get(settings.lastPlayedSongId!);
-        if (song != null) loadedSongs = [song];
-      }
-
-      if (loadedSongs.isNotEmpty) {
-        _playlist = loadedSongs;
-        _originalPlaylist = List.from(loadedSongs);
-        _currentIndex = targetIndex;
-        final song = _playlist[_currentIndex];
-        state = state.copyWith(
-          queue: List.from(_playlist),
-          queueSourceKey: collectionKey(loadedSongs),
-          currentSong: song,
-          isRestoredSession: true,
-          position: Duration(milliseconds: settings.lastPositionMs),
-          duration: song.duration != null
-              ? Duration(milliseconds: song.duration!)
-              : Duration.zero,
-          isRemoteControl: false,
-        );
-        ref.read(lyricsProvider.notifier).fetchForSong(song);
-        ref.read(equalizerProvider.notifier).onSongChanged(song);
-        _updateWidgetState();
-
-        if (!remoteTargetAtStartup) {
-          final initialPos = Duration(milliseconds: settings.lastPositionMs);
-          Future.delayed(const Duration(milliseconds: 500), () async {
-            if (ConnectRuntime.instance.isControllingRemote) return;
-            await play(
-              song,
-              forceDisableCrossfade: true,
-              play: settings.resumeOnStart,
-              initialPosition: initialPos,
-            );
-          });
-        }
-      }
-    } else {
-      await ref
-          .read(settingsProvider.notifier)
-          .updateLastQueueState([], -1, null, positionMs: 0);
+    final startupLoadGeneration = _loadGeneration;
+    var restoredQueue = false;
+    try {
+      restoredQueue = await _restorePlaybackSession(
+        settings,
+        startupLoadGeneration: startupLoadGeneration,
+      );
+    } catch (error, stack) {
+      LoggerHelper.write('Playback session restoration failed.', error, stack);
+      _isRestoring = false;
+      _hasRestored = true;
     }
 
     if (connectRuntime.isControllingRemote) {
+      // Connecting playback triggers ConnectRuntime to resend its current
+      // snapshot to paired peers. The builder returns null while a remote
+      // target is active, so local startup state is never broadcast over it.
+      _attachConnectPlayback();
       _localStateBeforeRemote = state.copyWith(
         isRemoteControl: false,
-        isPlaying: settings.resumeOnStart && state.currentSong != null,
+        isPlaying: false,
       );
       await _runRemoteUpdate(() async {
         state = state.copyWith(isRemoteControl: true, isPlaying: false);
@@ -1325,8 +1394,254 @@ class Playback extends _$Playback {
       return;
     }
 
-    // Ensure dynamic queue is populated right after startup loading finishes
-    await _ensureDynamicQueue();
+    // A restored queue is a snapshot, not a seed for the dynamic queue
+    // generator. Preserve its exact ordering until the user changes it.
+    if (!restoredQueue && _loadGeneration == startupLoadGeneration) {
+      await _ensureDynamicQueue();
+    } else if (_loadGeneration != startupLoadGeneration) {
+      _isRestoring = false;
+      _hasRestored = true;
+      unawaited(_savePlaybackSession());
+    }
+    // At this point the queue is either fully restored or generated; avoid
+    // Connect's attach-time initial resend seeing a partial startup queue.
+    _attachConnectPlayback();
+    if (_loadGeneration != startupLoadGeneration) _publishConnectSnapshot();
+  }
+
+  Future<bool> _restorePlaybackSession(
+    AppSettings settings, {
+    required int startupLoadGeneration,
+  }) async {
+    PlaybackSessionState? savedSession;
+    try {
+      savedSession = PlaybackSessionState.fromJson(
+        await LocalJsonStore.read(_playbackSessionKey),
+      );
+    } catch (error, stack) {
+      LoggerHelper.write(
+        'Could not read the saved playback session.',
+        error,
+        stack,
+      );
+    }
+
+    // One-time compatibility path for sessions saved by versions that only
+    // stored queue IDs and position in AppSettings.
+    final librarySongs = await ref.read(libraryProvider.notifier).loadedSongs();
+    final allSongs = await DbService.withRecovery<List<Song>>(
+      operation: 'restoring the playback session',
+      action: (database) => database.songs.where().findAll(),
+    );
+    final songsById = {for (final song in allSongs) song.id: song};
+    final songsByPath = {for (final song in allSongs) song.path: song};
+
+    bool isAvailable(Song song) {
+      final path = song.path;
+      final uri = Uri.tryParse(path);
+      if (uri != null &&
+          (uri.scheme == 'http' ||
+              uri.scheme == 'https' ||
+              uri.scheme == 'content')) {
+        return true;
+      }
+      final filePath = uri?.scheme == 'file' ? uri!.toFilePath() : path;
+      try {
+        return File(filePath).existsSync();
+      } catch (_) {
+        return false;
+      }
+    }
+
+    Song? resolve(PlaybackSessionTrack track) {
+      final byPath = songsByPath[track.path];
+      if (byPath != null && isAvailable(byPath)) return byPath;
+      final byId = songsById[track.id];
+      if (byId != null && isAvailable(byId)) return byId;
+      // The library snapshot is useful on platforms where an Isar query
+      // returns a stale instance while a scan is refreshing the collection.
+      for (final song in librarySongs) {
+        if ((song.path == track.path || song.id == track.id) &&
+            isAvailable(song)) {
+          return songsByPath[song.path] ?? song;
+        }
+      }
+      return null;
+    }
+
+    if (savedSession == null && settings.persistQueue) {
+      final legacyTracks = <PlaybackSessionTrack>[];
+      for (final id in settings.lastQueueSongIds) {
+        final song = songsById[id];
+        if (song != null) {
+          legacyTracks.add(PlaybackSessionTrack(id: song.id, path: song.path));
+        }
+      }
+      if (legacyTracks.isEmpty && settings.lastPlayedSongId != null) {
+        final song = songsById[settings.lastPlayedSongId!];
+        if (song != null) {
+          legacyTracks.add(PlaybackSessionTrack(id: song.id, path: song.path));
+        }
+      }
+      if (legacyTracks.isNotEmpty) {
+        savedSession = PlaybackSessionState(
+          queue: legacyTracks,
+          currentTrackId: settings.lastPlayedSongId,
+          currentTrackPath: null,
+          queueIndex: settings.lastQueueIndex,
+          positionMs: settings.lastPositionMs,
+          shuffleEnabled: settings.shuffle,
+          repeatMode: RepeatMode
+              .values[settings.repeatMode
+                  .clamp(0, RepeatMode.values.length - 1)
+                  .toInt()]
+              .name,
+          volume: settings.volume,
+          updatedAt: DateTime.now(),
+        );
+      }
+    }
+
+    final session = savedSession;
+    if (session == null) {
+      _isRestoring = false;
+      _hasRestored = true;
+      return false;
+    }
+    if (_loadGeneration != startupLoadGeneration) {
+      _isRestoring = false;
+      _hasRestored = true;
+      return false;
+    }
+
+    final resolvedQueue = <({int savedIndex, Song song})>[];
+    for (var index = 0; index < session.queue.length; index++) {
+      final song = resolve(session.queue[index]);
+      if (song != null) resolvedQueue.add((savedIndex: index, song: song));
+    }
+
+    Song? activeSong;
+    var activeQueueIndex = -1;
+    var positionMs = session.positionMs.clamp(0, 1 << 60).toInt();
+    final currentTrack =
+        (session.currentTrackId != null || session.currentTrackPath != null)
+        ? PlaybackSessionTrack(
+            id: session.currentTrackId ?? -1,
+            path: session.currentTrackPath ?? '',
+          )
+        : null;
+    if (currentTrack != null) {
+      activeSong = resolve(currentTrack);
+      if (activeSong != null) {
+        final savedCurrent = resolvedQueue.indexWhere(
+          (item) => item.savedIndex == session.queueIndex,
+        );
+        activeQueueIndex =
+            savedCurrent >= 0 &&
+                resolvedQueue[savedCurrent].song.path == activeSong.path
+            ? savedCurrent
+            : resolvedQueue.indexWhere(
+                (item) => item.song.path == activeSong!.path,
+              );
+        if (activeQueueIndex < 0) {
+          resolvedQueue.add((savedIndex: session.queueIndex, song: activeSong));
+          activeQueueIndex = resolvedQueue.length - 1;
+        }
+      }
+    }
+
+    if (activeSong == null && resolvedQueue.isNotEmpty) {
+      // The active file may have been deleted. Move forward in the saved
+      // order, wrapping only when the tail contains no remaining tracks.
+      final start = session.queueIndex.clamp(0, session.queue.length).toInt();
+      var selected = resolvedQueue.indexWhere(
+        (item) => item.savedIndex >= start,
+      );
+      if (selected < 0) selected = 0;
+      activeQueueIndex = selected;
+      activeSong = resolvedQueue[selected].song;
+      positionMs = 0;
+    }
+
+    if (activeSong != null && resolvedQueue.isEmpty) {
+      resolvedQueue.add((savedIndex: 0, song: activeSong));
+      activeQueueIndex = 0;
+    }
+
+    if (activeSong == null) {
+      await LocalJsonStore.delete(_playbackSessionKey);
+      _isRestoring = false;
+      _hasRestored = true;
+      return false;
+    }
+    if (_loadGeneration != startupLoadGeneration) {
+      _isRestoring = false;
+      _hasRestored = true;
+      return false;
+    }
+
+    _playlist = resolvedQueue.map((item) => item.song).toList();
+    _originalPlaylist = List<Song>.from(_playlist);
+    _currentIndex = activeQueueIndex.clamp(0, _playlist.length - 1).toInt();
+    _manualQueueCount = 0;
+    _soloQueue = _playlist.length == 1;
+
+    final repeatMode = RepeatMode.values.firstWhere(
+      (mode) => mode.name == session.repeatMode,
+      orElse: () => RepeatMode.off,
+    );
+    final restoredPositionMs = PlaybackSessionState.clampPositionMs(
+      positionMs,
+      durationMs: activeSong.duration,
+    );
+    state = state.copyWith(
+      queue: List<Song>.unmodifiable(_playlist),
+      queueSourceKey: collectionKey(_playlist),
+      currentSong: activeSong,
+      isRestoredSession: true,
+      position: Duration(milliseconds: restoredPositionMs),
+      duration: activeSong.duration == null
+          ? Duration.zero
+          : Duration(milliseconds: activeSong.duration!),
+      isShuffle: session.shuffleEnabled,
+      repeatMode: repeatMode,
+      volume: session.volume.clamp(0.0, 1.0).toDouble(),
+      isPlaying: false,
+      isRemoteControl: false,
+    );
+    _applyVolume();
+    ref.read(lyricsProvider.notifier).fetchForSong(activeSong);
+    ref.read(equalizerProvider.notifier).onSongChanged(activeSong);
+    _updateWidgetState();
+
+    _queueContextId = session.queueContextId;
+    if (!ConnectRuntime.instance.isControllingRemote) {
+      _preparingRestoredSession = true;
+      try {
+        // Load media and seek without ever starting playback on cold start
+        // unless the user's explicit resume-on-launch setting is enabled.
+        await play(
+          activeSong,
+          forceDisableCrossfade: true,
+          play: settings.resumeOnStart,
+          initialPosition: Duration(milliseconds: restoredPositionMs),
+        );
+      } catch (error, stack) {
+        LoggerHelper.write(
+          'Could not prepare the restored track.',
+          error,
+          stack,
+        );
+      } finally {
+        _preparingRestoredSession = false;
+      }
+    }
+    _isRestoring = false;
+    _hasRestored = true;
+    _lastSessionCheckpointPositionMs = state.position.inMilliseconds;
+    _updateSessionCheckpointTimer(state);
+    unawaited(_savePlaybackSession());
+    return true;
   }
 
   Future<void> playAtIndex(int index) async {
@@ -1514,6 +1829,7 @@ class Playback extends _$Playback {
     int? sourcePlaylistId,
   }) {
     _soloQueue = false;
+    _queueContextId = sourcePlaylistId;
     _originalPlaylist = List.from(songs);
 
     if (state.isShuffle) {
@@ -1782,6 +2098,9 @@ class Playback extends _$Playback {
       director.completeHandoverImmediately();
       return;
     }
+    // Keep the completed item selected, but make relaunch start at its
+    // beginning if there is no following item to become the saved session.
+    unawaited(_savePlaybackSession(positionMs: 0));
     _isTransitioning = true;
     _songCompletionTimer?.cancel();
 
@@ -1834,7 +2153,7 @@ class Playback extends _$Playback {
     bool blockDuringCall = true,
     int? sourcePlaylistId,
   }) async {
-    if (_routesToRemoteDevice) {
+    if (_routesToRemoteDevice && !_preparingRestoredSession) {
       var queue = state.queue;
       var index = queue.indexWhere(
         (item) =>
@@ -1874,11 +2193,12 @@ class Playback extends _$Playback {
       }
     }
 
-    final isUrl =
-        song.path.startsWith('http://') || song.path.startsWith('https://');
+    final isUrl = isUrlPath(song.path) || song.path.startsWith('content://');
     if (!isUrl) {
       await _requestStoragePermissions();
-      final file = File(song.path);
+      final uri = Uri.tryParse(song.path);
+      final filePath = uri?.scheme == 'file' ? uri!.toFilePath() : song.path;
+      final file = File(filePath);
       if (!await file.exists()) {
         _showErrorSnackBar(
           'File not found or inaccessible: ${song.title}',
@@ -2102,16 +2422,19 @@ class Playback extends _$Playback {
       final endOfManual = _currentIndex + _manualQueueCount;
       _manualQueueCount = (idx < endOfManual) ? endOfManual - idx : 0;
       _currentIndex = idx;
+      if (sourcePlaylistId != null) _queueContextId = sourcePlaylistId;
     } else {
       // A song from outside the queue: it's no longer a solo search play.
       _soloQueue = false;
       if (_currentIndex == -1) {
+        _queueContextId = sourcePlaylistId;
         _playlist = [song];
         _originalPlaylist = [song];
         _currentIndex = 0;
         _manualQueueCount = 0;
         state = state.copyWith(queueSourceKey: collectionKey([song]));
       } else {
+        if (sourcePlaylistId != null) _queueContextId = sourcePlaylistId;
         final currentSong = _playlist[_currentIndex];
         _playlist.insert(_currentIndex + 1, song);
         final origIdx = _originalPlaylist.indexWhere(
@@ -2127,7 +2450,7 @@ class Playback extends _$Playback {
       state = state.copyWith(queue: List.from(_playlist));
     }
     _updateNotification();
-    await _ensureDynamicQueue();
+    if (!_preparingRestoredSession) await _ensureDynamicQueue();
     await _saveQueueState();
 
     // Explicit initialPosition (e.g. the "Persist Last Queue" app-restart
@@ -2153,9 +2476,15 @@ class Playback extends _$Playback {
       // song's actual duration (e.g. re-tagged file) rather than seeking
       // past the end.
       final dur = player.state.playback.duration;
-      final target = (dur > Duration.zero && effectivePosition > dur)
-          ? Duration.zero
-          : effectivePosition;
+      final knownDurationMs = dur > Duration.zero
+          ? dur.inMilliseconds
+          : song.duration;
+      final target = Duration(
+        milliseconds: PlaybackSessionState.clampPositionMs(
+          effectivePosition.inMilliseconds,
+          durationMs: knownDurationMs,
+        ),
+      );
       if (target > Duration.zero) {
         await seek(target);
       }
@@ -2449,6 +2778,7 @@ class Playback extends _$Playback {
     }
     _resumePositionAfterStop = state.position;
     state = state.copyWith(isPlaying: false);
+    await _savePlaybackSession(capturePlayerPosition: true, flush: true);
     // player.stop() also disarms mpv_audio_kit's resume after a call.
     await ref.read(audioServiceProvider).stop();
   }
@@ -2489,6 +2819,7 @@ class Playback extends _$Playback {
       }
       // player.pause() also disarms mpv_audio_kit's resume after a call.
       await ref.read(audioServiceProvider).pause();
+      await _savePlaybackSession(capturePlayerPosition: true, flush: true);
     } catch (e, stack) {
       LoggerHelper.write('Playback pause failed', e, stack);
       state = state.copyWith(isPlaying: player.state.playback.playWhenReady);
@@ -2919,6 +3250,7 @@ class Playback extends _$Playback {
     if (state.isScrubbing && state.isStreaming) {
       _pendingSeek = position;
       state = state.copyWith(position: position);
+      unawaited(_savePlaybackSession(positionMs: position.inMilliseconds));
       return;
     }
 
@@ -2931,11 +3263,13 @@ class Playback extends _$Playback {
             .read(settingsProvider.notifier)
             .updateLastPosition(position.inMilliseconds);
       }
+      await _savePlaybackSession(positionMs: position.inMilliseconds);
     } catch (e) {
       debugPrint('Seek failed: $e');
       state = state.copyWith(position: position);
       // Scrubbing muted the player; a failed seek must not leave it silent.
       if (!state.isScrubbing) _applyVolume();
+      await _savePlaybackSession(positionMs: position.inMilliseconds);
     }
   }
 
@@ -3865,6 +4199,14 @@ class Playback extends _$Playback {
     // native-side write.
     _pauseListenSegment();
     unawaited(_flushListenedTime());
+    unawaited(_savePlaybackSession(capturePlayerPosition: true, flush: true));
+    unawaited(_sessionCoordinator.dispose());
+    WidgetsBinding.instance.removeObserver(this);
+    if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
+      try {
+        windowManager.removeListener(this);
+      } catch (_) {}
+    }
     for (final sub in _subscriptions) {
       sub.cancel();
     }
@@ -3873,8 +4215,10 @@ class Playback extends _$Playback {
     _bufferingStallTimer?.cancel();
     _connectPositionTimer?.cancel();
     _remotePositionTimer?.cancel();
+    _sessionCheckpointTimer?.cancel();
     _connectPositionTimer = null;
     _remotePositionTimer = null;
+    _sessionCheckpointTimer = null;
     _silenceTimer?.cancel();
     _sleepTimer?.cancel();
     _fader.cancel();
@@ -4044,6 +4388,7 @@ class Playback extends _$Playback {
 
   Future<void> _saveQueueState() async {
     if (isRemoteUpdate || state.isRemoteControl) return;
+    await _savePlaybackSession();
     final settings = ref.read(settingsProvider);
     if (!settings.persistQueue) return;
     final songIds = _playlist.map((s) => s.id).toList();
@@ -4055,6 +4400,76 @@ class Playback extends _$Playback {
           state.currentSong?.id,
           positionMs: state.position.inMilliseconds,
         );
+  }
+
+  Future<void> _savePlaybackSession({
+    int? positionMs,
+    bool capturePlayerPosition = false,
+    bool flush = false,
+  }) async {
+    if (!_hasRestored ||
+        _isRestoring ||
+        isRemoteUpdate ||
+        state.isRemoteControl) {
+      return;
+    }
+
+    final currentSong = state.currentSong;
+    // The dynamic queue may be seeded before the user has selected anything.
+    // That is not an active session and must not replace a real saved session.
+    if (currentSong == null) return;
+
+    var sessionQueue = List<Song>.from(_playlist);
+    if (!sessionQueue.any((song) => song.path == currentSong.path)) {
+      final insertAt = _currentIndex.clamp(0, sessionQueue.length).toInt();
+      sessionQueue.insert(insertAt, currentSong);
+    }
+
+    var queueIndex =
+        _currentIndex >= 0 &&
+            _currentIndex < sessionQueue.length &&
+            sessionQueue[_currentIndex].path == currentSong.path
+        ? _currentIndex
+        : sessionQueue.indexWhere((song) => song.path == currentSong.path);
+    if (queueIndex < 0 && sessionQueue.isNotEmpty) {
+      queueIndex = _currentIndex.clamp(0, sessionQueue.length - 1).toInt();
+    }
+
+    var savedPositionMs = positionMs ?? state.position.inMilliseconds;
+    if (capturePlayerPosition &&
+        !state.isRemoteControl &&
+        !_isTransitioning &&
+        DateTime.now().difference(_lastSeekTime) >
+            const Duration(milliseconds: 400)) {
+      try {
+        savedPositionMs = player.state.playback.position.inMilliseconds;
+        if (player.state.playback.completed) savedPositionMs = 0;
+      } catch (_) {}
+    }
+    savedPositionMs = PlaybackSessionState.clampPositionMs(
+      savedPositionMs,
+      durationMs: state.duration > Duration.zero
+          ? state.duration.inMilliseconds
+          : null,
+    );
+
+    final session = PlaybackSessionState(
+      queue: sessionQueue
+          .map((song) => PlaybackSessionTrack(id: song.id, path: song.path))
+          .toList(growable: false),
+      currentTrackId: currentSong.id,
+      currentTrackPath: currentSong.path,
+      queueIndex: queueIndex,
+      positionMs: savedPositionMs,
+      shuffleEnabled: state.isShuffle,
+      repeatMode: state.repeatMode.name,
+      volume: state.volume,
+      updatedAt: DateTime.now(),
+      queueContextId: _queueContextId,
+    );
+    _lastSessionCheckpointPositionMs = savedPositionMs;
+    _sessionCoordinator.schedule(session);
+    if (flush) await _sessionCoordinator.flush();
   }
 
   Future<void> _ensureDynamicQueue() async {

@@ -201,9 +201,10 @@ void main(List<String> args) async {
   }();
 
   // Preload local JSON cache in parallel for instant, stable startup views
-  final Future<void> storeInit = LocalJsonStore.init().catchError((e, s) {
-    LoggerHelper.write('LocalJsonStore init error', e, s);
-  });
+  final Future<void> storeInit = LocalJsonStore.init(['playback_session'])
+      .catchError((e, s) {
+        LoggerHelper.write('LocalJsonStore init error', e, s);
+      });
 
   // Wait for all boot-up stages concurrently
   await Future.wait([
