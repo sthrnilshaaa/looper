@@ -15,6 +15,8 @@ import 'package:path_provider/path_provider.dart';
 class LocalJsonStore {
   static Directory? _dir;
   static final Map<String, dynamic> _memoryCache = {};
+  static final Map<String, Future<void>> _writeChains = {};
+  static int _temporaryFileSequence = 0;
 
   static Future<Directory> _getDir() async {
     if (_dir != null) return _dir!;
@@ -66,14 +68,36 @@ class LocalJsonStore {
   /// Writes [value] (anything `jsonEncode` supports) under [key].
   static Future<void> write(String key, dynamic value) async {
     _memoryCache[key] = value;
-    try {
-      final dir = await _getDir();
-      final file = File(p.join(dir.path, '$key.json'));
-      await file.writeAsString(jsonEncode(value));
-    } catch (e) {
-      // Best-effort, like LyricsCache - losing a recent-search list or a
-      // custom EQ preset isn't worth surfacing an error to the user for.
-    }
+    final previous = _writeChains[key] ?? Future<void>.value();
+    final write = previous.catchError((Object _) {}).then((_) async {
+      File? temporary;
+      try {
+        final dir = await _getDir();
+        final file = File(p.join(dir.path, '$key.json'));
+        temporary = File(
+          p.join(
+            dir.path,
+            '.$key.${DateTime.now().microsecondsSinceEpoch}.'
+            '${_temporaryFileSequence++}.tmp',
+          ),
+        );
+        await temporary.writeAsString(jsonEncode(value), flush: true);
+        // The temporary file lives beside the destination, so rename is an
+        // atomic replacement on the app's Android/Linux filesystems.
+        await temporary.rename(file.path);
+      } catch (_) {
+        try {
+          if (temporary != null && await temporary.exists()) {
+            await temporary.delete();
+          }
+        } catch (_) {}
+        // Best-effort, like LyricsCache - losing a convenience snapshot
+        // should not interrupt playback.
+      }
+    });
+    _writeChains[key] = write;
+    await write;
+    if (identical(_writeChains[key], write)) _writeChains.remove(key);
   }
 
   /// Deletes the file stored under [key].

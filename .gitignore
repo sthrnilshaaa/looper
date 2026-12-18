@@ -21,6 +21,16 @@ one-player.spec/
 .local/
 dist/
 test/
+!test/
+test/*
+!test/features/
+test/features/*
+!test/features/playback/
+test/features/playback/*
+!test/features/playback/domain/
+!test/features/playback/domain/playback_session_state_test.dart
+!test/features/playback/data/
+!test/features/playback/data/playback_session_coordinator_test.dart
 
 # IntelliJ related
 *.iml
