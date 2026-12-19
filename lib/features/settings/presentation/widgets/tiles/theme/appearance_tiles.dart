@@ -348,6 +348,74 @@ class NavbarStyleTile extends ConsumerWidget implements SettingsStandaloneCard {
   }
 }
 
+class ReorderNavbarTabsTile extends ConsumerWidget {
+  const ReorderNavbarTabsTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    return ListTile(
+      leading: const Icon(LucideIcons.arrowUpDown),
+      title: Text(l10n.reorderNavbarTabs, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.reorderNavbarTabsDesc, style: _tileSubtitleStyle()),
+      ),
+      trailing: const Icon(LucideIcons.chevronRight, color: Colors.white),
+      onTap: () {
+        AppHaptics.light();
+        showNavbarOrderSheet(context);
+      },
+    );
+  }
+}
+
+class SwipeToSwitchTabsTile extends ConsumerWidget {
+  const SwipeToSwitchTabsTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = ref.watch(
+      settingsProvider.select((s) => s.swipeToSwitchTabs),
+    );
+    final l10n = AppLocalizations.of(context)!;
+    return SettingsSwitchTile(
+      secondary: const Icon(LucideIcons.moveHorizontal),
+      title: Text(l10n.swipeToSwitchTabs, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.swipeToSwitchTabsDesc, style: _tileSubtitleStyle()),
+      ),
+      value: value,
+      onChanged: (v) =>
+          ref.read(settingsProvider.notifier).updateSwipeToSwitchTabs(v),
+    );
+  }
+}
+
+class InfiniteTabSwipeTile extends ConsumerWidget {
+  const InfiniteTabSwipeTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = ref.watch(
+      settingsProvider.select((s) => s.infiniteTabSwipe),
+    );
+    final l10n = AppLocalizations.of(context)!;
+    return SettingsSwitchTile(
+      secondary: const Icon(LucideIcons.infinity),
+      title: Text(l10n.infiniteTabSwipe, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.infiniteTabSwipeDesc, style: _tileSubtitleStyle()),
+      ),
+      value: value,
+      onChanged: (v) =>
+          ref.read(settingsProvider.notifier).updateInfiniteTabSwipe(v),
+    );
+  }
+}
+
 class _SkeletonStylePickerCard extends StatelessWidget {
   final IconData icon;
   final String title;

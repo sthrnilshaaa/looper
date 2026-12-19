@@ -12,17 +12,18 @@ import 'lyrics_screen_style.dart';
 
 import 'package:looper_player/core/motion/pause_when_offscreen.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
+import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 
 /// Opens the full-screen Lyrics Style preview and selection screen.
 void openLyricsStylePicker(BuildContext context) {
-  Navigator.of(context, rootNavigator: true).push(
-    PageRouteBuilder<void>(
-      transitionDuration: AppDurations.medium2,
-      reverseTransitionDuration: AppDurations.medium1,
-      pageBuilder: (_, _, _) => const LyricsStylePickerScreen(),
-      transitionsBuilder: (_, a, _, child) =>
-          FadeTransition(opacity: a, child: child),
+  Navigator.of(
+    context,
+    rootNavigator: true,
+  ).push(
+    fadeRoute<void>(
+      const LyricsStylePickerScreen(),
+      wrapInSheetBackdrop: false,
     ),
   );
 }

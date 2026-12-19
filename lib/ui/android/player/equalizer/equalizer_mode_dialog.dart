@@ -68,7 +68,7 @@ void _showEqualizerModeDialog(BuildContext context, WidgetRef ref) {
                   final currentSong = ref.read(playbackProvider).currentSong;
                   ref
                       .read(equalizerProvider.notifier)
-                      .onSongChanged(currentSong);
+                      .onSongChanged(currentSong, preserveMode: true);
                   ref.read(equalizerProvider.notifier).applyEqualizerInstant();
                   Navigator.of(context).pop();
                 },
@@ -162,7 +162,7 @@ void _showEqualizerModeDialog(BuildContext context, WidgetRef ref) {
                   final currentSong = ref.read(playbackProvider).currentSong;
                   ref
                       .read(equalizerProvider.notifier)
-                      .onSongChanged(currentSong);
+                      .onSongChanged(currentSong, preserveMode: true);
                   ref.read(equalizerProvider.notifier).applyEqualizerInstant();
                   Navigator.of(context).pop();
                 },

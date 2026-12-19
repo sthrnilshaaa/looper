@@ -24,6 +24,7 @@ import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.os.PowerManager
 import android.net.wifi.WifiManager
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -267,6 +268,26 @@ class MainActivity : FlutterActivity() {
             } else if (call.method == "setStopOnTaskRemoved") {
                 val value = call.argument<Boolean>("value") ?: false
                 stopOnTaskRemoved = value
+                result.success(null)
+            } else if (call.method == "beginMediaSessionHandover") {
+                try {
+                    val intent = Intent(applicationContext, LooperTaskService::class.java).apply {
+                        action = LooperTaskService.ACTION_BEGIN_HANDOVER
+                    }
+                    ContextCompat.startForegroundService(applicationContext, intent)
+                } catch (e: Exception) {
+                    Log.w("MainActivity", "beginMediaSessionHandover failed", e)
+                }
+                result.success(null)
+            } else if (call.method == "endMediaSessionHandover") {
+                try {
+                    val intent = Intent(applicationContext, LooperTaskService::class.java).apply {
+                        action = LooperTaskService.ACTION_END_HANDOVER
+                    }
+                    startService(intent)
+                } catch (e: Exception) {
+                    Log.w("MainActivity", "endMediaSessionHandover failed", e)
+                }
                 result.success(null)
             } else if (call.method == "isOnCall") {
                 val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -528,6 +549,9 @@ class MainActivity : FlutterActivity() {
                 statusBarHidden = call.argument<Boolean>("status") ?: false
                 applyNavigationBarVisibility()
                 result.success(null)
+            } else if (call.method == "isScreenReaderOn") {
+                val accessibility = getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
+                result.success(accessibility.isTouchExplorationEnabled)
             } else {
                 result.notImplemented()
             }
@@ -570,6 +594,9 @@ class MainActivity : FlutterActivity() {
         }
 
         val launcherIcons = LauncherIcons(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SongShape.CHANNEL)
+            .setMethodCallHandler(SongShape::onMethodCall)
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LauncherIcons.CHANNEL)
             .setMethodCallHandler(launcherIcons::onMethodCall)
 

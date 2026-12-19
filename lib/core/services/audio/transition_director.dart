@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:looper_player/core/utils/logger_helper.dart';
@@ -38,12 +39,26 @@ class TransitionDirector {
   double _skipGain = 1.0;
   Timer? _skipTimer;
   Future<void> Function()? _pendingSkip;
+  Completer<void>? _skipDone;
 
   bool _isArmed = false;
   bool get isArmed => _isArmed;
 
   bool _isRunning = false;
   bool get isRunning => _isRunning;
+
+  /// True when the active output route is Bluetooth (A2DP / LE Audio),
+  /// used to compensate for sink startup latency during dual-player fades.
+  bool isBluetoothOutput = false;
+
+  /// True if `idlePlayer` fell back to mpv's null audio output (`ao=null`)
+  /// during the most recent arm/transition (e.g. device refused a 2nd stream).
+  bool idleAoFallbackDetected = false;
+
+  bool _gainWriteInFlight = false;
+  bool _gainsDirty = false;
+  double? _lastSentOutVol;
+  double? _lastSentInVol;
 
   /// True once the running transition has passed its swap point.
   bool get hasSwapped => _swappedThisTransition;
@@ -71,6 +86,8 @@ class TransitionDirector {
   VoidCallback? onSwap;
   VoidCallback? onComplete;
   VoidCallback? onCancel;
+  Future<void> Function()? onBeginMediaSessionHandover;
+  Future<void> Function()? onEndMediaSessionHandover;
 
   DateTime _lastSkipPress = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -82,24 +99,51 @@ class TransitionDirector {
   }
 
   void _applyGains() {
+    if (_gainWriteInFlight) {
+      _gainsDirty = true;
+      return;
+    }
     final master = _isMuted ? 0.0 : _masterVolume * 100.0;
     try {
       if (_isRunning && _outgoing != null && _incoming != null) {
+        final overlap = _currentPlan?.trueOverlap ?? false;
+        // mpv's volume is cubic: the cube root makes the gains real loudness.
+        double shaped(double gain) =>
+            overlap ? math.pow(gain, 1 / 3).toDouble() : gain;
         // Prevent two simultaneous tracks from summing above 100% of master
         // (which caused a perceived volume boost at the end of songs).
         final sum = _gainOutgoing + _gainIncoming;
-        final headroom = sum > 1.0 ? 1.0 / sum : 1.0;
-        _outgoing!.setVolume(
-          (master * _gainOutgoing * headroom).clamp(0.0, 150.0),
-        );
-        _incoming!.setVolume(
-          (master * _gainIncoming * headroom).clamp(0.0, 150.0),
-        );
+        final headroom = !overlap && sum > 1.0 ? 1.0 / sum : 1.0;
+        final outVol = (master * shaped(_gainOutgoing) * headroom).clamp(0.0, 150.0);
+        final inVol = (master * shaped(_gainIncoming) * headroom).clamp(0.0, 150.0);
+        final futures = <Future<void>>[];
+        if (_lastSentOutVol == null || (outVol - _lastSentOutVol!).abs() > 0.05) {
+          _lastSentOutVol = outVol;
+          futures.add(_outgoing!.setVolume(outVol));
+        }
+        if (_lastSentInVol == null || (inVol - _lastSentInVol!).abs() > 0.05) {
+          _lastSentInVol = inVol;
+          futures.add(_incoming!.setVolume(inVol));
+        }
+        if (futures.isNotEmpty) {
+          _gainWriteInFlight = true;
+          Future.wait(futures).whenComplete(() {
+            _gainWriteInFlight = false;
+            if (_gainsDirty) {
+              _gainsDirty = false;
+              _applyGains();
+            }
+          });
+        }
       } else {
-        activePlayer.setVolume((master * _skipGain).clamp(0.0, 150.0));
+        final activeVol = (master * _skipGain).clamp(0.0, 150.0);
+        _lastSentOutVol = activeVol;
+        _lastSentInVol = 0.0;
+        activePlayer.setVolume(activeVol);
         idlePlayer.setVolume(0.0);
       }
     } catch (e) {
+      _gainWriteInFlight = false;
       LoggerHelper.write('TransitionDirector: Error setting volume: $e');
     }
   }
@@ -124,7 +168,10 @@ class TransitionDirector {
     _currentPlan = plan;
 
     LoggerHelper.write(
-      'TransitionDirector: Arming idle player for "${plan.incomingSong.title}" (Gen: $generation)',
+      'TransitionDirector: Arming idle player for "${plan.incomingSong.title}" '
+      '(Gen: $generation, style: ${plan.style.name}, curve: ${plan.curve.name}, '
+      'overlap: ${plan.overlapDuration.inMilliseconds}ms, speed: ${plan.speedAdjustment.toStringAsFixed(3)}, '
+      'bt: $isBluetoothOutput, activeAo: ${activePlayer.state.output.currentAo})',
     );
 
     try {
@@ -142,21 +189,26 @@ class TransitionDirector {
       await idlePlayer.setVolumeGain(a.settings.volumeGain);
       await idlePlayer.setPitch(a.settings.pitch);
       await idlePlayer.setRate(_baseRate * plan.speedAdjustment);
+      if (_currentPlan != plan) return false;
       _isArmed = true;
       return true;
     } catch (e) {
       LoggerHelper.write('TransitionDirector: Arming failed: $e');
-      cancelArming();
+      // A newer arm owns the idle player by now.
+      if (identical(_currentPlan, plan)) cancelArming();
       return false;
     }
   }
 
   /// Go / no-go (doc 24 §4 stage 1): the incoming file must really be open
-  /// (a known length) and not stuck buffering. An idle player that never
-  /// loaded has no length, so it fails.
+  /// (a known length), not stuck buffering, and not fallen back to `ao=null`.
   bool checkGoNoGo() {
     if (!_isArmed) return false;
     final s = idlePlayer.state;
+    if (s.output.currentAo == 'null') {
+      idleAoFallbackDetected = true;
+      return false;
+    }
     return s.playback.duration > Duration.zero && !s.network.buffering;
   }
 
@@ -176,10 +228,21 @@ class TransitionDirector {
 
     _isRunning = true;
     _swappedThisTransition = false;
+    idleAoFallbackDetected = false;
+    _lastSentOutVol = null;
+    _lastSentInVol = null;
     _outgoing = activePlayer;
     _incoming = idlePlayer;
     onSwap = onSwapCallback;
     onComplete = onCompleteCallback;
+
+    LoggerHelper.write(
+      'TransitionDirector: Starting transition '
+      '(Gen: $generation, dur: ${duration.inMilliseconds}ms, '
+      'curve: ${(plan?.curve ?? CrossfadeCurve.equalPower).name}, '
+      'bt: $isBluetoothOutput, outAo: ${_outgoing?.state.output.currentAo}, '
+      'inAo: ${_incoming?.state.output.currentAo})',
+    );
 
     _incoming!.play();
     if (duration <= Duration.zero) {
@@ -188,15 +251,50 @@ class TransitionDirector {
     }
 
     final totalUs = duration.inMicroseconds;
-    _fadeStopwatch = Stopwatch()..start();
+    final btWait = isBluetoothOutput ? Stopwatch() : null;
+    btWait?.start();
+    _fadeStopwatch = Stopwatch();
+    if (!isBluetoothOutput) {
+      _fadeStopwatch!.start();
+    }
     _fadeTimer?.cancel();
-    _fadeTimer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
+    _fadeTimer = Timer.periodic(const Duration(milliseconds: 25), (timer) {
+      if (_incoming?.state.output.currentAo == 'null') {
+        idleAoFallbackDetected = true;
+        LoggerHelper.write(
+          'TransitionDirector: Incoming player fell back to ao=null; cancelling crossfade.',
+        );
+        cancelArming();
+        return;
+      }
+
+      if (btWait != null && !(_fadeStopwatch?.isRunning ?? false)) {
+        final inState = _incoming!.state.playback;
+        if (inState.playing ||
+            inState.position > Duration.zero ||
+            btWait.elapsedMilliseconds >= 300) {
+          LoggerHelper.write(
+            'TransitionDirector: BT sink ready after ${btWait.elapsedMilliseconds}ms '
+            '(playing: ${inState.playing}, pos: ${inState.position.inMilliseconds}ms)',
+          );
+          _fadeStopwatch!.start();
+        } else {
+          return;
+        }
+      }
+
       final elapsedUs = _fadeStopwatch?.elapsedMicroseconds ?? 0;
       final t = (elapsedUs / totalUs).clamp(0.0, 1.0);
 
       final curve = plan?.curve ?? CrossfadeCurve.equalPower;
-      _gainOutgoing = TransitionPlan.calculateOutgoingGain(t, curve: curve);
-      _gainIncoming = TransitionPlan.calculateIncomingGain(t, curve: curve);
+      if (plan?.trueOverlap ?? false) {
+        final g = TransitionPlan.overlapGains(t, curve: curve);
+        _gainOutgoing = g.outgoing;
+        _gainIncoming = g.incoming;
+      } else {
+        _gainOutgoing = TransitionPlan.calculateOutgoingGain(t, curve: curve);
+        _gainIncoming = TransitionPlan.calculateIncomingGain(t, curve: curve);
+      }
       _applyGains();
 
       if (t >= (plan?.swapProgress ?? 0.5) && !_swappedThisTransition) {
@@ -263,8 +361,19 @@ class TransitionDirector {
     final session = from.state.settings.mediaSession ?? _movingSession;
     if (session == null) return;
     _movingSession = session;
+    var handoverStarted = false;
     try {
+      LoggerHelper.write(
+        'TransitionDirector: media session handover start (android: ${Platform.isAndroid})',
+      );
+      if (Platform.isAndroid) {
+        await onBeginMediaSessionHandover?.call();
+        handoverStarted = true;
+      }
       await from.setMediaSession(null);
+      LoggerHelper.write(
+        'TransitionDirector: released media session on outgoing player',
+      );
       // Android: disable stops the media service and releases its
       // controller asynchronously; claiming at once lets that teardown kill
       // the new session (seen on device). Give it time to finish.
@@ -273,16 +382,30 @@ class TransitionDirector {
       }
       // Claim on whichever player is active now (a later swap may have
       // flipped again), unless a newer move took over.
-      if (!identical(_movingSession, session)) return;
+      if (!identical(_movingSession, session)) {
+        LoggerHelper.write(
+          'TransitionDirector: media session handover superseded by newer swap',
+        );
+        return;
+      }
       if (activePlayer.state.settings.mediaSession == null) {
         try {
           await activePlayer.setMediaSession(session);
-        } catch (_) {
+          LoggerHelper.write(
+            'TransitionDirector: claimed media session on new active player',
+          );
+        } catch (e) {
+          LoggerHelper.write(
+            'TransitionDirector: claim retry after error: $e',
+          );
           if (!identical(_movingSession, session)) return;
           await Future<void>.delayed(const Duration(milliseconds: 250));
           if (identical(_movingSession, session) &&
               activePlayer.state.settings.mediaSession == null) {
             await activePlayer.setMediaSession(session);
+            LoggerHelper.write(
+              'TransitionDirector: claimed media session on retry',
+            );
           }
         }
       }
@@ -290,6 +413,10 @@ class TransitionDirector {
       LoggerHelper.write('TransitionDirector: media session handover: $e');
     } finally {
       if (identical(_movingSession, session)) _movingSession = null;
+      if (handoverStarted) {
+        await onEndMediaSessionHandover?.call();
+      }
+      LoggerHelper.write('TransitionDirector: media session handover finished');
     }
   }
 
@@ -312,7 +439,11 @@ class TransitionDirector {
       _easeRateBack(activePlayer, plan);
     }
 
-    LoggerHelper.write('TransitionDirector: Transition completed.');
+    LoggerHelper.write(
+      'TransitionDirector: Transition completed '
+      '(activeAo: ${activePlayer.state.output.currentAo}, '
+      'activePlaying: ${activePlayer.state.playback.playing}).',
+    );
     onComplete?.call();
   }
 
@@ -339,6 +470,7 @@ class TransitionDirector {
   /// Cancels an armed or running transition and resets the idle player.
   void cancelArming() {
     final wasRunning = _isRunning;
+    final wasArmed = _isArmed;
     _fadeTimer?.cancel();
     _fadeTimer = null;
     _fadeStopwatch?.stop();
@@ -355,28 +487,36 @@ class TransitionDirector {
     } catch (_) {}
     _applyGains();
 
+    if (wasRunning || wasArmed) {
+      LoggerHelper.write(
+        'TransitionDirector: Transition cancelled '
+        '(wasRunning: $wasRunning, wasArmed: $wasArmed, '
+        'swapped: $_swappedThisTransition, aoFallback: $idleAoFallbackDetected)',
+      );
+    }
     if (wasRunning) onCancel?.call();
   }
 
   /// A user skip: the outgoing song fades out over at most 1.5 s, then
   /// [executeSkip] runs once. A second press, or a press during a running
   /// transition, skips at once.
-  void handleUserSkip({required Future<void> Function() executeSkip}) {
+  /// Completes once the song has actually changed (after the fade-out), so
+  /// a cover swipe waiting on it doesn't spring back first.
+  Future<void> handleUserSkip({required Future<void> Function() executeSkip}) {
     final now = DateTime.now();
     final isDoubleSkip = now.difference(_lastSkipPress).inMilliseconds < 800;
     _lastSkipPress = now;
 
     if (_isRunning) {
       completeHandoverImmediately();
-      unawaited(_runSkipNow(executeSkip));
-      return;
+      return _runSkipNow(executeSkip);
     }
     if (isDoubleSkip || _pendingSkip != null) {
-      unawaited(_runSkipNow(_pendingSkip ?? executeSkip));
-      return;
+      return _runSkipNow(_pendingSkip ?? executeSkip);
     }
 
     _pendingSkip = executeSkip;
+    final done = _skipDone = Completer<void>();
     final fader = Stopwatch()..start();
     const skipUs = 1500000;
     _skipTimer = Timer.periodic(const Duration(milliseconds: 16), (t) {
@@ -387,24 +527,42 @@ class TransitionDirector {
         unawaited(_runSkipNow(_pendingSkip!));
       }
     });
+    return done.future;
+  }
+
+  /// Drops a user skip still fading out (another song was picked, or stop).
+  void cancelPendingSkip() {
+    if (_pendingSkip == null) return;
+    _skipTimer?.cancel();
+    _skipTimer = null;
+    _pendingSkip = null;
+    _skipGain = 1.0;
+    _applyGains();
+    final waiting = _skipDone;
+    _skipDone = null;
+    if (waiting != null && !waiting.isCompleted) waiting.complete();
   }
 
   Future<void> _runSkipNow(Future<void> Function() skip) async {
     _skipTimer?.cancel();
     _skipTimer = null;
     _pendingSkip = null;
+    final waiting = _skipDone;
+    _skipDone = null;
     try {
       await skip();
     } finally {
       // Restored after the next song is loaded, so the old one can't blip.
       _skipGain = 1.0;
       _applyGains();
+      if (waiting != null && !waiting.isCompleted) waiting.complete();
     }
   }
 
   void dispose() {
     _fadeTimer?.cancel();
     _skipTimer?.cancel();
+    if (_skipDone?.isCompleted == false) _skipDone!.complete();
     _rateTimer?.cancel();
     _fadeStopwatch?.stop();
   }

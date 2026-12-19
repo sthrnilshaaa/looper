@@ -2,6 +2,7 @@ import 'package:looper_player/core/motion/list_wave.dart';
 import 'package:looper_player/core/providers/collection_navigation.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:looper_player/ui/widgets/common/premium_section.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/ui/widgets/common/app_loading_indicator.dart';
 import 'package:looper_player/core/services/storage/db_service.dart';

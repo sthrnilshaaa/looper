@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/features/playback/data/crossmix/cue_analyzer.dart';
+import 'package:looper_player/features/playback/data/crossmix/cue_scanner.dart';
 import 'package:looper_player/features/playback/domain/crossmix_models.dart';
 import 'package:looper_player/features/playback/domain/lyric_models.dart';
 
@@ -14,6 +15,7 @@ class TransitionPlanner {
     bool isRepeatOne = false,
     bool isSleepTimerAtEnd = false,
     bool isManualUserSkip = false,
+    Duration? currentDurationOverride,
   }) {
     // 1. Setting is off
     if (!settings.crossfadeEnabled) return true;
@@ -27,10 +29,17 @@ class TransitionPlanner {
     // 4. Sleep timer set to "end of song"
     if (isSleepTimerAtEnd) return true;
 
-    // 5. Short songs under 45 seconds
-    final curDurationSecs = (currentSong.duration ?? 0) / 1000.0;
+    // 5. Short songs under 45 seconds (allow unknown/0 nextSong.duration so
+    // online/unscanned tracks can still arm and reveal their real length).
+    final curMs =
+        (currentDurationOverride != null &&
+            currentDurationOverride > Duration.zero)
+        ? currentDurationOverride.inMilliseconds
+        : (currentSong.duration ?? 0);
+    final curDurationSecs = curMs / 1000.0;
     final nextDurationSecs = (nextSong.duration ?? 0) / 1000.0;
-    if (curDurationSecs < 45.0 || nextDurationSecs < 45.0) return true;
+    if (curDurationSecs <= 0 || curDurationSecs < 45.0) return true;
+    if (nextDurationSecs > 0 && nextDurationSecs < 45.0) return true;
 
     // 6. Same album in order (must play gapless)
     if (_isConsecutiveAlbumTrack(currentSong, nextSong)) return true;
@@ -55,6 +64,41 @@ class TransitionPlanner {
     return false;
   }
 
+  /// Never leave more than this of the old song unplayed (doc 24 §2.3).
+  static const _maxUnplayed = Duration(seconds: 12);
+
+  /// When the last singing before [musicEnd] ends; null without any.
+  static Duration? lastVoiceEnd(List<LyricLine> lyrics, Duration musicEnd) {
+    Duration? last;
+    for (final line in lyrics) {
+      if (line.text.trim().isEmpty || line.startTime >= musicEnd) continue;
+      var end = Duration.zero;
+      for (final w in line.words.followedBy(line.backgroundWords)) {
+        if (w.endTime > end) end = w.endTime;
+      }
+      if (line.words.isEmpty) {
+        // A plain last line is stored as lasting to the end of the file.
+        final guess = line.startTime + const Duration(seconds: 5);
+        final plain = line.endTime < guess ? line.endTime : guess;
+        if (plain > end) end = plain;
+      }
+      if (last == null || end > last) last = end;
+    }
+    return last;
+  }
+
+  /// Whether the fade begins now. True Overlap goes by its plan alone: time
+  /// left would begin it over the singer. Classic also starts on time left.
+  static bool shouldStart({
+    required TransitionPlan? plan,
+    required Duration position,
+    required Duration remaining,
+    required Duration fallbackLength,
+  }) {
+    if (plan != null && position >= plan.outgoingTriggerOffset) return true;
+    return !(plan?.trueOverlap ?? false) && remaining <= fallbackLength;
+  }
+
   /// Creates a deterministic transition plan between two songs.
   static TransitionPlan planTransition({
     required Song outgoingSong,
@@ -62,13 +106,21 @@ class TransitionPlanner {
     required CrossmixSettings settings,
     CrossmixAnalysis? outgoingAnalysis,
     CrossmixAnalysis? incomingAnalysis,
+    MusicCues? outgoingCues,
     List<LyricLine> outgoingLyrics = const [],
     bool isManualUserSkip = false,
+    Duration? outgoingDurationOverride,
   }) {
+    final resolvedOutMs =
+        (outgoingDurationOverride != null &&
+            outgoingDurationOverride > Duration.zero)
+        ? outgoingDurationOverride.inMilliseconds
+        : (outgoingSong.duration ?? 0);
+
     // Handle manual user skips: short outgoing fade of at most 1.5s
     if (isManualUserSkip) {
       const skipFade = Duration(milliseconds: 1500);
-      final outDur = Duration(milliseconds: outgoingSong.duration ?? 0);
+      final outDur = Duration(milliseconds: resolvedOutMs);
       return TransitionPlan(
         outgoingSong: outgoingSong,
         incomingSong: incomingSong,
@@ -84,7 +136,7 @@ class TransitionPlanner {
 
     // Gapless if consecutive album tracks
     if (_isConsecutiveAlbumTrack(outgoingSong, incomingSong)) {
-      final outDur = Duration(milliseconds: outgoingSong.duration ?? 0);
+      final outDur = Duration(milliseconds: resolvedOutMs);
       return TransitionPlan(
         outgoingSong: outgoingSong,
         incomingSong: incomingSong,
@@ -96,9 +148,12 @@ class TransitionPlanner {
     }
 
     // Direct cut if crossfade is disabled or either song is under 45s
-    final outDurMs = outgoingSong.duration ?? 0;
+    // (when incoming duration is unknown/0, allow planning and let Go/No-Go verify).
+    final outDurMs = resolvedOutMs;
     final inDurMs = incomingSong.duration ?? 0;
-    if (!settings.crossfadeEnabled || outDurMs < 45000 || inDurMs < 45000) {
+    if (!settings.crossfadeEnabled ||
+        outDurMs < 45000 ||
+        (inDurMs > 0 && inDurMs < 45000)) {
       final outDur = Duration(milliseconds: outDurMs);
       return TransitionPlan(
         outgoingSong: outgoingSong,
@@ -123,9 +178,13 @@ class TransitionPlanner {
         final leadInCap = math.min(3000, incomingAnalysis.leadInMs);
         leadInOffset = Duration(milliseconds: leadInCap);
       }
-      if (outgoingAnalysis != null && outgoingAnalysis.leadOutMs > 0) {
+      if (settings.trueOverlap && outgoingCues != null) {
+        final earliest = realMusicEnd - _maxUnplayed;
+        final end = outgoingCues.end;
+        if (end < realMusicEnd) realMusicEnd = end > earliest ? end : earliest;
+      } else if (outgoingAnalysis != null && outgoingAnalysis.leadOutMs > 0) {
         // Fade ends where music ends, capped at losing at most 12s of track
-        final maxUnplayed = 12000;
+        final maxUnplayed = _maxUnplayed.inMilliseconds;
         final candidateEnd = outgoingAnalysis.leadOutMs;
         if (outDurMs - candidateEnd <= maxUnplayed && candidateEnd > 30000) {
           realMusicEnd = Duration(milliseconds: candidateEnd);
@@ -139,8 +198,22 @@ class TransitionPlanner {
         Duration(milliseconds: (targetOverlapSecs * 1000).round());
     if (triggerOffset < Duration.zero) triggerOffset = Duration.zero;
 
+    // True Overlap: fade over the instrumental ending, after the last words,
+    // but never shorter than 3 s (or the chosen length).
+    if (settings.trueOverlap) {
+      final voiceEnd = settings.smartTransitions
+          ? lastVoiceEnd(outgoingLyrics, realMusicEnd)
+          : null;
+      if (voiceEnd != null && voiceEnd > triggerOffset) {
+        final shortest = Duration(
+          milliseconds: (math.min(targetOverlapSecs, 3.0) * 1000).round(),
+        );
+        final latest = realMusicEnd - shortest;
+        triggerOffset = voiceEnd < latest ? voiceEnd : latest;
+      }
+    }
     // Stage 2: Respect lyrics line boundaries
-    if (settings.smartTransitions && outgoingLyrics.isNotEmpty) {
+    else if (settings.smartTransitions && outgoingLyrics.isNotEmpty) {
       triggerOffset = CueAnalyzer.adjustTriggerForLyrics(
         triggerOffset,
         outgoingLyrics,
@@ -201,7 +274,8 @@ class TransitionPlanner {
       outgoingSong: outgoingSong,
       incomingSong: incomingSong,
       style: style,
-      curve: settings.curve,
+      curve: settings.activeCurve,
+      trueOverlap: settings.trueOverlap,
       outgoingTriggerOffset: triggerOffset,
       incomingStartOffset: leadInOffset,
       overlapDuration: effectiveOverlap,

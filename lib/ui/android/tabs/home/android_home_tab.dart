@@ -1,3 +1,4 @@
+import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'package:looper_player/core/providers/collection_navigation.dart';
@@ -680,7 +681,8 @@ class _AndroidHomeTabState extends ConsumerState<AndroidHomeTab>
     final orderedSlivers = <Widget>[
       SliverToBoxAdapter(
         child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
+          duration: AppDurations.short4,
+          transitionBuilder: frozenFadeTransition,
           child: _reordering
               ? Padding(
                   padding: EdgeInsets.only(

@@ -46,7 +46,7 @@ class ArtworkColors {
     final ArtworkColors? hit = _cache.remove(key);
     if (hit != null) return _cache[key] = hit;
 
-    final ui.Image image = await _load(
+    final ui.Image image = await load(
       ResizeImage(provider, width: 112, height: 112),
     );
     final ByteData? bytes;
@@ -72,7 +72,8 @@ class ArtworkColors {
     return result;
   }
 
-  static Future<ui.Image> _load(ImageProvider provider) {
+  /// Decodes [provider]; the caller disposes the image.
+  static Future<ui.Image> load(ImageProvider provider) {
     final Completer<ui.Image> completer = Completer();
     final ImageStream stream = provider.resolve(ImageConfiguration.empty);
     late final ImageStreamListener listener;

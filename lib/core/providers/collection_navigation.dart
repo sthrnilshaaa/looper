@@ -8,7 +8,11 @@ import 'package:looper_player/features/library/data/services/artist_catalog.dart
 extension CollectionNavigation on AppNavigation {
   /// Opens [album] with every song tagged with its name. [unknownArtist] is
   /// the subtitle when the album has no artist.
-  Future<void> showAlbum(Album album, {required String unknownArtist}) async {
+  Future<void> showAlbum(
+    Album album, {
+    required String unknownArtist,
+    String? heroTag,
+  }) async {
     final songs = await DbService.isar.songs
         .filter()
         .albumEqualTo(album.name)
@@ -17,6 +21,7 @@ extension CollectionNavigation on AppNavigation {
       title: album.name,
       subtitle: album.artist ?? unknownArtist,
       art: album.artPath,
+      heroTag: heroTag,
       songs: songs,
       album: album,
     );

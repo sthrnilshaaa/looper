@@ -589,17 +589,11 @@ class _LyricsMenuSheetContent extends ConsumerWidget {
                           );
                           Navigator.pop(context);
                           nav.push(
-                            PageRouteBuilder<void>(
-                              transitionDuration: const Duration(
-                                milliseconds: 320,
-                              ),
-                              reverseTransitionDuration: const Duration(
-                                milliseconds: 240,
-                              ),
-                              pageBuilder: (_, _, _) =>
-                                  const LyricsStylePickerScreen(),
-                              transitionsBuilder: (_, a, _, child) =>
-                                  FadeTransition(opacity: a, child: child),
+                            fadeRoute<void>(
+                              const LyricsStylePickerScreen(),
+                              duration: const Duration(milliseconds: 320),
+                              reverseDuration: const Duration(milliseconds: 240),
+                              wrapInSheetBackdrop: false,
                             ),
                           );
                         },

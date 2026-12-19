@@ -88,13 +88,26 @@ class Equalizer extends _$Equalizer {
     return newList;
   }
 
-  void onSongChanged(Song? song) {
+  void onSongChanged(Song? song, {bool preserveMode = false}) {
     _flushPendingSaveSync();
     final settings = ref.read(settingsProvider);
     // A song with its own profile always plays with it, in either mode.
     final hasOwnProfile =
         song != null && song.hasCustomEqualizer && song.equalizerGains != null;
-    final isGlobal = settings.equalizerGlobalMode && !hasOwnProfile;
+    // When a song without a saved song-specific EQ starts playing while in
+    // song-specific mode, switch back to global mode automatically.
+    final autoSwitchToGlobal =
+        !preserveMode && !hasOwnProfile && !settings.equalizerGlobalMode;
+    if (autoSwitchToGlobal) {
+      unawaited(
+        ref
+            .read(settingsProvider.notifier)
+            .updateEqualizerGlobalMode(true)
+            .catchError((_) {}),
+      );
+    }
+    final isGlobal =
+        (settings.equalizerGlobalMode || autoSwitchToGlobal) && !hasOwnProfile;
 
     if (isGlobal) {
       state = state.copyWith(

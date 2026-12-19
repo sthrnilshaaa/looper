@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:looper_player/core/providers/navigation_provider.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
+import 'package:looper_player/features/settings/domain/nav_tab_order.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/theme/app_icons.dart';
 import 'package:looper_player/core/utils/responsive.dart';
@@ -15,11 +17,13 @@ import 'package:looper_player/core/theme/app_tokens.dart';
 class PremiumNavbar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
+  final List<NavItem> tabs;
 
   const PremiumNavbar({
     super.key,
     required this.currentIndex,
     required this.onTap,
+    this.tabs = defaultRootNavTabs,
   });
 
   /// Height above the system inset. The main screen lays the mini player and
@@ -32,12 +36,7 @@ class PremiumNavbar extends StatelessWidget {
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
     // Landscape phones are short: tighter padding and smaller icon/label.
     final bool compact = Responsive.isShort(MediaQuery.sizeOf(context));
-    final items = [
-      (AppIcons.home, l10n.home),
-      (AppIcons.search, l10n.search),
-      (AppIcons.songs, l10n.songs),
-      (AppIcons.library, l10n.library),
-    ];
+    final items = [for (final tab in tabs) navTabInfo(tab, l10n)];
 
     return Padding(
       // top + row + bottom == heightFor(compact).
@@ -54,8 +53,8 @@ class PremiumNavbar extends StatelessWidget {
             for (var i = 0; i < items.length; i++)
               Expanded(
                 child: _NavItem(
-                  iconPath: items[i].$1,
-                  label: items[i].$2,
+                  iconPath: items[i].iconPath,
+                  label: items[i].label,
                   isSelected: currentIndex == i,
                   compact: compact,
                   onTap: () {

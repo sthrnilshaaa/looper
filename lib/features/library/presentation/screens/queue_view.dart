@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:looper_player/core/motion/reorder_lift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/l10n/app_localizations.dart';
@@ -84,6 +85,7 @@ class QueueView extends ConsumerWidget {
                 )
               : ReorderableListView.builder(
                   buildDefaultDragHandles: false,
+                  proxyDecorator: reorderLift,
                   padding: EdgeInsets.only(
                     left: 24,
                     right: 24,

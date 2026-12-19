@@ -1,3 +1,4 @@
+import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/core/services/orientation_policy.dart';
 import 'package:looper_player/ui/widgets/common/player_scale.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_route.dart';
@@ -943,6 +944,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                       }
                       return AnimatedSwitcher(
                         duration: transitionDuration,
+                        transitionBuilder: frozenFadeTransition,
                         child: showAmbientBg
                             // Ambient Color Background: the animated gradient in the
                             // artwork's colors. One stable key so a song change

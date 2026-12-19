@@ -234,6 +234,7 @@ class _CustomizeLibrarySheet extends ConsumerWidget {
           if (pins.isNotEmpty) ...[
             SliverToBoxAdapter(child: header(l10n.pinned)),
             SliverReorderableList(
+              proxyDecorator: reorderLift,
               itemCount: pins.length,
               itemBuilder: (context, i) => Material(
                 key: ValueKey(pins[i]),

@@ -1,3 +1,5 @@
+import 'package:looper_player/features/taste/data/not_interested_store.dart';
+import 'package:looper_player/features/taste/data/taste_profile_store.dart';
 import 'package:looper_player/core/utils/refresh_slot.dart';
 import 'package:looper_player/core/utils/desktop_paths.dart';
 
@@ -463,6 +465,10 @@ class Library extends _$Library {
   Future<void> toggleFavorite(Song song) async {
     final newFavorite = !song.isFavorite;
     song.isFavorite = newFavorite;
+    // A favourite can't stay hidden or disliked.
+    if (newFavorite && NotInterestedStore.isPathHidden(song.path)) {
+      unawaited(NotInterestedStore.clear(song.path));
+    }
 
     try {
       await DbService.isar.writeTxn(() async {
@@ -964,6 +970,7 @@ class Library extends _$Library {
       }
     } finally {
       _isScanRunning = false;
+      TasteProfileStore.invalidate();
     }
     // Pass 2 (see LibraryScanner.enrichPendingSongs) - deliberately not
     // awaited: pass 1's quick-inserted songs are already visible and

@@ -11,6 +11,9 @@ import 'package:looper_player/features/playback/presentation/providers/playback/
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 
 import 'package:looper_player/core/theme/app_tokens.dart';
+import 'package:looper_player/features/settings/domain/progress_bar_style.dart';
+import 'package:looper_player/ui/widgets/player/seek/song_pulse.dart';
+import 'package:looper_player/ui/widgets/player/styled_seek_track.dart';
 
 /// Overridden by the style picker's preview cards so [PlayerControlIcon]
 /// reflects the previewed style rather than only the saved `playerStyle`.
@@ -575,11 +578,29 @@ class _M3WavySeekRowState extends ConsumerState<M3WavySeekRow>
       duration,
       showRemaining: showRemaining,
     );
+    final pbStyle = ref.watch(
+      settingsProvider.select(ProgressBarStyle.fromSettings),
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
+        if (pbStyle.hasCustomDesign)
+          StyledSeekTrack(
+            design: pbStyle.design,
+            fraction: f,
+            isPlaying: isPlaying,
+            activeColor: widget.activeColor,
+            inactiveOpacity: pbStyle.inactiveOpacity,
+            height: 28 * s,
+            scale: s,
+            onTapSeek: tapSeek,
+            onScrubStart: scrubStart,
+            onScrubUpdate: scrubUpdate,
+            onScrubEnd: scrubEnd,
+          )
+        else
+          SizedBox(
           height: 28 * s,
           child: LayoutBuilder(
             builder: (context, box) {
@@ -598,19 +619,22 @@ class _M3WavySeekRowState extends ConsumerState<M3WavySeekRow>
                     ),
                     duration: AppDurations.medium1,
                     curve: AppCurves.standard,
-                    builder: (_, amp, _) => AnimatedBuilder(
+                    builder: (_, amp, _) => BeatBuilder(
+                      enabled: pbStyle.wave,
+                      builder: (_, beat) => AnimatedBuilder(
                       animation: _wave,
                       builder: (_, _) => CustomPaint(
                         size: Size(box.maxWidth, 28 * s),
                         painter: _M3WavyPainter(
                           fraction: f,
                           phase: _wave.value * math.pi * 2,
-                          amplitude: amp,
+                          amplitude: amp * (1 + 0.5 * beat),
                           activeColor: widget.activeColor,
                           scale: s,
                           showEndDot: widget.showEndDot,
                         ),
                       ),
+                    ),
                     ),
                   ),
                 ),
@@ -772,7 +796,22 @@ class _M3GappedSeekRowState extends ConsumerState<M3GappedSeekRow>
       showRemaining: showRemaining,
     );
 
-    final track = SizedBox(
+    final pbStyle = ref.watch(
+      settingsProvider.select(ProgressBarStyle.fromSettings),
+    );
+    final Widget track = pbStyle.hasCustomDesign ? StyledSeekTrack(
+      design: pbStyle.design,
+      fraction: f,
+      isPlaying: ref.watch(playbackProvider.select((p) => p.isPlaying)),
+      activeColor: widget.activeColor,
+      inactiveOpacity: pbStyle.inactiveOpacity,
+      height: widget.thumbHeight * s,
+      scale: s,
+      onTapSeek: tapSeek,
+      onScrubStart: scrubStart,
+      onScrubUpdate: scrubUpdate,
+      onScrubEnd: scrubEnd,
+    ) : SizedBox(
       height: widget.thumbHeight * s,
       child: LayoutBuilder(
         builder: (context, box) {
@@ -793,7 +832,11 @@ class _M3GappedSeekRowState extends ConsumerState<M3GappedSeekRow>
             onHorizontalDragUpdate: (d) => scrubUpdate(at(d.localPosition)),
             onHorizontalDragEnd: (_) => scrubEnd(),
             onHorizontalDragCancel: scrubEnd,
-            child: Stack(
+            child: BeatBuilder(
+              enabled: pbStyle.wave,
+              builder: (context, beat) => Transform.scale(
+                scaleY: 1 + 0.25 * beat,
+                child: Stack(
               alignment: Alignment.centerLeft,
               children: [
                 if (activeW > 0)
@@ -856,6 +899,8 @@ class _M3GappedSeekRowState extends ConsumerState<M3GappedSeekRow>
                     ),
                   ),
               ],
+            ),
+              ),
             ),
           );
         },
@@ -924,3 +969,429 @@ class PlayerArtScaleNotifier extends Notifier<double> {
 final playerArtScaleProvider = NotifierProvider<PlayerArtScaleNotifier, double>(
   PlayerArtScaleNotifier.new,
 );
+
+/// Material 3 Expressive 12-scallop cookie clip path matching the web preview.
+class Cookie12Clipper extends CustomClipper<Path> {
+  const Cookie12Clipper();
+
+  @override
+  Path getClip(Size size) {
+    const int lobes = 12;
+    final double w = size.width;
+    final double h = size.height;
+    final double side = math.min(w, h);
+    final double cx = w / 2;
+    final double cy = h / 2;
+    final double rCusp = side * 0.402;
+    final double rLobe = side * 0.116;
+    const double startAngle = -math.pi / 2 - math.pi / lobes;
+
+    final path = Path();
+    for (int i = 0; i < lobes; i++) {
+      final a1 = startAngle + (i * 2 * math.pi) / lobes;
+      final a2 = startAngle + ((i + 1) * 2 * math.pi) / lobes;
+      final x1 = cx + rCusp * math.cos(a1);
+      final y1 = cy + rCusp * math.sin(a1);
+      final x2 = cx + rCusp * math.cos(a2);
+      final y2 = cy + rCusp * math.sin(a2);
+      if (i == 0) path.moveTo(x1, y1);
+      path.arcToPoint(
+        Offset(x2, y2),
+        radius: Radius.circular(rLobe),
+        clockwise: true,
+      );
+    }
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(Cookie12Clipper old) => false;
+}
+
+/// 12-scallop cookie artwork that gently rotates while playing (48s/rev),
+/// counter-spins the inner cover to stay upright, and scales down slightly on pause.
+class Cookie12SpinningArt extends StatefulWidget {
+  final bool playing;
+  final Widget child;
+  const Cookie12SpinningArt({
+    super.key,
+    required this.playing,
+    required this.child,
+  });
+
+  @override
+  State<Cookie12SpinningArt> createState() => _Cookie12SpinningArtState();
+}
+
+class _Cookie12SpinningArtState extends State<Cookie12SpinningArt>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 48),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(Cookie12SpinningArt old) {
+    super.didUpdateWidget(old);
+    if (old.playing != widget.playing) _sync();
+  }
+
+  void _sync() {
+    if (widget.playing && !Motion.reducedOf(context)) {
+      if (!_spin.isAnimating) _spin.repeat();
+    } else {
+      if (_spin.isAnimating) _spin.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = Motion.reducedOf(context);
+    return RepaintBoundary(
+      child: AnimatedScale(
+        scale: widget.playing ? 1.0 : 0.945,
+        duration: reduced ? Duration.zero : AppDurations.medium3,
+        curve: AppCurves.overshoot,
+        child: AnimatedBuilder(
+          animation: _spin,
+          builder: (_, child) {
+            final angle = _spin.value * math.pi * 2;
+            return Transform.rotate(
+              angle: angle,
+              child: ClipPath(
+                clipper: const Cookie12Clipper(),
+                child: Transform.rotate(
+                  angle: -angle,
+                  child: Transform.scale(scale: 1.02, child: child),
+                ),
+              ),
+            );
+          },
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Spring-press + M3 shape-morphing pill button for the split player (PAUSE / PLAY).
+class ExpressiveSplitPlayPill extends StatefulWidget {
+  final bool playing;
+  final String pauseLabel;
+  final String playLabel;
+  final double scale;
+  final Color surfaceColor;
+  final Color inkColor;
+  final VoidCallback onTap;
+
+  const ExpressiveSplitPlayPill({
+    super.key,
+    required this.playing,
+    required this.pauseLabel,
+    required this.playLabel,
+    required this.scale,
+    required this.surfaceColor,
+    required this.inkColor,
+    required this.onTap,
+  });
+
+  @override
+  State<ExpressiveSplitPlayPill> createState() =>
+      _ExpressiveSplitPlayPillState();
+}
+
+class _ExpressiveSplitPlayPillState extends State<ExpressiveSplitPlayPill> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.scale;
+    final reduced = Motion.reducedOf(context);
+    final label = (widget.playing ? widget.pauseLabel : widget.playLabel)
+        .toUpperCase();
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) {
+        setState(() => _pressed = false);
+        widget.onTap();
+      },
+      onTapCancel: () => setState(() => _pressed = false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.96 : 1.0,
+        duration: reduced ? Duration.zero : AppDurations.short3,
+        curve: AppCurves.overshoot,
+        child: AnimatedContainer(
+          duration: reduced ? Duration.zero : AppDurations.short4,
+          curve: AppCurves.standard,
+          height: 80 * s,
+          decoration: BoxDecoration(
+            color: widget.surfaceColor,
+            borderRadius: BorderRadius.circular((_pressed ? 26 : 40) * s),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.22),
+                blurRadius: 20 * s,
+                offset: Offset(0, 6 * s),
+              ),
+            ],
+          ),
+          alignment: Alignment.center,
+          child: AnimatedSwitcher(
+            duration: reduced ? Duration.zero : AppDurations.short4,
+            switchInCurve: AppCurves.overshoot,
+            switchOutCurve: AppCurves.exit,
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.18),
+                  end: Offset.zero,
+                ).animate(anim),
+                child: child,
+              ),
+            ),
+            child: Text(
+              label,
+              key: ValueKey(widget.playing),
+              style: TextStyle(
+                fontFamily: 'Jost',
+                fontSize: 17.5 * s,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 4.2 * s,
+                color: widget.inkColor,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Spring-press + squircle-morphing circular button for Top Bar & Transport.
+class ExpressiveCircleButton extends StatefulWidget {
+  final double size;
+  final Color surfaceColor;
+  final Widget child;
+  final VoidCallback onTap;
+  final double pressedRadius;
+  final bool hasShadow;
+
+  const ExpressiveCircleButton({
+    super.key,
+    required this.size,
+    required this.surfaceColor,
+    required this.child,
+    required this.onTap,
+    this.pressedRadius = 20,
+    this.hasShadow = true,
+  });
+
+  @override
+  State<ExpressiveCircleButton> createState() => _ExpressiveCircleButtonState();
+}
+
+class _ExpressiveCircleButtonState extends State<ExpressiveCircleButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = Motion.reducedOf(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) {
+        setState(() => _pressed = false);
+        widget.onTap();
+      },
+      onTapCancel: () => setState(() => _pressed = false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.91 : 1.0,
+        duration: reduced ? Duration.zero : AppDurations.short3,
+        curve: AppCurves.overshoot,
+        child: AnimatedContainer(
+          duration: reduced ? Duration.zero : AppDurations.short4,
+          curve: AppCurves.standard,
+          width: widget.size,
+          height: widget.size,
+          decoration: BoxDecoration(
+            color: widget.surfaceColor,
+            borderRadius: BorderRadius.circular(
+              _pressed ? widget.pressedRadius : widget.size / 2,
+            ),
+            boxShadow: widget.hasShadow
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.20),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : null,
+          ),
+          alignment: Alignment.center,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Thin expressive seekbar with thick played cap, muted track + right end dot,
+/// drag expansion, and tabular monospace timestamps underneath.
+class ExpressiveThinSeekRow extends ConsumerStatefulWidget {
+  final double scale;
+  final Color activeColor;
+  final Color timeColor;
+
+  const ExpressiveThinSeekRow({
+    super.key,
+    required this.scale,
+    required this.activeColor,
+    required this.timeColor,
+  });
+
+  @override
+  ConsumerState<ExpressiveThinSeekRow> createState() =>
+      _ExpressiveThinSeekRowState();
+}
+
+class _ExpressiveThinSeekRowState extends ConsumerState<ExpressiveThinSeekRow> {
+  double? _dragRatio;
+
+  void _seekFromLocal(double localX, double width) {
+    if (width <= 0) return;
+    setState(() => _dragRatio = (localX / width).clamp(0.0, 1.0));
+  }
+
+  void _commitSeek(Duration total) {
+    final r = _dragRatio;
+    setState(() => _dragRatio = null);
+    if (r == null || total <= Duration.zero) return;
+    ref
+        .read(playbackProvider.notifier)
+        .seek(Duration(milliseconds: (total.inMilliseconds * r).round()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.scale;
+    final pos = ref.watch(playbackProvider.select((p) => p.position));
+    final total = ref.watch(playbackProvider.select((p) => p.duration));
+    final showRemaining = ref.watch(
+      settingsProvider.select((s) => s.showRemainingTime ?? false),
+    );
+    final totalMs = total.inMilliseconds;
+    final ratio =
+        _dragRatio ??
+        (totalMs > 0 ? (pos.inMilliseconds / totalMs).clamp(0.0, 1.0) : 0.0);
+    final shown = _dragRatio != null && totalMs > 0
+        ? Duration(milliseconds: (totalMs * _dragRatio!).round())
+        : pos;
+    final totalStr = UiUtils.formatTotalOrRemaining(
+      shown,
+      total,
+      showRemaining: showRemaining,
+    );
+    final dragging = _dragRatio != null;
+
+    final timeStyle = TextStyle(
+      fontFamily: 'JetBrains Mono',
+      fontSize: 11.5 * s,
+      color: widget.timeColor,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LayoutBuilder(
+          builder: (context, box) {
+            final w = box.maxWidth;
+            final fillW = (w * ratio).clamp(0.0, w);
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (d) {
+                AppHaptics.selection();
+                _seekFromLocal(d.localPosition.dx, w);
+              },
+              onHorizontalDragUpdate: (d) =>
+                  _seekFromLocal(d.localPosition.dx, w),
+              onHorizontalDragEnd: (_) => _commitSeek(total),
+              onHorizontalDragCancel: () => setState(() => _dragRatio = null),
+              onTapUp: (d) {
+                if (totalMs <= 0) return;
+                AppHaptics.selection();
+                final r = (d.localPosition.dx / w).clamp(0.0, 1.0);
+                ref.read(playbackProvider.notifier).seek(
+                  Duration(milliseconds: (totalMs * r).round()),
+                );
+              },
+              child: SizedBox(
+                height: 26 * s,
+                child: Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    Container(
+                      width: w,
+                      height: 3.5 * s,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.28),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    AnimatedContainer(
+                      duration: dragging
+                          ? Duration.zero
+                          : const Duration(milliseconds: 90),
+                      width: fillW,
+                      height: (dragging ? 7.0 : 5.5) * s,
+                      decoration: BoxDecoration(
+                        color: widget.activeColor,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    Positioned(
+                      right: 0,
+                      child: Container(
+                        width: 4 * s,
+                        height: 4 * s,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.72),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        SizedBox(height: 4 * s),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(UiUtils.formatPlaybackDuration(shown), style: timeStyle),
+            Text(totalStr, style: timeStyle),
+          ],
+        ),
+      ],
+    );
+  }
+}

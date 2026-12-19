@@ -4,6 +4,7 @@ import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:looper_player/core/motion/reorder_lift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:looper_player/core/utils/responsive.dart';
@@ -70,6 +71,9 @@ class CollectionDetailView extends ConsumerWidget {
   final Album? album;
   final Artist? artist;
 
+  /// See [CollectionHero.heroTag].
+  final String? heroTag;
+
   const CollectionDetailView({
     super.key,
     required this.title,
@@ -80,6 +84,7 @@ class CollectionDetailView extends ConsumerWidget {
     this.playlist,
     this.album,
     this.artist,
+    this.heroTag,
   });
 
   /// Whether this page shows an artist (as opposed to an album, playlist or
@@ -346,6 +351,7 @@ class CollectionDetailView extends ConsumerWidget {
                           meta: meta,
                           albumArtist: reactiveAlbum?.artist,
                           album: reactiveAlbum?.name,
+                          heroTag: heroTag,
                           still: _heroStill(
                             reactivePlaylist,
                             artToRender,
@@ -391,6 +397,7 @@ class CollectionDetailView extends ConsumerWidget {
                         // playlist.songPaths that dragging could sensibly write to.
                         if (canReorderPlaylist)
                           SliverReorderableList(
+                            proxyDecorator: reorderLift,
                             // Equal-height rows let Flutter jump without laying out
                             // every intervening song. Measure one for text scaling.
                             prototypeItem: TickerMode(

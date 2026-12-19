@@ -3,7 +3,9 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:looper_player/core/providers/navigation_provider.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
+import 'package:looper_player/features/settings/domain/nav_tab_order.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/theme/app_icons.dart';
 import 'package:looper_player/core/utils/responsive.dart';
@@ -17,11 +19,13 @@ import 'package:looper_player/core/theme/app_tokens.dart';
 class CapsuleNavbar extends ConsumerWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
+  final List<NavItem> tabs;
 
   const CapsuleNavbar({
     super.key,
     required this.currentIndex,
     required this.onTap,
+    this.tabs = defaultRootNavTabs,
   });
 
   static double heightFor({required bool compact}) => compact ? 76.0 : 92.0;
@@ -37,12 +41,7 @@ class CapsuleNavbar extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
     final bool compact = Responsive.isShort(MediaQuery.sizeOf(context));
-    final items = [
-      (AppIcons.home, l10n.home),
-      (AppIcons.search, l10n.search),
-      (AppIcons.songs, l10n.songs),
-      (AppIcons.library, l10n.library),
-    ];
+    final items = [for (final tab in tabs) navTabInfo(tab, l10n)];
 
     final double capsuleH = compact ? 52.0 : 60.0;
     final double tabH = compact ? 40.0 : 48.0;
@@ -86,8 +85,8 @@ class CapsuleNavbar extends ConsumerWidget {
                   for (var i = 0; i < items.length; i++) ...[
                     if (i > 0) const SizedBox(width: AppSpacing.s4),
                     _CapsuleTab(
-                      iconPath: items[i].$1,
-                      label: items[i].$2,
+                      iconPath: items[i].iconPath,
+                      label: items[i].label,
                       selected: currentIndex == i,
                       height: tabH,
                       onTap: () {

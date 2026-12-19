@@ -159,11 +159,15 @@ void main(List<String> args) async {
     }
   }();
 
-  // Initialize database in parallel
+  // Initialize database, then preload settings (which needs DB + store)
+  Object? bootError;
+  StackTrace? bootStack;
   final Future<void> dbInit = () async {
     try {
       await DbService.init();
     } catch (e, s) {
+      bootError = e;
+      bootStack = s;
       LoggerHelper.write('Main startup: Failed to load DB', e, s);
     }
   }();
@@ -216,6 +220,17 @@ void main(List<String> args) async {
     timed('store', storeInit),
     if (AppAmbitReporter.mustStartBeforeUi) reporterInit,
   ]);
+  if (bootError == null) {
+    await timed(
+      'settings',
+      Settings.preloadInitial().catchError((Object e, StackTrace s) {
+        bootError ??= e;
+        bootStack ??= s;
+        LoggerHelper.write('Main startup: Failed to preload settings', e, s);
+        return AppSettings();
+      }),
+    );
+  }
   final beforeRunApp = startup.elapsedMilliseconds;
   OrientationPolicy.init();
   ActivityLog.install();
@@ -229,7 +244,7 @@ void main(List<String> args) async {
         startupFileProvider.overrideWithValue(initialFile),
         startupPermissionsGrantedProvider.overrideWithValue(permissionsGranted),
       ],
-      child: const MyApp(),
+      child: MyApp(bootError: bootError, bootStack: bootStack),
     ),
   );
 
@@ -247,32 +262,27 @@ void main(List<String> args) async {
 }
 
 class MyApp extends ConsumerWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.bootError, this.bootStack});
+
+  final Object? bootError;
+  final StackTrace? bootStack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final dbInit = ref.watch(dbInitializerProvider);
-    final isInitialized = dbInit.asData != null;
-
-    final themeState = isInitialized ? ref.watch(themeProvider) : null;
-    final settings = isInitialized ? ref.watch(settingsProvider) : null;
+    final themeState = bootError == null ? ref.watch(themeProvider) : null;
+    final settings = bootError == null ? ref.watch(settingsProvider) : null;
 
     Widget buildHome() {
-      return dbInit.when(
-        data: (_) => KeyboardHandler(
-          child: UiUtils.isDesktop
-              ? const WindowGeometryListener(child: HomeScreen())
-              : const HomeScreen(),
-        ),
-        loading: () => const PreAppLoadingScreenContent(),
-        error: (err, stack) {
-          LoggerHelper.write(
-            'Error during dbInitializerProvider execution: $err',
-            err,
-            stack,
-          );
-          return CrashRecoveryScreen(error: err.toString(), stack: stack);
-        },
+      if (bootError != null) {
+        return CrashRecoveryScreen(
+          error: bootError.toString(),
+          stack: bootStack ?? StackTrace.current,
+        );
+      }
+      return KeyboardHandler(
+        child: UiUtils.isDesktop
+            ? const WindowGeometryListener(child: HomeScreen())
+            : const HomeScreen(),
       );
     }
 

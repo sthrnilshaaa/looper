@@ -292,7 +292,8 @@ class _QualityDetailsSheetState extends ConsumerState<_QualityDetailsSheet> {
         : dec.sampleRate;
     final int? outRate = out.sampleRate;
 
-    final int? shownSize = _fileSize;
+    final int? shownSize =
+        (ps.file.fileSize > 0 ? ps.file.fileSize : null) ?? _fileSize;
     final bool mpvResamples =
         dec.sampleRate != null && outRate != null && dec.sampleRate != outRate;
     final int? mixerRate = device?.nativeSampleRate;

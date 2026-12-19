@@ -405,14 +405,36 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
           pageBuilder: (context, animation, secondaryAnimation) =>
               const AndroidExpandedPlayer(),
           transitionDuration: AppDurations.medium4,
-          reverseTransitionDuration: AppDurations.medium3,
+          reverseTransitionDuration: AppDurations.medium2,
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return FadeTransition(
-              opacity: CurvedAnimation(
-                parent: animation,
-                curve: AppCurves.inOutCubic,
+            // Rises from the bar it was opened from while the artwork Heroes
+            // fly; closing drops it back down the same way.
+            final rise = CurvedAnimation(
+              parent: animation,
+              curve: AppCurves.drawer,
+              reverseCurve: AppCurves.drawerExit,
+            );
+            final fade = CurvedAnimation(
+              parent: animation,
+              curve: const Interval(0.0, 0.5, curve: AppCurves.emphasized),
+              reverseCurve: const Interval(
+                0.0,
+                0.5,
+                curve: AppCurves.emphasizedExit,
               ),
-              child: child,
+            );
+            if (Motion.reducedOf(context)) {
+              return FadeTransition(opacity: fade, child: child);
+            }
+            return FadeTransition(
+              opacity: fade,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.12),
+                  end: Offset.zero,
+                ).animate(rise),
+                child: child,
+              ),
             );
           },
         ),
@@ -888,11 +910,25 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                       if (_accumulatedDx.abs() > kTouchSlop ||
                           _accumulatedDy.abs() > kTouchSlop) {
                         if (_accumulatedDx.abs() > _accumulatedDy.abs() &&
-                            isCollapsed) {
+                            (isCollapsed || isExpanded)) {
                           _dragAxis = _FluidDragAxis.horizontal;
-                          _miniHorizontalOffset = _accumulatedDx;
-                          _miniHorizontalController.value =
-                              _miniHorizontalOffset;
+                          if (isCollapsed) {
+                            _miniHorizontalOffset = _accumulatedDx;
+                            _miniHorizontalController.value =
+                                _miniHorizontalOffset;
+                          } else {
+                            final PlayerLayoutStyle style =
+                                PlayerLayoutStyle.fromSetting(
+                                  ref.read(
+                                    settingsProvider.select(
+                                      (s) => s.playerStyle,
+                                    ),
+                                  ),
+                                );
+                            if (style == PlayerLayoutStyle.classic) {
+                              _expandedHorizontalDx = _accumulatedDx;
+                            }
+                          }
                         } else {
                           _dragAxis = _FluidDragAxis.vertical;
                           final double travel = _geometry(windowSize).travel;

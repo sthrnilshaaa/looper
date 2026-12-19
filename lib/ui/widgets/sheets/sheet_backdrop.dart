@@ -215,12 +215,18 @@ class RecedingPage extends StatefulWidget {
     required this.child,
     this.curve = Curves.linear,
     this.pageKey,
+    this.backdropColor = Colors.black,
+    this.alignment,
+    this.forceFreeze = false,
   });
 
   final ValueListenable<double> depth;
   final Curve curve;
   final GlobalKey? pageKey;
   final Widget child;
+  final Color? backdropColor;
+  final AlignmentGeometry? alignment;
+  final bool forceFreeze;
 
   @override
   State<RecedingPage> createState() => _RecedingPageState();
@@ -228,50 +234,6 @@ class RecedingPage extends StatefulWidget {
 
 class _RecedingPageState extends State<RecedingPage> {
   late final GlobalKey _pageKey = widget.pageKey ?? GlobalKey();
-  ui.Image? _frozen;
-  double _frozenRatio = 1;
-
-  bool _capturing = false;
-
-  /// The page's picture while [moving]; let go (after the frame stops drawing
-  /// it) at rest. Taken after the first moving frame paints, not from the
-  /// frame before: a page hidden at rest (under the open Fluid Player) has
-  /// nothing painted until it shows again, which froze a black picture.
-  ui.Image? _freeze(bool moving) {
-    if (moving && _frozen == null && !_capturing) {
-      _capturing = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _capturing = false;
-        final raw = widget.depth.value;
-        if (!mounted || _frozen != null || raw <= 0 || raw >= 1) return;
-        final box =
-            _pageKey.currentContext?.findRenderObject()
-                as RenderRepaintBoundary?;
-        if (box == null || !box.hasSize) return;
-        final ratio = View.of(context).physicalSize.width / box.size.width;
-        try {
-          _frozen = box.toImageSync(pixelRatio: ratio);
-          _frozenRatio = ratio;
-          setState(() {});
-        } catch (_) {}
-      });
-    } else if (!moving && _frozen != null) {
-      _release();
-    }
-    return _frozen;
-  }
-
-  void _release() {
-    final old = _frozen!;
-    _frozen = null;
-    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
-  }
-
-  @override
-  void dispose() {
-    if (_frozen != null) _release();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -281,50 +243,132 @@ class _RecedingPageState extends State<RecedingPage> {
     const scaleDrop = SheetBackdrop._scaleDrop;
     // Scale about the point that puts the card's top just under the status bar.
     final originY = (-1 + 2 * topPad / (scaleDrop * height)).clamp(-1.0, 1.0);
-    return ColoredBox(
-      color: Colors.black,
-      child: ValueListenableBuilder<double>(
-        valueListenable: widget.depth,
-        // The page itself is cached while a drag moves the card.
-        child: RepaintBoundary(key: _pageKey, child: widget.child),
-        builder: (context, raw, page) {
-          final t = widget.curve.transform(raw.clamp(0.0, 1.0));
-          final frozen = _freeze(raw > 0 && raw < 1);
-          // Same tree at rest (keeps the page's state); every layer is a no-op at t = 0.
-          return Transform.scale(
-            scale: 1 - scaleDrop * t,
-            alignment: Alignment(0, originY),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(SheetBackdrop._radius * t),
-              clipBehavior: t == 0 ? Clip.none : Clip.antiAlias,
-              child: DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: t == 0
-                    ? const BoxDecoration()
-                    : BoxDecoration(
-                        color: Colors.black.withValues(
-                          alpha: SheetBackdrop._dim * t,
-                        ),
+    final resolvedAlignment = widget.alignment ?? Alignment(0, originY);
+    final content = ValueListenableBuilder<double>(
+      valueListenable: widget.depth,
+      // The page itself is cached while a drag moves the card.
+      child: RepaintBoundary(key: _pageKey, child: widget.child),
+      builder: (context, raw, page) {
+        final t = widget.curve.transform(raw.clamp(0.0, 1.0));
+        // Same tree at rest (keeps the page's state); every layer is a no-op at t = 0.
+        return Transform.scale(
+          scale: 1 - scaleDrop * t,
+          alignment: resolvedAlignment,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(SheetBackdrop._radius * t),
+            clipBehavior: t == 0 ? Clip.none : Clip.antiAlias,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: t == 0
+                  ? const BoxDecoration()
+                  : BoxDecoration(
+                      color: Colors.black.withValues(
+                        alpha: SheetBackdrop._dim * t,
                       ),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Offstage(offstage: frozen != null, child: page),
-                    if (frozen != null)
-                      RawImage(
-                        image: frozen,
-                        scale: _frozenRatio,
-                        alignment: Alignment.topLeft,
-                        fit: BoxFit.none,
-                        filterQuality: FilterQuality.medium,
-                      ),
-                  ],
-                ),
+                    ),
+              child: FrozenSnapshot(
+                frozen: widget.forceFreeze || (raw > 0 && raw < 1),
+                boundaryKey: _pageKey,
+                child: page!,
               ),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
+    );
+    if (widget.backdropColor == null) return content;
+    return ColoredBox(color: widget.backdropColor!, child: content);
+  }
+}
+
+/// Substitutes a one-shot `ui.Image` snapshot (`RawImage`) for [child] while
+/// [frozen] is true so moving routes/tabs/switchers transform a single GPU
+/// texture instead of repainting blurs, lists, and painters every frame.
+///
+/// Taken after the first moving frame paints, not from the frame before: a
+/// page hidden at rest (under the open Fluid Player, offstage tab, or opacity 0)
+/// has nothing painted until it shows again, which would freeze a black picture.
+class FrozenSnapshot extends StatefulWidget {
+  const FrozenSnapshot({
+    super.key,
+    required this.frozen,
+    required this.child,
+    this.boundaryKey,
+  });
+
+  final bool frozen;
+  final Widget child;
+
+  /// Optional external [RepaintBoundary] key when [child] is already wrapped
+  /// in one (e.g. `SheetBackdrop`'s `_pageKey`).
+  final GlobalKey? boundaryKey;
+
+  @override
+  State<FrozenSnapshot> createState() => _FrozenSnapshotState();
+}
+
+class _FrozenSnapshotState extends State<FrozenSnapshot> {
+  late final GlobalKey _ownKey = widget.boundaryKey ?? GlobalKey();
+  ui.Image? _image;
+  double _ratio = 1;
+  bool _capturing = false;
+
+  void _syncCapture() {
+    if (widget.frozen && _image == null && !_capturing) {
+      _capturing = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _capturing = false;
+        if (!mounted || !widget.frozen || _image != null) return;
+        final box =
+            _ownKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+        if (box == null || !box.hasSize) return;
+        final ratio = MediaQuery.devicePixelRatioOf(context);
+        try {
+          _image = box.toImageSync(pixelRatio: ratio);
+          _ratio = ratio;
+          setState(() {});
+        } catch (_) {}
+      });
+    } else if (!widget.frozen && _image != null) {
+      _release();
+    }
+  }
+
+  void _release() {
+    final old = _image!;
+    _image = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  @override
+  void dispose() {
+    if (_image != null) _release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      if (_image != null) _release();
+      return widget.child;
+    }
+    _syncCapture();
+    final content = widget.boundaryKey != null
+        ? widget.child
+        : RepaintBoundary(key: _ownKey, child: widget.child);
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Offstage(offstage: _image != null, child: content),
+        if (_image != null)
+          RawImage(
+            image: _image,
+            scale: _ratio,
+            alignment: Alignment.topLeft,
+            fit: BoxFit.none,
+            filterQuality: FilterQuality.medium,
+          ),
+      ],
     );
   }
 }

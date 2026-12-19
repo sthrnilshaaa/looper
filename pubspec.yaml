@@ -131,6 +131,9 @@ flutter:
   shaders:
     - media/shaders/ambient_noise.frag
     - media/shaders/player_gradient.frag
+    - media/shaders/vis_ferrofluid.frag
+    - media/shaders/vis_ink.frag
+    - media/shaders/vis_mirror.frag
   fonts:
     - family: Jost
       fonts:

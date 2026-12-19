@@ -41,7 +41,7 @@ final class EqualizerProvider
   }
 }
 
-String _$equalizerHash() => r'c1e569c56bd68fa84a0f0468bbfd84112a21b97b';
+String _$equalizerHash() => r'83e6dfde8b520faea01bc755208c8c821e9773e1';
 
 abstract class _$Equalizer extends $Notifier<EqualizerState> {
   EqualizerState build();

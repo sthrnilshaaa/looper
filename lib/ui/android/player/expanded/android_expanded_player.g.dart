@@ -47,4 +47,4 @@ final class CurrentSongAnalysisProvider
 }
 
 String _$currentSongAnalysisHash() =>
-    r'c1124e3179374b2a5ffac93693aa1f617c48f1b6';
+    r'f22186ee1b013f25b4920a7efb683c43de6172ed';

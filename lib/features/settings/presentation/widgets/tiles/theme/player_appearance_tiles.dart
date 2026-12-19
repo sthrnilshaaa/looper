@@ -1,5 +1,29 @@
 part of 'theme_settings_tiles.dart';
 
+/// Toggle for custom wave/animated progress bar styles across all Now Playing
+/// layouts. Synced with [ProgressBarStyle.wave] (`!disableSquiggle`).
+class WaveStylesTile extends ConsumerWidget {
+  const WaveStylesTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(settingsProvider.select((s) => !s.disableSquiggle));
+    final l10n = AppLocalizations.of(context)!;
+    return SettingsSwitchTile(
+      secondary: const Icon(LucideIcons.audioWaveform),
+      title: Text(l10n.progressWaveStyle, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.progressWaveDesc, style: _tileSubtitleStyle()),
+      ),
+      value: enabled,
+      onChanged: (value) {
+        ref.read(settingsProvider.notifier).updateDisableSquiggle(!value);
+      },
+    );
+  }
+}
+
 /// Opens the progress bar style sheet (wave, thickness, thumb, ...). Took
 /// over the old "Flat progress bar" switch, which is now the sheet's Wave
 /// toggle.
@@ -9,11 +33,34 @@ class ProgressBarStyleTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    final style = ref.watch(
+      settingsProvider.select(ProgressBarStyle.fromSettings),
+    );
+    final designLabel = switch (style.design) {
+      ProgressBarDesign.classic => l10n.progressDesignClassic,
+      ProgressBarDesign.waveform => l10n.progressDesignWaveform,
+      ProgressBarDesign.rhythmWave => l10n.progressDesignRhythmWave,
+      ProgressBarDesign.scallop => l10n.progressDesignScallop,
+      ProgressBarDesign.morse => l10n.progressDesignMorse,
+      ProgressBarDesign.stretchPill => l10n.progressDesignStretchPill,
+      ProgressBarDesign.bowedString => l10n.progressDesignBowedString,
+      ProgressBarDesign.marble => l10n.progressDesignMarble,
+      ProgressBarDesign.constellation => l10n.progressDesignConstellation,
+      ProgressBarDesign.tide => l10n.progressDesignTide,
+      ProgressBarDesign.chapters => l10n.progressDesignChapters,
+      ProgressBarDesign.skyline => l10n.progressDesignSkyline,
+      ProgressBarDesign.zip => l10n.progressDesignZip,
+      ProgressBarDesign.slinky => l10n.progressDesignSlinky,
+      ProgressBarDesign.meadow => l10n.progressDesignMeadow,
+    };
     return ListTile(
       title: Text(l10n.progressBarStyle, style: _tileTitleStyle()),
       subtitle: settingsDesc(
         context,
-        Text(l10n.progressBarStyleDesc, style: _tileSubtitleStyle()),
+        Text(
+          '${l10n.progressBarStyleDesc} · $designLabel',
+          style: _tileSubtitleStyle(),
+        ),
       ),
       trailing: const Icon(
         LucideIcons.chevronRight,
@@ -28,6 +75,39 @@ class ProgressBarStyleTile extends ConsumerWidget {
   }
 }
 
+/// Toggle for the style-matched artwork visualizer across all Now Playing
+/// layouts. When enabled, [ArtworkVisualizerTile] appears below it to open
+/// the customization sheet.
+class ArtworkVisualizerToggleTile extends ConsumerWidget {
+  const ArtworkVisualizerToggleTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(
+      settingsProvider.select(
+        (s) => ArtworkVisualizerStyle.fromSettings(s).isEnabled,
+      ),
+    );
+    final l10n = AppLocalizations.of(context)!;
+    return SettingsSwitchTile(
+      secondary: const Icon(LucideIcons.sparkles),
+      title: Text(l10n.artworkVisualizer, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.artworkVisualizerDesc, style: _tileSubtitleStyle()),
+      ),
+      value: enabled,
+      onChanged: (value) {
+        ref.read(settingsProvider.notifier).updateArtworkVisualizer(
+          value
+              ? ArtworkVisualizerType.styleVariant1
+              : ArtworkVisualizerType.none,
+        );
+      },
+    );
+  }
+}
+
 /// Opens the artwork visualizer sheet (effect, intensity, colors).
 class ArtworkVisualizerTile extends ConsumerWidget {
   const ArtworkVisualizerTile({super.key});
@@ -35,17 +115,21 @@ class ArtworkVisualizerTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final type = ref.watch(
-      settingsProvider.select(
-        (s) => ArtworkVisualizerStyle.fromSettings(s).type,
-      ),
+    final style = ref.watch(
+      settingsProvider.select(ArtworkVisualizerStyle.fromSettings),
     );
+    final playerStyle = ref.watch(
+      settingsProvider.select((s) => s.playerStyle),
+    );
+    final effect = style.resolveEffect(playerStyle);
     return ListTile(
       title: Text(l10n.artworkVisualizer, style: _tileTitleStyle()),
       subtitle: Text(
-        type == ArtworkVisualizerType.none
-            ? l10n.artworkVisualizerDesc
-            : artworkVisualizerTypeLabel(l10n, type),
+        effect == null
+            ? (style.type.isScene
+                  ? visualizerSceneLabel(l10n, style.type)
+                  : l10n.artworkVisualizerDesc)
+            : styleVisualizerEffectLabel(l10n, effect),
         style: _tileSubtitleStyle(),
       ),
       trailing: const Icon(
@@ -831,15 +915,7 @@ class _PlayerStylesCard extends StatelessWidget {
       value: label,
       // Tall thumbnails run off the card's bottom edge (design).
       bottomPadding: 0,
-      onTitleTap: () => Navigator.of(context, rootNavigator: true).push(
-        PageRouteBuilder<void>(
-          transitionDuration: AppDurations.medium2,
-          reverseTransitionDuration: AppDurations.medium1,
-          pageBuilder: (_, _, _) => const PlayerStylePickerScreen(),
-          transitionsBuilder: (_, a, _, child) =>
-              FadeTransition(opacity: a, child: child),
-        ),
-      ),
+      onTitleTap: () => openPlayerStylePicker(context),
       child: SizedBox(
         height: 162,
         child: ListView.separated(

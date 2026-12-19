@@ -14,6 +14,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:looper_player/features/connect/connect_playback_protocol.dart';
 import 'package:looper_player/features/connect/connect_runtime.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:looper_player/ui/widgets/common/optimized_image.dart'
+    show artFile;
 import 'package:looper_player/core/utils/logger_helper.dart';
 import 'package:looper_player/core/services/audio/android_audio_focus_manager.dart';
 import 'package:looper_player/core/services/storage/media_store_write_service.dart';
@@ -47,9 +49,14 @@ import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:looper_player/core/utils/l10n.dart';
+import 'package:looper_player/features/taste/data/listening_session.dart';
+import 'package:looper_player/features/taste/data/not_interested_store.dart';
+import 'package:looper_player/features/taste/data/taste_profile_engine.dart';
+import 'package:looper_player/features/taste/data/taste_profile_store.dart';
 import 'package:looper_player/features/playback/domain/crossmix_models.dart';
 import 'package:looper_player/features/playback/data/crossmix/crossmix_settings.dart';
 import 'package:looper_player/features/playback/data/crossmix/cue_analyzer.dart';
+import 'package:looper_player/features/playback/data/crossmix/cue_scanner.dart';
 import 'package:looper_player/features/playback/data/crossmix/transition_planner.dart';
 import 'package:looper_player/core/services/audio/transition_director.dart';
 
@@ -57,6 +64,7 @@ part 'playback_notifier.g.dart';
 part 'playback_state.dart';
 part 'listen_tracking.dart';
 part 'maintenance.dart';
+part 'queue_replan.dart';
 
 Uint8List? _compressConnectArtwork(Uint8List bytes) {
   if (bytes.isEmpty) return null;
@@ -108,6 +116,29 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
   DateTime _lastConnectSeekTime = DateTime.fromMillisecondsSinceEpoch(0);
   int _loadGeneration = 0;
   bool _isTransitionArming = false;
+
+  // Loading the next song ahead of time. A new token makes every load still
+  // in flight stale.
+  int _nextToken = 0;
+  String? _nextPath;
+  bool _nextTried = false;
+  // Where the armed song really starts (its silent intro is skipped).
+  Duration _armedStartOffset = Duration.zero;
+  final _cueScanner = CueScanner();
+
+  bool get _scansCues {
+    final s = ref.read(crossmixSettingsProvider);
+    return s.crossfadeEnabled &&
+        s.trueOverlap &&
+        s.smartTransitions &&
+        !ref.read(settingsProvider).exclusiveHardwareMode;
+  }
+
+  // Songs the app queued by itself, by identity: only these may be swapped
+  // out when skipping shows the user wants something else.
+  final _autoAdded = Set<Song>.identity();
+  Timer? _replanTimer;
+  int _skipsAtReplan = 0;
   Duration? _pendingSeek;
   Timer? _bufferingDebounceTimer;
   Timer? _bufferingStallTimer;
@@ -126,6 +157,10 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       );
 
   static const String _playbackSessionKey = 'playback_session';
+
+  bool get _nextIsArmed =>
+      _isTransitionArming ||
+      ref.read(audioServiceProvider).transitionDirector.isArmed;
 
   void _publishQueue() => state = state.copyWith(queue: List.from(_playlist));
   Timer? _silenceTimer;
@@ -1082,9 +1117,9 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         artist: song.artist ?? currentL10n().unknownArtist,
         album: song.album ?? currentL10n().unknownAlbum,
         artPath: song.artPath,
-        duration: song.duration != null
+        duration: (song.duration != null && song.duration! > 0)
             ? Duration(milliseconds: song.duration!)
-            : null,
+            : (state.duration > Duration.zero ? state.duration : null),
         isFavorite: song.isFavorite,
         forceFresh: forceFresh,
       );
@@ -1258,11 +1293,65 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     );
 
     _subscriptions.add(
-      p.stream.buffering.skip(1).listen((_) => _updateBuffering()),
+      p.stream.buffering.skip(1).listen((buffering) {
+        if (DateTime.now().difference(_lastSeekTime).inSeconds < 5) {
+          LoggerHelper.write(
+            'MediaSessionSeekDiag: stream.buffering=$buffering '
+            'seekable=${p.state.playback.seekable} '
+            'pbDur=${p.state.playback.duration.inMilliseconds}ms '
+            'pbPos=${p.state.playback.position.inMilliseconds}ms '
+            'msDur=${p.state.settings.mediaSession?.duration?.inMilliseconds}ms',
+          );
+        }
+        _updateBuffering();
+      }),
     );
 
     _subscriptions.add(
-      p.stream.seeking.skip(1).listen((_) => _updateBuffering()),
+      p.stream.seeking.skip(1).listen((seeking) {
+        if (DateTime.now().difference(_lastSeekTime).inSeconds < 5) {
+          LoggerHelper.write(
+            'MediaSessionSeekDiag: stream.seeking=$seeking '
+            'seekable=${p.state.playback.seekable} '
+            'buffering=${p.state.network.buffering} '
+            'pbDur=${p.state.playback.duration.inMilliseconds}ms '
+            'msDur=${p.state.settings.mediaSession?.duration?.inMilliseconds}ms',
+          );
+        }
+        _updateBuffering();
+      }),
+    );
+
+    _subscriptions.add(
+      p.stream.seekable.skip(1).listen((seekable) {
+        if (!seekable ||
+            DateTime.now().difference(_lastSeekTime).inSeconds < 5) {
+          LoggerHelper.write(
+            'MediaSessionSeekDiag: stream.seekable=$seekable '
+            'partial=${p.state.playback.partiallySeekable} '
+            'buffering=${p.state.network.buffering} '
+            'pbDur=${p.state.playback.duration.inMilliseconds}ms '
+            'pbPos=${p.state.playback.position.inMilliseconds}ms '
+            'msDur=${p.state.settings.mediaSession?.duration?.inMilliseconds}ms '
+            'completed=${p.state.playback.completed}',
+          );
+        }
+      }),
+    );
+
+    _subscriptions.add(
+      p.stream.seekCompleted.listen((_) {
+        if (DateTime.now().difference(_lastSeekTime).inSeconds < 5) {
+          LoggerHelper.write(
+            'MediaSessionSeekDiag: stream.seekCompleted '
+            'seekable=${p.state.playback.seekable} '
+            'buffering=${p.state.network.buffering} '
+            'pbDur=${p.state.playback.duration.inMilliseconds}ms '
+            'pbPos=${p.state.playback.position.inMilliseconds}ms '
+            'msDur=${p.state.settings.mediaSession?.duration?.inMilliseconds}ms',
+          );
+        }
+      }),
     );
 
     _subscriptions.add(
@@ -1298,10 +1387,22 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
 
     _subscriptions.add(
       p.stream.duration.skip(1).listen((duration) {
+        if (duration == Duration.zero ||
+            DateTime.now().difference(_lastSeekTime).inSeconds < 5) {
+          LoggerHelper.write(
+            'MediaSessionSeekDiag: stream.duration=${duration.inMilliseconds}ms '
+            'seekable=${p.state.playback.seekable} '
+            'buffering=${p.state.network.buffering} '
+            'msDur=${p.state.settings.mediaSession?.duration?.inMilliseconds}ms',
+          );
+        }
         if (!state.isRemoteControl && duration != Duration.zero) {
           state = state.copyWith(
             duration: duration,
             buffer: _eofCached && state.isStreaming ? duration : state.buffer,
+          );
+          unawaited(
+            ref.read(audioServiceProvider).syncMediaSessionDuration(duration),
           );
         }
       }),
@@ -1830,6 +1931,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
   }) {
     _soloQueue = false;
     _queueContextId = sourcePlaylistId;
+    _autoAdded.clear();
     _originalPlaylist = List.from(songs);
 
     if (state.isShuffle) {
@@ -1891,10 +1993,12 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     });
   }
 
+  /// The load whose crossfade failed its go/no-go; it plays out plainly.
+  int _crossmixGaveUpGen = -1;
+
   void _checkCrossmixTransition(Duration position) {
     if (!state.isPlaying || state.isScrubbing) return;
     final crossmixSettings = ref.read(crossmixSettingsProvider);
-    if (!crossmixSettings.crossfadeEnabled) return;
 
     final director = ref.read(audioServiceProvider).transitionDirector;
     if (director.isRunning) return;
@@ -1904,73 +2008,123 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     final remaining = dur - position;
 
     final crossfadeDuration = crossmixSettings.duration;
-    // Arming window: 9s before crossfade starts, plus up to 12s when smart
-    // transitions can pull realMusicEnd earlier via leadOutMs.
-    final armingThreshold =
-        crossfadeDuration +
-        Duration(seconds: crossmixSettings.smartTransitions ? 21 : 9);
-
-    if (remaining <= armingThreshold && remaining > crossfadeDuration) {
-      if (!director.isArmed && !_isTransitionArming) {
-        unawaited(_armTransition(crossmixSettings, position));
-      }
-    }
+    _loadNextInTime(crossmixSettings, director, remaining);
 
     if (director.isArmed && !director.isRunning) {
       final plan = director.currentPlan;
       final triggerOffset =
           plan?.outgoingTriggerOffset ?? (dur - crossfadeDuration);
-      // Go/no-go 1.2s before the actual trigger point (not only dur - crossfade)
-      // so smart-trimmed outros still run the check before starting.
-      final goNoGoPosition =
-          triggerOffset - const Duration(milliseconds: 1200);
-      if (position >= goNoGoPosition) {
+      // Classic may start on time left, before its own trigger.
+      // Check if trigger point reached; retry go/no-go until trigger point
+      // instead of giving up permanently on a single buffering tick at -1.2s.
+      if (TransitionPlanner.shouldStart(
+        plan: plan,
+        position: position,
+        remaining: remaining,
+        fallbackLength: crossfadeDuration,
+      )) {
         if (!director.checkGoNoGo()) {
-          LoggerHelper.write(
-            'Playback: Go/No-Go check failed. Cancelling crossmix.',
-          );
-          director.cancelArming();
+          // Give buffering streams until the last 500 ms before giving up.
+          if (remaining <= const Duration(milliseconds: 500) ||
+              position >= triggerOffset + const Duration(milliseconds: 500)) {
+            final idleState =
+                ref.read(audioServiceProvider).idlePlayer.state;
+            LoggerHelper.write(
+              'Playback: Go/No-Go check failed at trigger '
+              '(idleDur: ${idleState.playback.duration.inMilliseconds}ms, '
+              'buffering: ${idleState.network.buffering}, '
+              'idleAo: ${idleState.output.currentAo}, '
+              'remaining: ${remaining.inMilliseconds}ms). Cancelling crossmix.',
+            );
+            _crossmixGaveUpGen = _loadGeneration;
+            _cancelNextLoad();
+          }
           return;
         }
-      }
-
-      // Check if trigger point reached
-      if (position >= triggerOffset || remaining <= crossfadeDuration) {
-        _startCrossmix(director, plan);
+        _startCrossmix(director, plan, remaining: remaining);
       }
     }
   }
 
-  Future<void> _armTransition(
+  /// The song that plays after the current one, or null when none does.
+  Song? get _upcomingSong {
+    if (_playlist.isEmpty || state.repeatMode == RepeatMode.one) return null;
+    final next = _currentIndex + 1;
+    if (next < _playlist.length) return _playlist[next];
+    return state.repeatMode == RepeatMode.all ? _playlist.first : null;
+  }
+
+  /// Loads the next song shortly before its crossfade, and drops a loaded
+  /// one that is no longer next.
+  void _loadNextInTime(
     CrossmixSettings settings,
-    Duration position,
-  ) async {
+    TransitionDirector director,
+    Duration remaining,
+  ) {
+    final next = _upcomingSong;
+    final skipCrossfade =
+        ref.read(settingsProvider).exclusiveHardwareMode ||
+        _crossmixGaveUpGen == _loadGeneration ||
+        TransitionPlanner.shouldSkipCrossfade(
+          settings: settings,
+          currentSong: state.currentSong,
+          nextSong: next,
+          isRepeatOne: state.repeatMode == RepeatMode.one,
+          isSleepTimerAtEnd:
+              state.isSleepTimerActive &&
+              state.sleepTimerSongsRemaining != null &&
+              state.sleepTimerSongsRemaining! <= 1,
+          currentDurationOverride: state.duration,
+        );
+
+    if (_nextIsArmed && (skipCrossfade || _nextPath != next?.path)) {
+      LoggerHelper.write('Playback: The loaded next song no longer fits.');
+      _cancelNextLoad();
+      return; // the next update loads the right one
+    }
+    if (next == null || skipCrossfade) return;
+    if (next.path != _nextPath) {
+      _cancelNextLoad();
+      _nextPath = next.path;
+    }
+    // 9 s before the fade, plus up to 12 s when smart transitions can end
+    // the music earlier.
+    final window =
+        settings.duration +
+        Duration(seconds: settings.smartTransitions ? 21 : 9);
+    if (_nextTried ||
+        _nextIsArmed ||
+        remaining > window ||
+        remaining <= const Duration(seconds: 1)) {
+      return;
+    }
+    _nextTried = true;
+    unawaited(_armTransition(settings, next));
+  }
+
+  /// Drops the next song, loaded or still loading; the next position update
+  /// starts over.
+  void _cancelNextLoad() {
+    final wasArmed = _nextIsArmed;
+    _resetNextLoad();
+    if (!wasArmed) return;
+    _isTransitionArming = false;
+    ref.read(audioServiceProvider).transitionDirector.cancelArming();
+  }
+
+  void _resetNextLoad() {
+    _nextToken++;
+    _nextPath = null;
+    _nextTried = false;
+  }
+
+  Future<void> _armTransition(CrossmixSettings settings, Song nextSong) async {
+    if (state.currentSong == null) return;
     final nextIndex = _currentIndex + 1;
-    if (nextIndex >= _playlist.length && state.repeatMode != RepeatMode.all) {
-      return;
-    }
-    final nextSong = nextIndex < _playlist.length
-        ? _playlist[nextIndex]
-        : (_playlist.isNotEmpty ? _playlist.first : null);
-    if (nextSong == null || state.currentSong == null) return;
-
-    final isSleepTimerAtEnd =
-        state.isSleepTimerActive &&
-        state.sleepTimerSongsRemaining != null &&
-        state.sleepTimerSongsRemaining! <= 1;
-
-    if (TransitionPlanner.shouldSkipCrossfade(
-      settings: settings,
-      currentSong: state.currentSong,
-      nextSong: nextSong,
-      isRepeatOne: state.repeatMode == RepeatMode.one,
-      isSleepTimerAtEnd: isSleepTimerAtEnd,
-    )) {
-      return;
-    }
-
     _isTransitionArming = true;
     final generation = _loadGeneration;
+    final token = _nextToken;
+    bool stale() => token != _nextToken || generation != _loadGeneration;
 
     try {
       CrossmixAnalysis? outAnalysis;
@@ -1981,21 +2135,28 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       }
 
       final lyrics = ref.read(lyricsProvider).parsedLines;
+      // Read now: opening the next song takes over the scan.
+      final outCues = _scansCues
+          ? await _cueScanner.cuesFor(state.currentSong!.path)
+          : null;
       final plan = TransitionPlanner.planTransition(
         outgoingSong: state.currentSong!,
         incomingSong: nextSong,
         settings: settings,
         outgoingAnalysis: outAnalysis,
         incomingAnalysis: inAnalysis,
+        outgoingCues: outCues,
         outgoingLyrics: lyrics,
+        outgoingDurationOverride: state.duration,
       );
+      if (stale()) return;
 
       final director = ref.read(audioServiceProvider).transitionDirector;
-      await director.arm(
+      final armed = await director.arm(
         plan: plan,
         generation: generation,
         loadMedia: (idlePlayer) async {
-          if (generation != _loadGeneration) return;
+          if (stale()) return;
 
           final metadata = {
             'title': nextSong.title,
@@ -2018,24 +2179,76 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
           );
 
           await idlePlayer.open(media, play: false);
-          if (plan.incomingStartOffset > Duration.zero) {
-            await idlePlayer.seek(plan.incomingStartOffset);
+          if (stale()) return;
+          var startAt = plan.incomingStartOffset;
+          if (_scansCues) {
+            _cueScanner.opened(idlePlayer, nextSong.path);
+            final cues = await _cueScanner.cuesFor(
+              nextSong.path,
+              timeout: const Duration(seconds: 4),
+            );
+            if (stale()) return;
+            if (cues != null) {
+              const most = Duration(seconds: 3);
+              startAt = cues.start < most ? cues.start : most;
+            }
           }
+          _armedStartOffset = startAt;
+          if (startAt > Duration.zero) await idlePlayer.seek(startAt);
         },
       );
+      // The incoming song's own levelling, set now while it is silent: arm()
+      // copied the outgoing song's, and switching at the swap jumped mid-fade.
+      if (armed && !stale()) {
+        final idle = ref.read(audioServiceProvider).idlePlayer;
+        await _applyNormalization(
+          nextSong,
+          target: idle,
+          index: nextIndex < _playlist.length ? nextIndex : 0,
+        );
+        LoggerHelper.write(
+          'Playback: Armed "${nextSong.title}" '
+          '(gen: $generation, trigger: ${plan.outgoingTriggerOffset.inMilliseconds}ms, '
+          'overlap: ${plan.overlapDuration.inMilliseconds}ms)',
+        );
+      } else {
+        LoggerHelper.write(
+          'Playback: Arming aborted/stale for "${nextSong.title}" '
+          '(armed: $armed, gen: $generation/$_loadGeneration)',
+        );
+      }
     } catch (e) {
       LoggerHelper.write('Playback: Failed to arm transition: $e');
     } finally {
-      _isTransitionArming = false;
+      if (token == _nextToken) _isTransitionArming = false;
     }
   }
 
-  void _startCrossmix(TransitionDirector director, TransitionPlan? plan) {
+  void _startCrossmix(
+    TransitionDirector director,
+    TransitionPlan? plan, {
+    Duration? remaining,
+  }) {
     final nextIndex = _currentIndex + 1;
-    final nextSong = (nextIndex < _playlist.length)
-        ? _playlist[nextIndex]
-        : (_playlist.isNotEmpty ? _playlist.first : null);
+    // The song that was loaded, so the screen can never name another one.
+    final nextSong = plan?.incomingSong;
     if (nextSong == null) return;
+
+    var effectiveDuration = plan?.overlapDuration;
+    if (remaining != null &&
+        effectiveDuration != null &&
+        remaining > Duration.zero &&
+        remaining < effectiveDuration) {
+      effectiveDuration = remaining >= const Duration(seconds: 1)
+          ? remaining
+          : const Duration(seconds: 1);
+    }
+
+    LoggerHelper.write(
+      'Playback: Starting crossmix "${state.currentSong?.title}" -> "${nextSong.title}" '
+      '(overlap: ${effectiveDuration?.inMilliseconds}ms, remaining: ${remaining?.inMilliseconds}ms, '
+      'bt: ${director.isBluetoothOutput})',
+    );
 
     _isTransitioning = true;
     director.onCancel = () {
@@ -2043,7 +2256,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     };
     director.startTransition(
       generation: _loadGeneration,
-      customDuration: plan?.overlapDuration,
+      customDuration: effectiveDuration,
       onSwapCallback: () {
         _currentIndex = nextIndex < _playlist.length ? nextIndex : 0;
         if (_manualQueueCount > 0) _manualQueueCount--;
@@ -2053,51 +2266,72 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
 
         final audio = ref.read(audioServiceProvider);
         final playerDur = audio.player.state.playback.duration;
+        final streaming = isUrlPath(nextSong.path);
+        _eofCached =
+            streaming && audio.player.state.network.demuxerCacheState.eofCached;
+        _resetNextLoad(); // the next one starts counting from here
         state = state.copyWith(
+          isStreaming: streaming,
+          buffer: _eofCached ? playerDur : Duration.zero,
           currentSong: nextSong,
           duration: playerDur > Duration.zero
               ? playerDur
               : (nextSong.duration != null
                     ? Duration(milliseconds: nextSong.duration!)
                     : Duration.zero),
-          position: plan?.incomingStartOffset ?? Duration.zero,
+          position: _armedStartOffset,
         );
 
         _updateNotification(forceFresh: true);
         ref.read(lyricsProvider.notifier).fetchForSong(nextSong);
         ref.read(equalizerProvider.notifier).onSongChanged(nextSong);
-        unawaited(_applyNormalization(nextSong));
+        unawaited(_applyNormalization(nextSong, target: audio.player));
 
         // The director flipped roles before this callback: `player` is now
         // the incoming song's player.
         _pendingCompletion = false;
         _completedResetSinceLoad = !audio.player.state.playback.completed;
         _bindPlayerSubscriptions(audio.player);
+        LoggerHelper.write(
+          'Playback: Crossmix swap landed on "${nextSong.title}" '
+          '(playing: ${audio.player.state.playback.playing}, '
+          'ao: ${audio.player.state.output.currentAo})',
+        );
       },
       onCompleteCallback: () {
         _isTransitioning = false;
         _saveQueueState();
+        LoggerHelper.write(
+          'Playback: Crossmix complete for "${state.currentSong?.title}"',
+        );
       },
     );
   }
 
   /// Per-song volume normalization (doc 25 §3.2): ReplayGain.
-  Future<void> _applyNormalization(Song song) async {
+  /// [target]: write only that player (crossfades); [index]: the song's
+  /// queue position for album mode.
+  Future<void> _applyNormalization(
+    Song song, {
+    Player? target,
+    int? index,
+  }) async {
     final eqState = ref.read(equalizerProvider);
     final audio = ref.read(audioServiceProvider);
     if (eqState.replayGainMode != 0) {
       final albumMode = AudioNormalization.isAlbumInOrder(
         song: song,
         playlist: _playlist,
-        currentIndex: _currentIndex,
+        currentIndex: index ?? _currentIndex,
         isShuffle: state.isShuffle,
       );
       await audio.configureReplayGain(
         mode: albumMode ? 2 : 1,
         preamp: eqState.replayGainPreamp,
+        target: target,
       );
     } else {
-      await audio.configureReplayGain(mode: 0, preamp: 0.0);
+      await audio.configureReplayGain(mode: 0, preamp: 0.0, target: target);
     }
   }
 
@@ -2220,6 +2454,13 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         return;
       }
     }
+
+    // A song picked mid-crossfade (or mid skip fade-out) ends it: the old
+    // fade would otherwise fade the new song out and swap the queued one in.
+    final director = ref.read(audioServiceProvider).transitionDirector;
+    director.cancelPendingSkip();
+    _cancelNextLoad();
+    if (director.isRunning) director.cancelArming();
 
     final loadId = ++_loadGeneration;
     _isTransitioning = true;
@@ -2357,6 +2598,9 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
           customFilter: customFilter,
           interruptionPolicy: _getInterruptionPolicy(),
         );
+    if (_scansCues && crossfadeId == _loadGeneration) {
+      _cueScanner.opened(player, song.path);
+    }
 
     if (targetPlay) {
       state = state.copyWith(isPlaying: true);
@@ -2370,7 +2614,11 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       // and pause playback right after it started.
     }
 
-    if (shouldFade && crossfadeId == _loadGeneration) {
+    // A stream still buffering would finish the fade before any sound: then
+    // the `playing` listener fades in once output really starts.
+    if (shouldFade &&
+        crossfadeId == _loadGeneration &&
+        player.state.playback.playing) {
       unawaited(_fader.fadeTo(1.0, Duration(milliseconds: fadeLength)));
     }
 
@@ -2773,9 +3021,8 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
 
   Future<void> stop() async {
     final director = ref.read(audioServiceProvider).transitionDirector;
-    if (director.isArmed || director.isRunning) {
-      director.cancelArming();
-    }
+    _cancelNextLoad();
+    if (director.isRunning) director.cancelArming();
     _silenceTimer?.cancel();
     _songCompletionTimer?.cancel();
     _pauseListenSegment();
@@ -3044,10 +3291,19 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       return;
     }
 
+    final leaving = state.currentSong;
+    if (isManual && leaving != null) {
+      ListeningSession.onNext(leaving, state.position, state.duration);
+      _replanIfRestless();
+    }
+
     if (isManual && state.isPlaying) {
       final crossmixSettings = ref.read(crossmixSettingsProvider);
       if (crossmixSettings.crossfadeEnabled) {
-        director.handleUserSkip(executeSkip: _executeSkipNext);
+        // A pause during the fade-out must not start the next song playing.
+        await director.handleUserSkip(
+          executeSkip: () => _executeSkipNext(play: state.isPlaying),
+        );
         return;
       }
     }
@@ -3055,7 +3311,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     await _executeSkipNext();
   }
 
-  Future<void> _executeSkipNext() async {
+  Future<void> _executeSkipNext({bool play = true}) async {
     if (_playlist.isEmpty) return;
 
     final nextIndex = _currentIndex + 1;
@@ -3094,7 +3350,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       _manualQueueCount--;
     }
 
-    await play(_playlist[_currentIndex]);
+    await this.play(_playlist[_currentIndex], play: play);
   }
 
   Future<void> skipPrevious({bool force = false}) async {
@@ -3107,7 +3363,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     if (director.isRunning) {
       director.completeHandoverImmediately();
     } else if (director.isArmed) {
-      director.cancelArming();
+      _cancelNextLoad();
     }
     if (!force && state.position.inSeconds > 3) {
       await seek(Duration.zero);
@@ -3258,7 +3514,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       director.completeHandoverImmediately();
       if (!swapped) return;
     } else if (director.isArmed) {
-      director.cancelArming();
+      _cancelNextLoad();
     }
 
     _songCompletionTimer?.cancel();
@@ -4222,6 +4478,8 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
   }
 
   void _disposePlayback() {
+    _replanTimer?.cancel();
+    _cueScanner.stop();
     // Best-effort: flush whatever real listening time is pending. There's no
     // synchronous flush available here, so a hard process kill in the same
     // instant can still lose the last few seconds - unavoidable without a
@@ -4352,7 +4610,16 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       );
       await HomeWidget.saveWidgetData<String>('lyrics', currentLine);
       await HomeWidget.saveWidgetData<String>('nextLyrics', nextLine);
-      await HomeWidget.saveWidgetData<String>('artPath', song?.artPath ?? '');
+      // Widgets decode a local file only; online songs keep a thumbnail URL.
+      var artPath = song?.artPath ?? '';
+      if (artPath.startsWith('http')) {
+        try {
+          artPath = (await artFile(artPath)).path;
+        } catch (_) {
+          artPath = '';
+        }
+      }
+      await HomeWidget.saveWidgetData<String>('artPath', artPath);
       await HomeWidget.saveWidgetData<int>('accentColor', accentColor);
       await HomeWidget.saveWidgetData<int>(
         'position',
@@ -4510,14 +4777,25 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         _playlist.length - 1 - _currentIndex >= bufferSize) {
       return;
     }
-    final allSongs = await DbService.isar.songs.where().findAll();
+    await NotInterestedStore.load();
+    final library = await DbService.isar.songs.where().findAll();
+    final wanted = [
+      for (final s in library)
+        if (!NotInterestedStore.isPathHidden(s.path)) s,
+    ];
+    final allSongs = wanted.isEmpty ? library : wanted;
     if (allSongs.isEmpty) return;
+    final scorer = TasteScorer(
+      await TasteProfileStore.getOrBuild(),
+      mood: ListeningSession.mood,
+    );
 
     bool playlistChanged = false;
 
     // 1. If playlist is empty, populate it with a random song
     if (_playlist.isEmpty) {
-      final randomSong = allSongs[math.Random().nextInt(allSongs.length)];
+      final randomSong = pickFromLibrary(allSongs, scorer)!;
+      _autoAdded.clear();
       _playlist = [randomSong];
       _originalPlaylist = [randomSong];
       _currentIndex = 0;
@@ -4535,7 +4813,14 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       if (candidates.isEmpty) {
         candidates = allSongs;
       }
-      final nextSong = candidates[math.Random().nextInt(candidates.length)];
+      final nextSong =
+          pickFromLibrary(
+            candidates,
+            scorer,
+            exclude: {for (final s in _playlist) s.path},
+          ) ??
+          candidates[math.Random().nextInt(candidates.length)];
+      _autoAdded.add(nextSong);
       _playlist.add(nextSong);
       _originalPlaylist.add(nextSong);
       playlistChanged = true;

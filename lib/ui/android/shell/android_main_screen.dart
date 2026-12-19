@@ -1,17 +1,21 @@
+import 'package:looper_player/ui/android/player/expanded/visualizer_full_screen.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 import 'package:looper_player/features/settings/domain/app_defaults.dart';
 import 'package:looper_player/core/utils/activity_log.dart';
 import 'package:looper_player/core/utils/motion.dart';
+import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/ui/welcome/setup_exit_transition.dart';
 
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:looper_player/features/library/presentation/providers/library/library_notifier.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/providers/navigation_provider.dart';
 import 'package:looper_player/core/utils/responsive.dart';
@@ -29,6 +33,7 @@ import 'package:looper_player/ui/android/tabs/library/categories/library_categor
 import '../tabs/home/android_home_tab.dart';
 import 'package:looper_player/features/settings/domain/home_order.dart'
     show homeReorderCancel;
+import 'package:looper_player/features/settings/domain/nav_tab_order.dart';
 import '../tabs/search/android_search_tab.dart';
 import '../tabs/library/android_library_tab.dart';
 import '../tabs/songs/android_songs_tab.dart';
@@ -76,17 +81,9 @@ GlobalKey<NavigatorState> androidNavigatorKey(Ref ref) =>
 /// (a collection, settings, ...) is on top. Used via `.select()` so
 /// screens only rebuild when this actually changes value, not on every
 /// NavigationState field (isPlayerExpanded, collectionSongs, ...).
-/// The root tabs, in navbar (and tab stack) order.
-const _rootTabs = [
-  NavItem.home,
-  NavItem.search,
-  NavItem.songs,
-  NavItem.library,
-];
-
-/// The Classic Navbar's tabs: there, Search is a screen pushed from the
-/// top bars, as in Looper Player.
-const _classicTabs = [NavItem.home, NavItem.songs, NavItem.library];
+/// The root tabs, in fixed stack order (so reordering the navbar never
+/// unmounts or recreates a tab's state).
+const _rootTabs = defaultRootNavTabs;
 
 NavItem _rootNavItem(NavigationState nav, List<NavItem> tabs) {
   if (tabs.contains(nav.activeItem)) return nav.activeItem;
@@ -115,6 +112,8 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
   bool _navAtRoot = true;
   late final _NavDepthObserver _navDepthObserver;
   final _activityObserver = ActivityNavObserver('tab');
+  // The nested Navigator gets no HeroController from MaterialApp.
+  final _heroController = HeroController();
 
   void _setNavAtRoot(bool atRoot) {
     if (_navAtRoot == atRoot) return;
@@ -147,38 +146,55 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
   int _currentTabIndex = 0;
   int? _previousTabIndex;
 
-  // Outgoing tab: fades 1->0 over the first 30% of the transition with an
-  // ease-in curve, then stays hidden.
+  // Interactive horizontal swipe state (when swipeToSwitchTabs is enabled).
+  // Driven by an unbounded AnimationController + SpringSimulation and a
+  // ValueNotifier so dragging and settling preserve finger velocity at 120Hz
+  // without rebuilding AndroidMainScreen.
+  late final AnimationController _swipeSettleController;
+  final ValueNotifier<double> _swipeFraction = ValueNotifier<double>(0.0);
+  late final List<ValueNotifier<double>> _tabDepths = List.generate(
+    _rootTabs.length,
+    (_) => ValueNotifier<double>(0.0),
+  );
+  bool _isSwipingTabs = false;
+  int? _swipeTargetRootIndex;
+  int? _swipeCommitTargetRootIndex;
+
+  static const SpringDescription _swipeSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 420.0,
+    damping: 41.0, // Critically damped: fast, 120Hz-smooth, zero overshoot.
+  );
+
+  // Outgoing tab: fades 1->0 smoothly over the first 65% so it overlaps
+  // cleanly with the incoming tab without a mid-transition dark flash.
   static final CurveTween _tabFadeOutCurve = CurveTween(
-    curve: const Cubic(0.4, 0.0, 1.0, 1.0),
+    curve: AppCurves.emphasized,
   );
   static final TweenSequence<double> _tabFadeOutOpacity =
       TweenSequence<double>([
         TweenSequenceItem(
           tween: Tween(begin: 1.0, end: 0.0).chain(_tabFadeOutCurve),
-          weight: 6 / 20,
+          weight: 13 / 20,
         ),
-        TweenSequenceItem(tween: ConstantTween(0.0), weight: 14 / 20),
+        TweenSequenceItem(tween: ConstantTween(0.0), weight: 7 / 20),
       ]);
 
-  // Incoming tab: stays hidden/scaled-down for the first 30%, then fades
-  // 0->1 and scales 0.92->1.0 over the remaining 70% with a decelerate
-  // curve. Scale only applies to the incoming tab, per the Material spec.
+  // Incoming tab: starts fading in and scaling 0.98->1.0 immediately with an
+  // emphasized ease-out so tap switches feel instant and never dip to blank.
   static final CurveTween _tabFadeInCurve = CurveTween(
-    curve: const Cubic(0.0, 0.0, 0.2, 1.0),
+    curve: AppCurves.emphasized,
   );
   static final TweenSequence<double> _tabFadeInOpacity = TweenSequence<double>([
-    TweenSequenceItem(tween: ConstantTween(0.0), weight: 6 / 20),
     TweenSequenceItem(
       tween: Tween(begin: 0.0, end: 1.0).chain(_tabFadeInCurve),
-      weight: 14 / 20,
+      weight: 1,
     ),
   ]);
   static final TweenSequence<double> _tabScaleIn = TweenSequence<double>([
-    TweenSequenceItem(tween: ConstantTween(0.92), weight: 6 / 20),
     TweenSequenceItem(
-      tween: Tween(begin: 0.92, end: 1.0).chain(_tabFadeInCurve),
-      weight: 14 / 20,
+      tween: Tween(begin: 0.98, end: 1.0).chain(_tabFadeInCurve),
+      weight: 1,
     ),
   ]);
 
@@ -191,13 +207,24 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
     _tabFadeController =
         AnimationController(
           vsync: this,
-          duration: AppDurations.long2,
+          duration: AppDurations.medium4,
           value: 1.0,
         )..addStatusListener((status) {
           if (status == AnimationStatus.completed) {
             _previousTabIndex = null;
           }
         });
+    _swipeSettleController =
+        AnimationController.unbounded(vsync: this)
+          ..addListener(() {
+            _swipeFraction.value = _swipeSettleController.value;
+            _syncTabDepths();
+          })
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.completed) {
+              _finalizeSwipeSettle();
+            }
+          });
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await ref.read(settingsProvider.notifier).initialization;
@@ -233,14 +260,45 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
       if (remoteMessage != null) {
         await showRemoteMessageSheet(context, ref, message: remoteMessage);
       } else {
-        await showSupportUsSheet(
-          context,
-          ref,
-          schedule: supportSchedule,
-        );
+        await showSupportUsSheet(context, ref, schedule: supportSchedule);
       }
     } finally {
       _supportPromptPending = false;
+    }
+  }
+
+  void _syncTabDepths() {
+    if (!_isSwipingTabs || (mounted && Motion.reducedOf(context))) {
+      for (final depth in _tabDepths) {
+        if (depth.value != 0.0) depth.value = 0.0;
+      }
+      return;
+    }
+    final double progress = _swipeFraction.value.abs().clamp(0.0, 1.0);
+    for (int i = 0; i < _tabDepths.length; i++) {
+      if (i == _currentTabIndex) {
+        _tabDepths[i].value = progress;
+      } else if (i == _swipeTargetRootIndex) {
+        _tabDepths[i].value = 1.0 - progress;
+      } else if (_tabDepths[i].value != 0.0) {
+        _tabDepths[i].value = 0.0;
+      }
+    }
+  }
+
+  void _finalizeSwipeSettle() {
+    final commitTarget = _swipeCommitTargetRootIndex;
+    if (commitTarget != null) {
+      _currentTabIndex = commitTarget;
+      _previousTabIndex = null;
+    }
+    _isSwipingTabs = false;
+    _swipeTargetRootIndex = null;
+    _swipeCommitTargetRootIndex = null;
+    _swipeFraction.value = 0.0;
+    _syncTabDepths();
+    if (commitTarget != null && mounted) {
+      ref.read(appNavigationProvider.notifier).setItem(_rootTabs[commitTarget]);
     }
   }
 
@@ -248,7 +306,125 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _tabFadeController.dispose();
+    _swipeSettleController.dispose();
+    _swipeFraction.dispose();
+    for (final depth in _tabDepths) {
+      depth.dispose();
+    }
+    _heroController.dispose();
     super.dispose();
+  }
+
+  /// Resolves the neighbor tab in [navTabs] for a swipe in [direction]
+  /// (`-1` = swiping left to the next tab, `+1` = swiping right to previous).
+  int? _swipeNeighborRootIndex(
+    List<NavItem> navTabs,
+    int direction, {
+    required bool infinite,
+  }) {
+    final currentNav = _rootTabs[_currentTabIndex];
+    final orderPos = navTabs.indexOf(currentNav);
+    if (orderPos == -1 || navTabs.length <= 1) return null;
+    final int nextPos = direction < 0 ? orderPos + 1 : orderPos - 1;
+    if (nextPos >= 0 && nextPos < navTabs.length) {
+      return _navItemTabIndex(navTabs[nextPos]);
+    }
+    if (!infinite) return null;
+    final wrappedPos = nextPos < 0 ? navTabs.length - 1 : 0;
+    return _navItemTabIndex(navTabs[wrappedPos]);
+  }
+
+  void _onTabHorizontalDragStart(DragStartDetails details) {
+    if (!_navAtRoot || homeReorderCancel != null) {
+      return;
+    }
+    // Ensure any in-flight tap fade is settled before starting a swipe.
+    if (_tabFadeController.isAnimating) {
+      _tabFadeController.value = 1.0;
+      _previousTabIndex = null;
+    }
+    // Catch mid-flight settle animations so rapid consecutive flicks feel instant.
+    if (_swipeSettleController.isAnimating) {
+      _swipeSettleController.stop();
+      _finalizeSwipeSettle();
+    }
+    _isSwipingTabs = true;
+    _swipeTargetRootIndex = null;
+    _swipeCommitTargetRootIndex = null;
+    _swipeFraction.value = 0.0;
+  }
+
+  void _onTabHorizontalDragUpdate(
+    DragUpdateDetails details,
+    List<NavItem> navTabs,
+    bool infinite,
+  ) {
+    if (!_isSwipingTabs) return;
+    final width = MediaQuery.sizeOf(context).width;
+    if (width <= 0) return;
+    final delta = (details.primaryDelta ?? 0.0) / width;
+    final current = _swipeFraction.value;
+    double next = (current + delta).clamp(-1.0, 1.0);
+    final int direction = next < 0 ? -1 : 1;
+    final target = next == 0.0
+        ? null
+        : _swipeNeighborRootIndex(navTabs, direction, infinite: infinite);
+    if (target == null) {
+      // Progressive rubber-band resistance at non-infinite edges.
+      final resistance = (1.0 - (current.abs() / 0.14)).clamp(0.15, 1.0);
+      next = (current + delta * 0.35 * resistance).clamp(-0.14, 0.14);
+    }
+    _swipeTargetRootIndex = target;
+    _swipeFraction.value = next;
+    _syncTabDepths();
+  }
+
+  void _onTabHorizontalDragEnd(
+    DragEndDetails details,
+    List<NavItem> navTabs,
+    bool infinite,
+  ) {
+    if (!_isSwipingTabs) return;
+    final velocity = details.primaryVelocity ?? 0.0;
+    final fraction = _swipeFraction.value;
+    int? commitDirection;
+    if (velocity.abs() > 250) {
+      final int velDir = velocity < 0 ? -1 : 1;
+      // If the user already dragged a neighbor >8% onto screen and flicks back
+      // in the opposite direction, treat it as a cancel back to current tab.
+      if (fraction.abs() > 0.08 && velDir != (fraction < 0 ? -1 : 1)) {
+        commitDirection = null;
+      } else {
+        commitDirection = velDir;
+      }
+    } else if (fraction.abs() > 0.22) {
+      commitDirection = fraction < 0 ? -1 : 1;
+    }
+    final target = commitDirection == null
+        ? null
+        : _swipeNeighborRootIndex(navTabs, commitDirection, infinite: infinite);
+    final double endFraction = target != null ? commitDirection!.toDouble() : 0.0;
+    if (target != null) {
+      _swipeTargetRootIndex = target;
+      AppHaptics.tick();
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+    final width = MediaQuery.sizeOf(context).width;
+    final double normalizedVel = width > 0
+        ? (velocity / width).clamp(-6.0, 6.0)
+        : 0.0;
+    _swipeCommitTargetRootIndex = target;
+    _swipeSettleController.animateWith(
+      SpringSimulation(_swipeSpring, fraction, endFraction, normalizedVel),
+    );
+  }
+
+  void _onTabHorizontalDragCancel() {
+    if (!_isSwipingTabs) return;
+    _swipeCommitTargetRootIndex = null;
+    _swipeSettleController.animateWith(
+      SpringSimulation(_swipeSpring, _swipeFraction.value, 0.0, 0.0),
+    );
   }
 
   /// The navbar for [tabs]: the Classic Navbar's three, or all four.
@@ -261,31 +437,97 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
     void onTap(int i) =>
         ref.read(appNavigationProvider.notifier).setItem(tabs[i]);
     return switch (navbarStyle) {
-      NavbarStyle.classic => ClassicNavbar(currentIndex: index, onTap: onTap),
-      NavbarStyle.capsule => CapsuleNavbar(currentIndex: index, onTap: onTap),
-      NavbarStyle.minimal => MinimalNavbar(currentIndex: index, onTap: onTap),
-      NavbarStyle.premium => PremiumNavbar(currentIndex: index, onTap: onTap),
-      NavbarStyle.dock => DockNavbar(currentIndex: index, onTap: onTap),
+      NavbarStyle.classic => ClassicNavbar(
+        currentIndex: index,
+        onTap: onTap,
+        tabs: tabs,
+      ),
+      NavbarStyle.capsule => CapsuleNavbar(
+        currentIndex: index,
+        onTap: onTap,
+        tabs: tabs,
+      ),
+      NavbarStyle.minimal => MinimalNavbar(
+        currentIndex: index,
+        onTap: onTap,
+        tabs: tabs,
+      ),
+      NavbarStyle.premium => PremiumNavbar(
+        currentIndex: index,
+        onTap: onTap,
+        tabs: tabs,
+      ),
+      NavbarStyle.dock => DockNavbar(
+        currentIndex: index,
+        onTap: onTap,
+        tabs: tabs,
+      ),
     };
   }
 
-  Widget _buildTabStack(bool classic) {
+  Widget _buildTabStack(
+    bool classic,
+    List<NavItem> navTabs, {
+    required bool swipeEnabled,
+    required bool infiniteSwipe,
+  }) {
     final tabs = _tabsFor(classic);
-    return AnimatedBuilder(
-      animation: _tabFadeController,
+    final stack = AnimatedBuilder(
+      animation: Listenable.merge([_tabFadeController, _swipeFraction]),
       builder: (context, _) {
         final double t = _tabFadeController.value;
+        final double width = MediaQuery.sizeOf(context).width;
+        final double fraction = _swipeFraction.value;
+        final double progress = fraction.abs().clamp(0.0, 1.0);
+        final bool swiping = _isSwipingTabs;
+        final bool reducedMotion = Motion.reducedOf(context);
+        const double pageGap = 16.0;
+        final double stride = width + pageGap;
+
         return Stack(
           children: List.generate(tabs.length, (i) {
             final bool isCurrent = i == _currentTabIndex;
-            final bool isPrevious = i == _previousTabIndex;
-            final bool participates = isCurrent || isPrevious;
-            final double opacity = isCurrent
-                ? _tabFadeInOpacity.transform(t)
-                : (isPrevious ? _tabFadeOutOpacity.transform(t) : 0.0);
-            final double scale = isCurrent && !Motion.reducedOf(context)
-                ? _tabScaleIn.transform(t)
-                : 1.0;
+            final bool isPrevious =
+                !swiping && t < 1.0 && i == _previousTabIndex;
+            final bool isSwipeTarget = swiping && i == _swipeTargetRootIndex;
+            final bool participates = isCurrent || isPrevious || isSwipeTarget;
+
+            final double opacity;
+            final double scale;
+            final double dx;
+            if (swiping) {
+              if (reducedMotion) {
+                dx = 0.0;
+                scale = 1.0;
+                opacity = isCurrent
+                    ? (1.0 - progress)
+                    : (isSwipeTarget ? progress : 0.0);
+              } else if (isCurrent) {
+                // Keep opacity at 1.0 during swipe so Flutter never allocates
+                // an offscreen saveLayer per frame; RecedingPage handles the
+                // card zoom, rounded corners, dim, and ui.Image freeze.
+                dx = fraction * stride;
+                scale = 1.0;
+                opacity = 1.0;
+              } else if (isSwipeTarget) {
+                final double offsetSign = fraction < 0 ? 1.0 : -1.0;
+                dx = (fraction + offsetSign) * stride;
+                scale = 1.0;
+                opacity = 1.0;
+              } else {
+                dx = 0.0;
+                scale = 1.0;
+                opacity = 0.0;
+              }
+            } else {
+              opacity = isCurrent
+                  ? _tabFadeInOpacity.transform(t)
+                  : (isPrevious ? _tabFadeOutOpacity.transform(t) : 0.0);
+              scale = isCurrent && !reducedMotion
+                  ? _tabScaleIn.transform(t)
+                  : 1.0;
+              dx = 0.0;
+            }
 
             // Every tab keeps the exact same wrapper shape across frames
             // (only these bool/double params change) so Flutter updates
@@ -297,15 +539,24 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
               child: TickerMode(
                 enabled: isCurrent,
                 child: Opacity(
-                  opacity: opacity,
-                  child: Transform.scale(
-                    scale: scale,
-                    child: IgnorePointer(
-                      ignoring: !isCurrent,
-                      child: TransitionStatusProvider(
-                        isTransitioning:
-                            _tabFadeController.isAnimating && participates,
-                        child: tabs[i],
+                  opacity: opacity.clamp(0.0, 1.0),
+                  child: Transform.translate(
+                    offset: Offset(dx, 0),
+                    child: Transform.scale(
+                      scale: scale,
+                      child: IgnorePointer(
+                        ignoring: !isCurrent || swiping,
+                        child: RecedingPage(
+                          depth: _tabDepths[i],
+                          curve: AppCurves.inOutCubic,
+                          backdropColor: null,
+                          alignment: Alignment.center,
+                          forceFreeze:
+                              !swiping &&
+                              _tabFadeController.isAnimating &&
+                              opacity > 0.0,
+                          child: tabs[i],
+                        ),
                       ),
                     ),
                   ),
@@ -315,6 +566,18 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
           }),
         );
       },
+    );
+
+    if (!swipeEnabled) return stack;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: _onTabHorizontalDragStart,
+      onHorizontalDragUpdate: (d) =>
+          _onTabHorizontalDragUpdate(d, navTabs, infiniteSwipe),
+      onHorizontalDragEnd: (d) =>
+          _onTabHorizontalDragEnd(d, navTabs, infiniteSwipe),
+      onHorizontalDragCancel: _onTabHorizontalDragCancel,
+      child: stack,
     );
   }
 
@@ -364,7 +627,10 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
     final barStyle = MusicBarStyle.fromSetting(
       ref.watch(settingsProvider.select((s) => s.musicBarStyle)),
     );
-    final navTabs = classicNavbar ? _classicTabs : _rootTabs;
+    final navTabs = resolveNavTabs(
+      ref.watch(settingsProvider.select((s) => s.navTabOrder)),
+      classic: classicNavbar,
+    );
     NavItem rootOf(NavigationState nav) => _rootNavItem(nav, navTabs);
     final rootItem = ref.watch(appNavigationProvider.select(rootOf));
 
@@ -378,6 +644,14 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
     ref.listen(appNavigationProvider.select(rootOf), (previous, next) {
       final int newIndex = _navItemTabIndex(next);
       if (newIndex == _currentTabIndex) return;
+      if (_swipeSettleController.isAnimating || _isSwipingTabs) {
+        _swipeSettleController.stop();
+        _isSwipingTabs = false;
+        _swipeTargetRootIndex = null;
+        _swipeCommitTargetRootIndex = null;
+        _swipeFraction.value = 0.0;
+        _syncTabDepths();
+      }
       _previousTabIndex = _currentTabIndex;
       _currentTabIndex = newIndex;
       _tabFadeController.forward(from: 0);
@@ -412,6 +686,7 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
               playlist: next.activePlaylist,
               album: next.activeAlbum,
               artist: next.activeArtist,
+              heroTag: next.collectionHeroTag,
             ),
           ),
         );
@@ -544,17 +819,6 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
     // Scaffold adds the system inset itself.
     final double snackBarInset = barsTop - systemBottom + 10.0;
 
-    final activeDarkness = () {
-      final val = rootItem == NavItem.home
-          ? settings.homeDarkness
-          : rootItem == NavItem.songs
-          ? settings.songsDarkness
-          : rootItem == NavItem.library
-          ? settings.libraryDarkness
-          : 0.72;
-      return val.isNaN ? 0.72 : val;
-    }();
-
     final isSetupComplete = isWelcomeBypassed;
 
     if (!isSetupComplete) {
@@ -568,6 +832,13 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
         canPop: false,
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) return;
+
+          // 0. The full-screen visualizer goes back to the player.
+          if (ref.read(visualizerFullScreenProvider).isOn) {
+            _lastBackPressTime = null;
+            ref.read(visualizerFullScreenProvider.notifier).exit();
+            return;
+          }
 
           // 1. If sliding player is open/expanded (vertical motion), collapse it
           final double slideProgress = ref
@@ -677,99 +948,71 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
                             Positioned.fill(
                               child: AnimatedSwitcher(
                                 duration: AppDurations.extraLong2,
-                                transitionBuilder: (child, animation) {
-                                  return FadeTransition(
-                                    opacity: animation,
-                                    child: child,
-                                  );
-                                },
+                                transitionBuilder: frozenFadeTransition,
                                 child:
                                     song?.artPath != null &&
                                         settings.enableDynamicTheming
-                                    ? SizedBox.expand(
-                                        key: ValueKey((
-                                          'art',
-                                          song!.artPath,
-                                          settings.appBlurStyle,
-                                        )),
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            // Fixed: Player blur is a Now Playing
-                                            // setting and must not change Home.
-                                            if (settings.appBlurStyle ==
-                                                ArtBlurStyle.classic)
-                                              BlurredBackgroundArt(
-                                                song: song,
-                                                sigma: AppDefaults
-                                                    .playerBlurIntensity,
-                                              )
-                                            else
-                                              ArtBlurBackground(
-                                                song: song,
-                                                style: settings.appBlurStyle,
-                                              ),
-                                            // Dark overlay
-                                            ColoredBox(
-                                              color: Colors.black.withValues(
-                                                alpha: activeDarkness,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      )
-                                    : settings.animateBackgroundGradient
-                                    // Animated Background: the player's flowing
-                                    // gradient, with the same per-screen darkness
-                                    // sliders as its darkness layer.
-                                    ? SizedBox.expand(
-                                        key: const ValueKey('animatedGradient'),
-                                        child: AnimatedPlayerGradient(
-                                          darkness: activeDarkness,
-                                          pauseUnderPlayer: true,
-                                        ),
-                                      )
-                                    : SizedBox.expand(
-                                        key: const ValueKey('gradient'),
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            AnimatedContainer(
-                                              duration: const Duration(
-                                                milliseconds: 600,
-                                              ),
-                                              curve: AppCurves.inOut,
-                                              decoration: BoxDecoration(
-                                                gradient: RadialGradient(
-                                                  center: Alignment.topRight,
-                                                  radius: 1.5,
-                                                  colors: [
-                                                    Theme.of(context)
-                                                        .colorScheme
-                                                        .primary
-                                                        .withValues(
-                                                          alpha: 0.18,
-                                                        ),
-                                                    Theme.of(
-                                                      context,
-                                                    ).colorScheme.surface,
-                                                  ],
-                                                  stops: const [0.0, 1.0],
+                                      ? SizedBox.expand(
+                                          key: ValueKey((
+                                            'art',
+                                            song!.artPath,
+                                            settings.appBlurStyle,
+                                          )),
+                                          child: settings.appBlurStyle ==
+                                                  ArtBlurStyle.classic
+                                              ? BlurredBackgroundArt(
+                                                  song: song,
+                                                  sigma: AppDefaults
+                                                      .playerBlurIntensity,
+                                                )
+                                              : ArtBlurBackground(
+                                                  song: song,
+                                                  style: settings.appBlurStyle,
                                                 ),
+                                        )
+                                      : settings.animateBackgroundGradient
+                                      // Animated Background: the player's flowing
+                                      // gradient; darkness is applied once above.
+                                      ? const SizedBox.expand(
+                                          key: ValueKey('animatedGradient'),
+                                          child: AnimatedPlayerGradient(
+                                            darkness: 0,
+                                            pauseUnderPlayer: true,
+                                          ),
+                                        )
+                                      : SizedBox.expand(
+                                          key: const ValueKey('gradient'),
+                                          child: AnimatedContainer(
+                                            duration: const Duration(
+                                              milliseconds: 600,
+                                            ),
+                                            curve: AppCurves.inOut,
+                                            decoration: BoxDecoration(
+                                              gradient: RadialGradient(
+                                                center: Alignment.topRight,
+                                                radius: 1.5,
+                                                colors: [
+                                                  Theme.of(context)
+                                                      .colorScheme
+                                                      .primary
+                                                      .withValues(alpha: 0.18),
+                                                  Theme.of(
+                                                    context,
+                                                  ).colorScheme.surface,
+                                                ],
+                                                stops: const [0.0, 1.0],
                                               ),
                                             ),
-                                            // Dark overlay - same per-screen darkness
-                                            // sliders as the dynamic-art background, so
-                                            // they aren't dead controls in gradient mode.
-                                            ColoredBox(
-                                              color: Colors.black.withValues(
-                                                alpha: activeDarkness,
-                                              ),
-                                            ),
-                                          ],
+                                          ),
                                         ),
-                                      ),
                               ),
+                            ),
+                            Positioned.fill(
+                              child: _buildDarknessOverlay((
+                                home: settings.homeDarkness,
+                                songs: settings.songsDarkness,
+                                library: settings.libraryDarkness,
+                              )),
                             ),
                           ],
 
@@ -781,52 +1024,70 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
                             child: _HiddenUnderFluidPlayer(
                               progress: expandProgress,
                               enabled: settings.enableSlideGesture,
-                              child: Navigator(
-                                key: navigatorKey,
-                                observers: [
-                                  _navDepthObserver,
-                                  _activityObserver,
-                                ],
-                                onGenerateRoute: (settings) {
-                                  return PageRouteBuilder(
-                                    pageBuilder:
-                                        (
-                                          context,
-                                          animation,
-                                          secondaryAnimation,
-                                        ) =>
-                                            // This page is built once, so it watches
-                                            // the setting itself: a captured value
-                                            // would keep the start-up tab set.
-                                            Consumer(
-                                              builder: (context, ref, _) =>
-                                                  _buildTabStack(
-                                                    ref.watch(
-                                                      settingsProvider.select(
-                                                        (s) =>
+                              child: HeroControllerScope(
+                                controller: _heroController,
+                                child: Navigator(
+                                  key: navigatorKey,
+                                  observers: [
+                                    _navDepthObserver,
+                                    _activityObserver,
+                                  ],
+                                  onGenerateRoute: (settings) {
+                                    return PageRouteBuilder(
+                                      pageBuilder:
+                                          (
+                                            context,
+                                            animation,
+                                            secondaryAnimation,
+                                          ) =>
+                                              // This page is built once, so it watches
+                                              // the setting itself: a captured value
+                                              // would keep the start-up tab set.
+                                              Consumer(
+                                                builder: (context, ref, _) {
+                                                  final s = ref.watch(
+                                                    settingsProvider.select(
+                                                      (s) => (
+                                                        classic:
                                                             NavbarStyle.fromSetting(
                                                               s.navbarStyle,
                                                             ) ==
                                                             NavbarStyle.classic,
+                                                        order: s.navTabOrder,
+                                                        swipe:
+                                                            s.swipeToSwitchTabs,
+                                                        infinite:
+                                                            s.infiniteTabSwipe,
                                                       ),
                                                     ),
-                                                  ),
-                                            ),
-                                    // The tab stack gets the same covered/uncovered parallax
-                                    // as pushed pages, so popping back to it eases it in
-                                    // instead of snapping it on in the last frame.
-                                    transitionsBuilder:
-                                        (
-                                          context,
-                                          animation,
-                                          secondaryAnimation,
-                                          child,
-                                        ) => _coveredTransition(
-                                          secondaryAnimation,
-                                          child,
-                                        ),
-                                  );
-                                },
+                                                  );
+                                                  return _buildTabStack(
+                                                    s.classic,
+                                                    resolveNavTabs(
+                                                      s.order,
+                                                      classic: s.classic,
+                                                    ),
+                                                    swipeEnabled: s.swipe,
+                                                    infiniteSwipe: s.infinite,
+                                                  );
+                                                },
+                                              ),
+                                      // The tab stack gets the same covered/uncovered parallax
+                                      // as pushed pages, so popping back to it eases it in
+                                      // instead of snapping it on in the last frame.
+                                      transitionsBuilder:
+                                          (
+                                            context,
+                                            animation,
+                                            secondaryAnimation,
+                                            child,
+                                          ) => coveredTransition(
+                                            secondaryAnimation,
+                                            child,
+                                          ),
+                                    );
+                                  },
+                                ),
                               ),
                             ),
                           ),
@@ -1073,28 +1334,52 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
     );
   }
 
-  /// How a page moves while another page covers it (push) or uncovers it
-  /// (pop). The push keeps its original curve. On pop the page waits out
-  /// the first 40% - while the leaving page and its backdrop clear - then
-  /// decelerates back into place.
-  static Widget _coveredTransition(
-    Animation<double> secondaryAnimation,
-    Widget child,
+  double _darknessForTabIndex(
+    int index,
+    ({double home, double songs, double library}) darkness,
   ) {
-    final covered = CurvedAnimation(
-      parent: secondaryAnimation,
-      curve: AppCurves.exit,
-      reverseCurve: const Interval(0.0, 0.6, curve: AppCurves.exit),
-    );
-    return SlideTransition(
-      position: Tween<Offset>(
-        begin: Offset.zero,
-        end: Motion.reduced ? Offset.zero : const Offset(-0.06, 0),
-      ).animate(covered),
-      child: FadeTransition(
-        opacity: Tween<double>(begin: 1, end: 0).animate(covered),
-        child: child,
-      ),
+    final double val = switch (index) {
+      0 => darkness.home,
+      1 => darkness.songs,
+      2 => darkness.library,
+      _ => 0.72,
+    };
+    return (val.isNaN ? 0.72 : val).clamp(0.0, 1.0);
+  }
+
+  Widget _buildDarknessOverlay(
+    ({double home, double songs, double library}) darkness,
+  ) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([_tabFadeController, _swipeFraction]),
+      builder: (context, _) {
+        final double currentD = _darknessForTabIndex(
+          _currentTabIndex,
+          darkness,
+        );
+        final double alpha;
+        if (_isSwipingTabs && _swipeTargetRootIndex != null) {
+          final double targetD = _darknessForTabIndex(
+            _swipeTargetRootIndex!,
+            darkness,
+          );
+          final double progress = _swipeFraction.value.abs().clamp(0.0, 1.0);
+          alpha = currentD + (targetD - currentD) * progress;
+        } else if (_tabFadeController.isAnimating &&
+            _previousTabIndex != null) {
+          final double prevD = _darknessForTabIndex(
+            _previousTabIndex!,
+            darkness,
+          );
+          final double t = AppCurves.emphasized.transform(
+            _tabFadeController.value,
+          );
+          alpha = prevD + (currentD - prevD) * t;
+        } else {
+          alpha = currentD;
+        }
+        return ColoredBox(color: Colors.black.withValues(alpha: alpha));
+      },
     );
   }
 
@@ -1102,69 +1387,8 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
   /// can tell them from screens pushed straight onto the Navigator.
   static const _navHistoryRoute = 'nav-history';
 
-  Route _createPremiumRoute(Widget page) {
-    // System animations off: a short plain crossfade, no slide.
-    if (Motion.reduced) {
-      return PageRouteBuilder(
-        settings: const RouteSettings(name: _navHistoryRoute),
-        opaque: true,
-        transitionDuration: AppDurations.short2,
-        reverseTransitionDuration: AppDurations.short2,
-        pageBuilder: (context, animation, secondaryAnimation) => page,
-        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-            FadeTransition(opacity: animation, child: child),
-      );
-    }
-    return PageRouteBuilder(
-      settings: const RouteSettings(name: _navHistoryRoute),
-      opaque: true,
-      transitionDuration: AppDurations.medium2,
-      reverseTransitionDuration: AppDurations.medium3,
-      pageBuilder: (context, animation, secondaryAnimation) => page,
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final enter = CurvedAnimation(
-          parent: animation,
-          curve: AppCurves.standard,
-        );
-        // Forward curves are unchanged. Reverse used to keep the solid
-        // backdrop until the route was removed: the page faded out onto
-        // near-black and the screen below snapped in on the last frame (the
-        // "black flash"). Now on pop the backdrop clears in the first half,
-        // the content fades out a little behind it, and the page below
-        // eases in (see _coveredTransition).
-        final backdrop = CurvedAnimation(
-          parent: animation,
-          curve: const Threshold(0.0),
-          reverseCurve: const Interval(0.5, 1.0, curve: AppCurves.easeOut),
-        );
-        final content = CurvedAnimation(
-          parent: animation,
-          curve: AppCurves.standard,
-          reverseCurve: const Interval(0.4, 1.0, curve: AppCurves.easeOut),
-        );
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: FadeTransition(
-                opacity: backdrop,
-                child: ColoredBox(color: Theme.of(context).colorScheme.surface),
-              ),
-            ),
-            SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0.06, 0),
-                end: Offset.zero,
-              ).animate(enter),
-              child: FadeTransition(
-                opacity: content,
-                child: _coveredTransition(secondaryAnimation, child),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
+  Route _createPremiumRoute(Widget page) =>
+      drillRoute(page, settings: const RouteSettings(name: _navHistoryRoute));
 }
 
 /// Hides [child] - no paint, tickers paused - while the Fluid Player is

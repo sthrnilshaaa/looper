@@ -11,7 +11,11 @@ void _showAudioCapabilitiesSheet(BuildContext context, WidgetRef ref) {
       const accentColor = Colors.white;
 
       return FutureBuilder<Map<String, String>>(
-        future: ref.read(audioServiceProvider).getAudioOutputCapabilities(),
+        future: ref
+            .read(audioServiceProvider)
+            .getAudioOutputCapabilities(
+              exclusiveMode: settings.exclusiveHardwareMode,
+            ),
         builder: (context, snapshot) {
           final l10n = AppLocalizations.of(context)!;
           final capabilities = snapshot.data ?? {};

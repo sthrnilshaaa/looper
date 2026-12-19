@@ -34,6 +34,9 @@ class NavigationState {
   final String? collectionSubtitle;
   final String? collectionArt;
   final String? collectionImageUrl;
+
+  /// Hero tag of the tapped cover, so its artwork flies into the page.
+  final String? collectionHeroTag;
   final List<Song> collectionSongs;
   final Playlist? activePlaylist;
   final Album? activeAlbum;
@@ -49,6 +52,7 @@ class NavigationState {
     this.collectionSubtitle,
     this.collectionArt,
     this.collectionImageUrl,
+    this.collectionHeroTag,
     this.collectionSongs = const [],
     this.activePlaylist,
     this.activeAlbum,
@@ -65,6 +69,7 @@ class NavigationState {
     String? collectionSubtitle,
     String? collectionArt,
     String? collectionImageUrl,
+    String? collectionHeroTag,
     List<Song>? collectionSongs,
     Playlist? activePlaylist,
     Album? activeAlbum,
@@ -80,6 +85,7 @@ class NavigationState {
       collectionSubtitle: collectionSubtitle ?? this.collectionSubtitle,
       collectionArt: collectionArt ?? this.collectionArt,
       collectionImageUrl: collectionImageUrl ?? this.collectionImageUrl,
+      collectionHeroTag: collectionHeroTag ?? this.collectionHeroTag,
       collectionSongs: collectionSongs ?? this.collectionSongs,
       activePlaylist: activePlaylist ?? this.activePlaylist,
       activeAlbum: activeAlbum ?? this.activeAlbum,
@@ -130,6 +136,7 @@ class AppNavigation extends _$AppNavigation {
     String? subtitle,
     String? art,
     String? imageUrl,
+    String? heroTag,
     required List<Song> songs,
     Playlist? playlist,
     Album? album,
@@ -150,6 +157,7 @@ class AppNavigation extends _$AppNavigation {
       collectionSubtitle: subtitle,
       collectionArt: art,
       collectionImageUrl: imageUrl,
+      collectionHeroTag: heroTag,
       collectionSongs: songs,
       activePlaylist: playlist,
       activeAlbum: album,
@@ -204,6 +212,7 @@ class AppNavigation extends _$AppNavigation {
       collectionSubtitle: state.collectionSubtitle,
       collectionArt: state.collectionArt,
       collectionImageUrl: state.collectionImageUrl,
+      collectionHeroTag: state.collectionHeroTag,
       collectionSongs: state.collectionSongs,
       activePlaylist: state.activePlaylist,
       activeAlbum: state.activeAlbum,

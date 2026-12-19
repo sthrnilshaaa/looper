@@ -49,7 +49,11 @@ class _ListWaveState extends State<ListWave>
     _decided = true;
     final Animation<double>? route = ModalRoute.of(context)?.animation;
     final bool routeSettled = route == null || route.isCompleted;
-    _plays = routeSettled && !Motion.reducedOf(context);
+    // If mounted inside an offstage tab (TickerMode disabled), the wave's
+    // controller would stay frozen at 0 and hide every row at opacity 0 until
+    // the user switches to the tab; settle immediately so swipes reveal content.
+    final bool tickerActive = TickerMode.valuesOf(context).enabled;
+    _plays = routeSettled && tickerActive && !Motion.reducedOf(context);
     if (_plays) {
       _controller.forward();
     } else {

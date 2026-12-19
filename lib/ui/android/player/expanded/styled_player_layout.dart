@@ -18,7 +18,9 @@ import 'package:flutter_svg/svg.dart';
 import 'package:looper_player/core/providers/player_expand_provider.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/services/screen_awake.dart';
+import 'package:looper_player/core/services/storage/local_json_store.dart';
 import 'package:looper_player/core/services/system_navigation_bar.dart';
+import 'package:looper_player/core/utils/motion.dart';
 import 'package:looper_player/core/utils/song_metadata.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
@@ -33,9 +35,12 @@ import 'package:looper_player/features/playback/presentation/screens/lyrics_view
 import 'package:looper_player/features/playback/presentation/widgets/lyrics/advanced_lyric_line/advanced_lyric_line.dart';
 import 'package:looper_player/features/playback/presentation/widgets/lyrics/advanced_lyric_line/word_synced_lyric_text.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
+import 'package:looper_player/features/settings/presentation/screens/settings_category_screen.dart'
+    show showSettingsCategorySheet;
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 import 'package:looper_player/ui/widgets/common/song_artwork.dart';
+import 'package:looper_player/ui/widgets/player/artwork_visualizer/artwork_visualizer.dart';
 
 import '../../shell/music_bar/fluid_player_motion.dart';
 import '../lyrics/lyrics_route.dart';
@@ -47,13 +52,19 @@ import 'player_lyric_line.dart';
 import 'player_style_picker.dart';
 import 'package:looper_player/ui/widgets/sheets/sleep_timer_sheet_content.dart'
     show showSleepTimerBottomSheet;
+import 'package:looper_player/ui/widgets/sheets/add_to_playlist_sheet.dart'
+    show showAddToPlaylistSheet;
 import 'quality_details_sheet.dart';
+import 'visualizer_full_screen.dart';
 import 'package:looper_player/features/playback/data/audio_analyzer.dart';
 import 'package:looper_player/features/settings/domain/quality_badge_style.dart';
 import 'package:looper_player/features/playback/data/quality_check_service.dart';
 import 'package:looper_player/ui/widgets/player/quality_badge.dart';
 
 import 'package:looper_player/core/theme/app_tokens.dart';
+import 'package:looper_player/features/settings/domain/progress_bar_style.dart';
+import 'package:looper_player/ui/widgets/player/seek/song_pulse.dart';
+import 'package:looper_player/ui/widgets/player/styled_seek_track.dart';
 part 'studio_player_layout.dart';
 part 'art_blur_background.dart';
 
@@ -247,6 +258,43 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
   VoidCallback get _onShowOptions => widget.onShowOptions;
 
   Playback get _playback => ref.read(playbackProvider.notifier);
+
+  String? _pillToast;
+  Timer? _pillToastTimer;
+  bool _lyricsAsSheet =
+      LocalJsonStore.readSync('m3clover_lyrics_sheet_v1') == true;
+
+  @override
+  void dispose() {
+    _pillToastTimer?.cancel();
+    super.dispose();
+  }
+
+  void _showPillToast(String msg) {
+    _pillToastTimer?.cancel();
+    setState(() => _pillToast = msg);
+    _pillToastTimer = Timer(const Duration(milliseconds: 1800), () {
+      if (mounted) setState(() => _pillToast = null);
+    });
+  }
+
+  void _setLyricsAsSheet(bool asSheet) {
+    setState(() => _lyricsAsSheet = asSheet);
+    LocalJsonStore.write('m3clover_lyrics_sheet_v1', asSheet);
+  }
+
+  void _openM3CloverLyricsSheet(double s) {
+    showM3CloverLyricsPopupSheet(
+      context,
+      scale: s,
+      onSwitchToInline: () {
+        _setLyricsAsSheet(false);
+        ref.read(settingsProvider.notifier).updatePlayerLyricLine(true);
+        _showPillToast('Inline lyrics');
+      },
+      onOpenFullLyrics: widget.onShowLyrics,
+    );
+  }
 
   // Same as the classic player: skip after the tap frame is drawn so the
   // press feedback doesn't drop frames to the song change rebuild.
@@ -592,26 +640,32 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
         child: _reportArt(
           _artGestures(
             _hero(
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(7.5 * s),
-                    bottom: Radius.circular(artW / 2),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.2),
-                      offset: Offset(0, 40 * s),
-                      blurRadius: 35 * s,
+              _wrapVisualizer(
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(7.5 * s),
+                      bottom: Radius.circular(artW / 2),
                     ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(7.5 * s),
-                    bottom: Radius.circular(artW / 2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.2),
+                        offset: Offset(0, 40 * s),
+                        blurRadius: 35 * s,
+                      ),
+                    ],
                   ),
-                  child: _artImage(swipe: true),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(7.5 * s),
+                      bottom: Radius.circular(artW / 2),
+                    ),
+                    child: _artImage(swipe: true),
+                  ),
+                ),
+                borderRadiusGeometry: BorderRadius.vertical(
+                  top: Radius.circular(7.5 * s),
+                  bottom: Radius.circular(artW / 2),
                 ),
               ),
             ),
@@ -682,25 +736,28 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
       child: _reportArt(
         _artGestures(
           _hero(
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(side * (102 / 342)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    offset: Offset(0, 36 * s),
-                    blurRadius: 34 * s,
-                  ),
-                ],
+            _wrapVisualizer(
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(side * (102 / 342)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.25),
+                      offset: Offset(0, 36 * s),
+                      blurRadius: 34 * s,
+                    ),
+                  ],
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(102 * s),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(102 * s),
+                  child: _artImage(swipe: true),
+                ),
               ),
-              foregroundDecoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(102 * s),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(102 * s),
-                child: _artImage(swipe: true),
-              ),
+              borderRadius: 102 * s,
             ),
           ),
         ),
@@ -720,24 +777,27 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
         child: _reportArt(
           _artGestures(
             _hero(
-              Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      offset: Offset(0, 32 * s),
-                      blurRadius: 34 * s,
-                    ),
-                  ],
-                ),
-                foregroundDecoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.14),
+              _wrapVisualizer(
+                Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.35),
+                        offset: Offset(0, 32 * s),
+                        blurRadius: 34 * s,
+                      ),
+                    ],
                   ),
+                  foregroundDecoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.14),
+                    ),
+                  ),
+                  child: ClipOval(child: _artImage(swipe: true)),
                 ),
-                child: ClipOval(child: _artImage(swipe: true)),
+                isCircle: true,
               ),
             ),
           ),
@@ -783,25 +843,28 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
       child: _reportArt(
         _artGestures(
           _hero(
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.3),
-                    offset: Offset(0, 32 * s),
-                    blurRadius: 32 * s,
-                  ),
-                ],
+            _wrapVisualizer(
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.3),
+                      offset: Offset(0, 32 * s),
+                      blurRadius: 32 * s,
+                    ),
+                  ],
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: radius,
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+                ),
+                child: ClipRRect(
+                  borderRadius: radius,
+                  child: _artImage(swipe: true),
+                ),
               ),
-              foregroundDecoration: BoxDecoration(
-                borderRadius: radius,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
-              ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: _artImage(swipe: true),
-              ),
+              borderRadiusGeometry: radius,
             ),
           ),
         ),
@@ -821,20 +884,24 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
         children: [
           _reportArt(
             _hero(
-              ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (rect) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.0, 0.34, 0.68, 1.0],
-                  colors: [
-                    Colors.white,
-                    Colors.white,
-                    AppColors.white72,
-                    Colors.transparent,
-                  ],
-                ).createShader(rect),
-                child: _artImage(swipe: true),
+              _wrapVisualizer(
+                ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (rect) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: [0.0, 0.34, 0.68, 1.0],
+                    colors: [
+                      Colors.white,
+                      Colors.white,
+                      AppColors.white72,
+                      Colors.transparent,
+                    ],
+                  ).createShader(rect),
+                  child: _artImage(swipe: true),
+                ),
+                borderRadius: 0,
+                fadeHeight: 280 * s,
               ),
             ),
           ),
@@ -1128,7 +1195,16 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        _reportArt(_artGestures(_hero(_artImage(swipe: true)))),
+                        _reportArt(
+                          _artGestures(
+                            _hero(
+                              _wrapVisualizer(
+                                _artImage(swipe: true),
+                                frontClipper: const ScallopEdgeClipper(),
+                              ),
+                            ),
+                          ),
+                        ),
                         IgnorePointer(
                           child: Align(
                             alignment: Alignment.topCenter,
@@ -1464,278 +1540,551 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
             );
 
           case PlayerLayoutStyle.m3clover:
-            final double artSide = ((hasLyrics ? 110 : 292) * s * artScale)
-                .clamp(80 * s, 326 * s);
-            body = Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.s24 * s,
-                safe.top + AppSpacing.s14 * s,
-                AppSpacing.s24 * s,
-                AppSpacing.s24 * s + safe.bottom,
+            const btnSurface = Color(0xFFF0F0EE);
+            const btnInk = Color(0xFF222220);
+            const textPrimary = Color(0xFFF5F5F2);
+            const textSecondary = Color(0xFFB6B6B0);
+            final double artSide = ((hasLyrics ? 116 : 320) * s * artScale)
+                .clamp(84 * s, 336 * s);
+
+            Widget actionDotBtn({
+              required IconData icon,
+              required bool active,
+              required VoidCallback onTap,
+              Color? activeColor,
+            }) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: SizedBox(
+                width: 44 * s,
+                height: 44 * s,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AnimatedScale(
+                      scale: active ? 1.12 : 1.0,
+                      duration: Motion.reducedOf(context)
+                          ? Duration.zero
+                          : AppDurations.short4,
+                      curve: AppCurves.overshoot,
+                      child: PlayerControlIcon(
+                        icon,
+                        size: 22 * s,
+                        color: active
+                            ? (activeColor ?? Colors.white)
+                            : btnSurface.withValues(alpha: 0.90),
+                      ),
+                    ),
+                    SizedBox(height: 3 * s),
+                    AnimatedContainer(
+                      duration: AppDurations.short4,
+                      width: active ? 4 * s : 0,
+                      height: active ? 4 * s : 0,
+                      decoration: const BoxDecoration(
+                        color: btnSurface,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              child: Column(
-                children: [
-                  fade(
-                    SizedBox(
-                      height: 48 * s,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          SizedBox(width: 44 * s),
-                          Expanded(
-                            child: Column(
+            );
+
+            body = Stack(
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    20 * s,
+                    safe.top + 14 * s,
+                    20 * s,
+                    14 * s + safe.bottom,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      fade(
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            ExpressiveCircleButton(
+                              size: 42 * s,
+                              pressedRadius: 14 * s,
+                              surfaceColor: btnSurface,
+                              onTap: () {
+                                AppHaptics.light();
+                                ref
+                                    .read(playerCollapseTriggerProvider.notifier)
+                                    .bump();
+                              },
+                              child: PlayerControlIcon(
+                                Icons.keyboard_arrow_down_rounded,
+                                color: btnInk,
+                                size: 22 * s,
+                              ),
+                            ),
+                            Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  l10n.nowPlaying.toUpperCase(),
-                                  style: TextStyle(
-                                    fontSize: 11 * s,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.12 * 11 * s,
-                                    color: Colors.white.withValues(alpha: 0.6),
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    AppHaptics.selection();
+                                    _showPillToast('Sleep timer');
+                                    showSleepTimerBottomSheet(context, ref);
+                                  },
+                                  child: SizedBox(
+                                    width: 38 * s,
+                                    height: 38 * s,
+                                    child: PlayerControlIcon(
+                                      Icons.nightlight_round,
+                                      color: btnSurface,
+                                      size: 21 * s,
+                                    ),
                                   ),
                                 ),
-                                Text(
-                                  subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13 * s,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white.withValues(alpha: 0.88),
+                                SizedBox(width: 8 * s),
+                                ExpressiveCircleButton(
+                                  size: 42 * s,
+                                  pressedRadius: 14 * s,
+                                  surfaceColor: btnSurface,
+                                  onTap: () {
+                                    AppHaptics.selection();
+                                    _showPillToast('Add to playlist');
+                                    showAddToPlaylistSheet(context, [song]);
+                                  },
+                                  child: PlayerControlIcon(
+                                    Icons.playlist_add_rounded,
+                                    color: btnInk,
+                                    size: 21 * s,
+                                  ),
+                                ),
+                                SizedBox(width: 8 * s),
+                                ExpressiveCircleButton(
+                                  size: 42 * s,
+                                  pressedRadius: 14 * s,
+                                  surfaceColor: btnSurface,
+                                  onTap: () {
+                                    AppHaptics.medium();
+                                    widget.onShowQueue();
+                                  },
+                                  child: PlayerControlIcon(
+                                    Icons.queue_music_rounded,
+                                    color: btnInk,
+                                    size: 21 * s,
                                   ),
                                 ),
                               ],
                             ),
-                          ),
-                          chevronBtn(),
-                        ],
-                      ),
-                    ),
-                    FluidSectionMotion.topBar,
-                  ),
-                  SizedBox(height: 22 * s),
-                  AnimatedContainer(
-                    duration: AppDurations.medium3,
-                    curve: AppCurves.standard,
-                    width: artSide,
-                    height: artSide,
-                    child: _reportArt(
-                      _artGestures(
-                        _hero(
-                          CounterSpinningCloverArt(
-                            key: ValueKey(shape),
-                            playing: isPlaying,
-                            shape: shape,
-                            child: _artImage(swipe: true),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: 22 * s),
-                  GestureDetector(
-                    onTap: widget.onShowSongInfo,
-                    child: Column(
-                      children: [
-                        Text(
-                          song.title,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'Stack Sans Text',
-                            fontSize: (hasLyrics ? 24 : 32) * s,
-                            fontWeight: FontWeight.w800,
-                            height: 1.05,
-                            letterSpacing: -0.03 * 32 * s,
-                            color: Colors.white,
-                          ),
-                        ),
-                        SizedBox(height: 8 * s),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                artistAlbumLabel(song, l10n, showAlbum: false),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 17 * s,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white.withValues(alpha: 0.62),
-                                ),
-                              ),
-                            ),
-                            if (showBadge) ...[
-                              SizedBox(width: 10 * s),
-                              GestureDetector(
-                                onTap: () =>
-                                    showQualityDetailsSheet(context, song),
-                                child: Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.s9 * s,
-                                    vertical: AppSpacing.s4 * s,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: c.container,
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.full,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    badgeText,
-                                    style: TextStyle(
-                                      fontSize: 10 * s,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.06 * 10 * s,
-                                      color: c.on,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
                           ],
                         ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: AnimatedSwitcher(
-                      duration: AppDurations.medium2,
-                      switchInCurve: AppCurves.standard,
-                      switchOutCurve: AppCurves.exit,
-                      layoutBuilder: (current, previous) => Stack(
-                        fit: StackFit.expand,
-                        children: [...previous, ?current],
+                        FluidSectionMotion.topBar,
                       ),
-                      child: hasLyrics
-                          ? Padding(
-                              key: const ValueKey('clover_lyrics'),
-                              padding: EdgeInsets.only(top: AppSpacing.s14 * s),
-                              child: fade(
-                                _lyricsBlock(s),
-                                FluidSectionMotion.songInfo,
-                              ),
-                            )
-                          : const SizedBox.shrink(
-                              key: ValueKey('clover_empty'),
-                            ),
-                    ),
-                  ),
-                  fade(
-                    _seekHero(
-                      M3GappedSeekRow(
-                        scale: s,
-                        activeColor: c.primary,
-                        barHeight: 12,
-                        thumbHeight: 30,
-                        showStopDot: false,
-                        inlineTimes: true,
-                      ),
-                    ),
-                    FluidSectionMotion.seekBar,
-                  ),
-                  SizedBox(height: 20 * s),
-                  fade(
-                    Container(
-                      height: 84 * s,
-                      padding: EdgeInsets.all(AppSpacing.s6 * s),
-                      decoration: BoxDecoration(
-                        color: c.container,
-                        borderRadius: BorderRadius.circular(42 * s),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          shuffleBtn(
-                            width: 50,
-                            height: 72,
-                            capsule: true,
-                            fg: isShuffle ? c.primary : c.on,
-                          ),
-                          iconBtn(
-                            icon: Icons.skip_previous_rounded,
-                            width: 58,
-                            height: 72,
-                            iconSize: 26,
-                            bg: Colors.white.withValues(alpha: 0.10),
-                            fg: Colors.white,
-                            radius: BorderRadius.horizontal(
-                              left: Radius.circular(36 * s),
-                              right: Radius.circular(12 * s),
-                            ),
-                            onTap: () {
-                              AppHaptics.light();
-                              _afterThisFrame(_playback.skipPrevious);
-                            },
-                          ),
-                          SizedBox(width: 4 * s),
-                          GestureDetector(
-                            onTap: () {
-                              AppHaptics.medium();
-                              _playback.togglePlay();
-                            },
-                            child: AnimatedContainer(
-                              duration: AppDurations.medium1,
-                              curve: AppCurves.standard,
-                              width: 92 * s,
-                              height: 72 * s,
-                              decoration: BoxDecoration(
-                                color: c.primary,
-                                borderRadius: BorderRadius.circular(
-                                  (isPlaying ? 22 : 36) * s,
+                      SizedBox(height: (hasLyrics ? 10 : 18) * s),
+                      Center(
+                        child: AnimatedContainer(
+                          duration: AppDurations.medium3,
+                          curve: AppCurves.standard,
+                          width: artSide,
+                          height: artSide,
+                          child: _reportArt(
+                            _artGestures(
+                              _hero(
+                                _wrapVisualizer(
+                                  Cookie12SpinningArt(
+                                    playing: isPlaying,
+                                    child: _artImage(swipe: true),
+                                  ),
+                                  frontClipper: const Cookie12Clipper(),
                                 ),
                               ),
-                              child: PlayerControlIcon(
-                                isPlaying
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
-                                size: 32 * s,
-                                color: c.onPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: (hasLyrics ? 12 : 20) * s),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 4 * s),
+                        child: GestureDetector(
+                          onTap: widget.onShowSongInfo,
+                          child: AnimatedSwitcher(
+                            duration: AppDurations.medium1,
+                            switchInCurve: AppCurves.standard,
+                            switchOutCurve: AppCurves.exit,
+                            child: Column(
+                              key: ValueKey(song.id),
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  song.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: 'Playfair Display',
+                                    fontStyle: FontStyle.italic,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: (hasLyrics ? 24 : 35) * s,
+                                    height: 1.1,
+                                    letterSpacing: -0.35 * s,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                                SizedBox(height: 8 * s),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        artistAlbumLabel(
+                                          song,
+                                          l10n,
+                                          showAlbum: false,
+                                        ).toUpperCase(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'JetBrains Mono',
+                                          fontSize: 12 * s,
+                                          letterSpacing: 1.3 * s,
+                                          color: textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                    if (showBadge) ...[
+                                      SizedBox(width: 8 * s),
+                                      GestureDetector(
+                                        onTap: () => showQualityDetailsSheet(
+                                          context,
+                                          song,
+                                        ),
+                                        child: Container(
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: AppSpacing.s9 * s,
+                                            vertical: AppSpacing.s4 * s,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: c.container,
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadius.full,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            badgeText,
+                                            style: TextStyle(
+                                              fontSize: 10 * s,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: 0.6 * s,
+                                              color: c.on,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: AppDurations.medium2,
+                          switchInCurve: AppCurves.standard,
+                          switchOutCurve: AppCurves.exit,
+                          layoutBuilder: (current, previous) => Stack(
+                            fit: StackFit.expand,
+                            children: [...previous, ?current],
+                          ),
+                          child: hasLyrics
+                              ? Padding(
+                                  key: const ValueKey('clover_lyrics'),
+                                  padding: EdgeInsets.only(
+                                    top: AppSpacing.s10 * s,
+                                  ),
+                                  child: Stack(
+                                    children: [
+                                      fade(
+                                        _lyricsBlock(s),
+                                        FluidSectionMotion.songInfo,
+                                      ),
+                                      Positioned(
+                                        top: 0,
+                                        right: 0,
+                                        child: GestureDetector(
+                                          onTap: () {
+                                            AppHaptics.selection();
+                                            _setLyricsAsSheet(true);
+                                            ref
+                                                .read(settingsProvider.notifier)
+                                                .updatePlayerLyricLine(false);
+                                            _openM3CloverLyricsSheet(s);
+                                          },
+                                          child: Container(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: 10 * s,
+                                              vertical: 5 * s,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.12,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              border: Border.all(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.16,
+                                                ),
+                                              ),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.open_in_new_rounded,
+                                                  size: 12 * s,
+                                                  color: btnSurface,
+                                                ),
+                                                SizedBox(width: 4 * s),
+                                                Text(
+                                                  'Sheet',
+                                                  style: TextStyle(
+                                                    fontFamily:
+                                                        'JetBrains Mono',
+                                                    fontSize: 10.5 * s,
+                                                    color: btnSurface,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : const SizedBox.shrink(
+                                  key: ValueKey('clover_empty'),
+                                ),
+                        ),
+                      ),
+                      fade(
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ExpressiveSplitPlayPill(
+                                    playing: isPlaying,
+                                    pauseLabel: l10n.pause,
+                                    playLabel: l10n.play,
+                                    scale: s,
+                                    surfaceColor: btnSurface,
+                                    inkColor: btnInk,
+                                    onTap: () {
+                                      AppHaptics.medium();
+                                      _playback.togglePlay();
+                                    },
+                                  ),
+                                ),
+                                SizedBox(width: 12 * s),
+                                ExpressiveCircleButton(
+                                  size: 80 * s,
+                                  pressedRadius: 24 * s,
+                                  surfaceColor: btnSurface,
+                                  onTap: () {
+                                    AppHaptics.light();
+                                    _afterThisFrame(_playback.skipNext);
+                                  },
+                                  child: PlayerControlIcon(
+                                    Icons.skip_next_rounded,
+                                    size: 28 * s,
+                                    color: btnInk,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            SizedBox(height: 12 * s),
+                            Row(
+                              children: [
+                                ExpressiveCircleButton(
+                                  size: 80 * s,
+                                  pressedRadius: 24 * s,
+                                  surfaceColor: btnSurface,
+                                  onTap: () {
+                                    AppHaptics.light();
+                                    _afterThisFrame(_playback.skipPrevious);
+                                  },
+                                  child: PlayerControlIcon(
+                                    Icons.skip_previous_rounded,
+                                    size: 28 * s,
+                                    color: btnInk,
+                                  ),
+                                ),
+                                SizedBox(width: 16 * s),
+                                Expanded(
+                                  child: _seekHero(
+                                    ExpressiveThinSeekRow(
+                                      scale: s,
+                                      activeColor: btnSurface,
+                                      timeColor: textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        FluidSectionMotion.transportRow,
+                      ),
+                      SizedBox(height: 12 * s),
+                      fade(
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            LikeCelebrationSlot(
+                              isLiked: isStarred,
+                              starSize: 22 * s,
+                              starColor: Colors.white,
+                              unlikedColor: btnSurface.withValues(alpha: 0.90),
+                              onToggle: _playback.toggleFavorite,
+                              child: actionDotBtn(
+                                icon: isStarred
+                                    ? Icons.star_rounded
+                                    : Icons.star_outline_rounded,
+                                active: isStarred,
+                                activeColor: Colors.white,
+                                onTap: () {
+                                  AppHaptics.selection();
+                                  _showPillToast(
+                                    isStarred
+                                        ? 'Removed from Liked'
+                                        : 'Added to Liked',
+                                  );
+                                  _playback.toggleFavorite();
+                                },
                               ),
                             ),
-                          ),
-                          SizedBox(width: 4 * s),
-                          iconBtn(
-                            icon: Icons.skip_next_rounded,
-                            width: 58,
-                            height: 72,
-                            iconSize: 26,
-                            bg: Colors.white.withValues(alpha: 0.10),
-                            fg: Colors.white,
-                            radius: BorderRadius.horizontal(
-                              left: Radius.circular(12 * s),
-                              right: Radius.circular(36 * s),
+                            actionDotBtn(
+                              icon: Icons.smartphone_rounded,
+                              active: false,
+                              onTap: () {
+                                AppHaptics.light();
+                                _showPillToast('Player options');
+                                widget.onShowOptions();
+                              },
                             ),
-                            onTap: () {
-                              AppHaptics.light();
-                              _afterThisFrame(_playback.skipNext);
-                            },
+                            actionDotBtn(
+                              icon: Icons.shuffle_rounded,
+                              active: isShuffle,
+                              onTap: () {
+                                AppHaptics.selection();
+                                _showPillToast(
+                                  isShuffle ? 'Shuffle Off' : 'Shuffle On',
+                                );
+                                _playback.toggleShuffle();
+                              },
+                            ),
+                            actionDotBtn(
+                              icon: repeat == RepeatMode.one
+                                  ? Icons.repeat_one_rounded
+                                  : Icons.repeat_rounded,
+                              active: repeat != RepeatMode.off,
+                              onTap: () {
+                                AppHaptics.selection();
+                                final nextLabel = switch (repeat) {
+                                  RepeatMode.off => 'Repeat All',
+                                  RepeatMode.all => 'Repeat One',
+                                  RepeatMode.one => 'Repeat Off',
+                                };
+                                _showPillToast(nextLabel);
+                                _playback.nextRepeatMode();
+                              },
+                            ),
+                            actionDotBtn(
+                              icon: Icons.chat_bubble_outline_rounded,
+                              active: _lyricsAsSheet ? false : lyricsOn,
+                              onTap: () {
+                                AppHaptics.selection();
+                                if (_lyricsAsSheet) {
+                                  _openM3CloverLyricsSheet(s);
+                                } else {
+                                  _showPillToast(
+                                    lyricsOn ? 'Lyrics Hidden' : 'Inline Lyrics',
+                                  );
+                                  ref
+                                      .read(settingsProvider.notifier)
+                                      .updatePlayerLyricLine(!lyricsOn);
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                        FluidSectionMotion.utilityRow,
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  top: safe.top + 64 * s,
+                  left: 24 * s,
+                  right: 24 * s,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: AnimatedSwitcher(
+                        duration: Motion.reducedOf(context)
+                            ? Duration.zero
+                            : AppDurations.short4,
+                        switchInCurve: AppCurves.overshoot,
+                        switchOutCurve: AppCurves.exit,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, -0.35),
+                              end: Offset.zero,
+                            ).animate(anim),
+                            child: child,
                           ),
-                          repeatBtn(
-                            width: 50,
-                            height: 72,
-                            capsule: true,
-                            fg: repeat != RepeatMode.off ? c.primary : c.on,
-                          ),
-                        ],
+                        ),
+                        child: _pillToast == null
+                            ? const SizedBox.shrink()
+                            : Container(
+                                key: ValueKey(_pillToast),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 16 * s,
+                                  vertical: 8 * s,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xEB181816),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.12),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                      blurRadius: 16 * s,
+                                      offset: Offset(0, 4 * s),
+                                    ),
+                                  ],
+                                ),
+                                child: Text(
+                                  _pillToast!,
+                                  style: TextStyle(
+                                    fontFamily: 'JetBrains Mono',
+                                    fontSize: 11.5 * s,
+                                    letterSpacing: 0.4 * s,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                              ),
                       ),
                     ),
-                    FluidSectionMotion.transportRow,
                   ),
-                  SizedBox(height: 16 * s),
-                  fade(
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [starBtn(), lyricsCircleBtn(), queueBtn()],
-                    ),
-                    FluidSectionMotion.utilityRow,
-                  ),
-                ],
-              ),
+                ),
+              ],
             );
 
           case PlayerLayoutStyle.m3burst:
@@ -1891,11 +2240,17 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                         child: _reportArt(
                                           _artGestures(
                                             _hero(
-                                              ClipPath(
-                                                clipper: ExpressiveShapeClipper(
-                                                  shape,
+                                              _wrapVisualizer(
+                                                ClipPath(
+                                                  clipper: ExpressiveShapeClipper(
+                                                    shape,
+                                                  ),
+                                                  child: _artImage(swipe: true),
                                                 ),
-                                                child: _artImage(swipe: true),
+                                                frontClipper:
+                                                    ExpressiveShapeClipper(
+                                                      shape,
+                                                    ),
                                               ),
                                             ),
                                           ),
@@ -2194,16 +2549,24 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                                 duration: const Duration(
                                                   milliseconds: 320,
                                                 ),
-                                                child: ClipPath(
-                                                  key: ValueKey((
-                                                    song.id,
-                                                    shape,
-                                                  )),
-                                                  clipper:
+                                                child: _wrapVisualizer(
+                                                  ClipPath(
+                                                    key: ValueKey((
+                                                      song.id,
+                                                      shape,
+                                                    )),
+                                                    clipper:
+                                                        ExpressiveShapeClipper(
+                                                      shape,
+                                                    ),
+                                                    child: _artImage(
+                                                      swipe: true,
+                                                    ),
+                                                  ),
+                                                  frontClipper:
                                                       ExpressiveShapeClipper(
-                                                        shape,
-                                                      ),
-                                                  child: _artImage(swipe: true),
+                                                    shape,
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -2516,21 +2879,24 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
       child: _reportArt(
         _artGestures(
           _hero(
-            DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(5 * s),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    offset: Offset(0, 40 * s),
-                    blurRadius: 35 * s,
-                  ),
-                ],
+            _wrapVisualizer(
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(5 * s),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.2),
+                      offset: Offset(0, 40 * s),
+                      blurRadius: 35 * s,
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(5 * s),
+                  child: _artImage(swipe: true),
+                ),
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(5 * s),
-                child: _artImage(swipe: true),
-              ),
+              borderRadius: 5 * s,
             ),
           ),
         ),
@@ -2572,6 +2938,24 @@ mixin _StyledArt<T extends ConsumerStatefulWidget>
   // offset as a fraction of the art width, <0 toward next. A notifier, so
   // drag frames repaint only the covers, never the layout.
   final ValueNotifier<double> _artSwipe = ValueNotifier(0);
+
+  Widget _wrapVisualizer(
+    Widget child, {
+    double borderRadius = 12,
+    BorderRadius? borderRadiusGeometry,
+    CustomClipper<Path>? frontClipper,
+    bool isCircle = false,
+    double fadeHeight = 0,
+  }) => ArtworkVisualizer(
+    fadeHeight: fadeHeight,
+    artPath: _song.artPath,
+    borderRadius: borderRadius,
+    borderRadiusGeometry: borderRadiusGeometry,
+    frontClipper: frontClipper,
+    isCircle: isCircle,
+    playerStyle: _style.name,
+    child: child,
+  );
   late final AnimationController _artSnap = AnimationController.unbounded(
     vsync: this,
   )..addListener(() => _artSwipe.value = _artSnap.value);
@@ -2688,7 +3072,7 @@ mixin _StyledArt<T extends ConsumerStatefulWidget>
   Widget _artGestures(Widget child) => LayoutBuilder(
     // The art's own width decides the side, not the whole layout's.
     builder: (context, box) => GestureDetector(
-      onTap: _onShowLyrics,
+      onTap: () => visualizerCoverTap(ref, _onShowLyrics),
       onDoubleTapDown: (details) {
         final left = details.localPosition.dx < box.maxWidth / 2;
         AppHaptics.light();
@@ -3224,7 +3608,16 @@ class _ExtrasMenuState extends ConsumerState<_ExtrasMenu>
 
   // Item centres from the chevron's, in design units (Figma: 50, 99, 148,
   // 197, 246, 295 above the close button).
-  static const List<double> _offsets = [50, 99, 148, 197, 246, 295];
+  static const List<double> _offsets = [
+    50,
+    99,
+    148,
+    197,
+    246,
+    295,
+    344,
+    393,
+  ];
 
   @override
   void didUpdateWidget(_ExtrasMenu old) {
@@ -3322,6 +3715,24 @@ class _ExtrasMenuState extends ConsumerState<_ExtrasMenu>
             },
           ),
           (
+            label: 'Lyrics Sheet',
+            icon: PlayerControlIcon(
+              Icons.chat_bubble_outline_rounded,
+              color: Colors.white,
+              size: 16 * s,
+            ),
+            onTap: () {
+              AppHaptics.light();
+              widget.onClose();
+              showM3CloverLyricsPopupSheet(
+                context,
+                scale: s,
+                onOpenFullLyrics: widget.onShowLyrics,
+              );
+            },
+            onLongPress: null,
+          ),
+          (
             label: l10n.playerStyle,
             icon: PlayerControlIcon(
               Icons.style_outlined,
@@ -3332,6 +3743,26 @@ class _ExtrasMenuState extends ConsumerState<_ExtrasMenu>
               AppHaptics.light();
               widget.onClose();
               openPlayerStylePicker(context);
+            },
+            onLongPress: null,
+          ),
+          (
+            label: '${l10n.nowPlaying} ${l10n.settings}',
+            icon: PlayerControlIcon(
+              Icons.tune_rounded,
+              color: Colors.white,
+              size: 16 * s,
+            ),
+            onTap: () {
+              AppHaptics.light();
+              final currentStyle = ref.read(settingsProvider).playerStyle;
+              widget.onClose();
+              showSettingsCategorySheet(
+                context,
+                categoryId: 'now_playing',
+                title: l10n.nowPlaying,
+                playerStyleOverride: currentStyle,
+              );
             },
             onLongPress: null,
           ),
@@ -4244,20 +4675,18 @@ class _ArcSeekBarState extends ConsumerState<_ArcSeekBar>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          RepaintBoundary(
-            child: CustomPaint(
-              painter: _ArcPainter(
-                color: ref.watch(_fullAccentColorProvider),
+          _ArcBar(
+              fraction: f,
+              dragging: dragFraction != null,
+              scale: s,
+              arc: SeekArc(
                 center: _center,
                 rx: widget.rx * sx,
                 ry: widget.ry * s,
-                stroke: 6.5 * s,
-                fraction: f,
                 startDeg: widget.startDeg,
                 endDeg: widget.endDeg,
               ),
             ),
-          ),
           label(UiUtils.formatPlaybackDuration(shown), widget.leftLabel, 40.05),
           label(
             UiUtils.formatTotalOrRemaining(
@@ -4271,6 +4700,60 @@ class _ArcSeekBarState extends ConsumerState<_ArcSeekBar>
             -40.6,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The bar along a curve: the plain arc (swelling with the beat while Wave
+/// styles are on), or the picked design bent to it.
+class _ArcBar extends ConsumerWidget {
+  final double fraction;
+  final bool dragging;
+  final double scale;
+  final SeekArc arc;
+
+  const _ArcBar({
+    required this.fraction,
+    required this.dragging,
+    required this.scale,
+    required this.arc,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final style = ref.watch(
+      settingsProvider.select(ProgressBarStyle.fromSettings),
+    );
+    final color = ref.watch(_fullAccentColorProvider);
+    if (style.hasCustomDesign) {
+      return StyledSeekTrack.curved(
+        design: style.design,
+        fraction: fraction,
+        isPlaying: ref.watch(playbackProvider.select((p) => p.isPlaying)),
+        activeColor: color,
+        inactiveOpacity: style.inactiveOpacity,
+        scale: scale,
+        arc: arc,
+        dragging: dragging,
+      );
+    }
+    return RepaintBoundary(
+      child: BeatBuilder(
+        enabled: style.wave,
+        builder: (context, beat) => CustomPaint(
+          size: Size.infinite,
+          painter: _ArcPainter(
+            color: color,
+            center: arc.center,
+            rx: arc.rx,
+            ry: arc.ry,
+            stroke: 6.5 * scale * (1 + 0.4 * beat),
+            fraction: fraction,
+            startDeg: arc.startDeg,
+            endDeg: arc.endDeg,
+          ),
+        ),
       ),
     );
   }
@@ -4330,6 +4813,7 @@ class _ArcPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ArcPainter old) =>
       old.fraction != fraction ||
+      old.stroke != stroke ||
       old.color != color ||
       old.center != center ||
       old.rx != rx ||
@@ -4358,6 +4842,11 @@ class _LinearSeekRowState extends ConsumerState<_LinearSeekRow>
         dragFraction ??
         (ms <= 0 ? 0.0 : (position.inMilliseconds / ms).clamp(0.0, 1.0));
     final shown = dragFraction != null ? duration * dragFraction! : position;
+    final pbStyle = ref.watch(
+      settingsProvider.select(ProgressBarStyle.fromSettings),
+    );
+    final isPlaying = ref.watch(playbackProvider.select((p) => p.isPlaying));
+    final activeColor = ref.watch(_fullAccentColorProvider);
 
     return Row(
       children: [
@@ -4366,7 +4855,21 @@ class _LinearSeekRowState extends ConsumerState<_LinearSeekRow>
           child: _timeText(UiUtils.formatPlaybackDuration(shown), s),
         ),
         Expanded(
-          child: LayoutBuilder(
+          child: pbStyle.hasCustomDesign
+              ? StyledSeekTrack(
+                  design: pbStyle.design,
+                  fraction: f,
+                  isPlaying: isPlaying,
+                  activeColor: activeColor,
+                  inactiveOpacity: pbStyle.inactiveOpacity,
+                  height: 32 * s,
+                  scale: s,
+                  onTapSeek: tapSeek,
+                  onScrubStart: scrubStart,
+                  onScrubUpdate: scrubUpdate,
+                  onScrubEnd: scrubEnd,
+                )
+              : LayoutBuilder(
             builder: (context, box) {
               double at(Offset p) => (p.dx / box.maxWidth).clamp(0.0, 1.0);
               return GestureDetector(
@@ -4377,7 +4880,11 @@ class _LinearSeekRowState extends ConsumerState<_LinearSeekRow>
                 onHorizontalDragEnd: (_) => scrubEnd(),
                 onHorizontalDragCancel: scrubEnd,
                 child: Center(
-                  child: Container(
+                  child: BeatBuilder(
+                    enabled: pbStyle.wave,
+                    builder: (context, beat) => Transform.scale(
+                      scaleY: 1 + 0.4 * beat,
+                      child: Container(
                     height: widget.barHeight * s,
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.15),
@@ -4396,6 +4903,8 @@ class _LinearSeekRowState extends ConsumerState<_LinearSeekRow>
                           ),
                         ),
                       ),
+                    ),
+                  ),
                     ),
                   ),
                 ),
@@ -4962,7 +5471,28 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
     // Not reported to playerArtworkRectProvider: the landscape rect is
     // analytic (styledLandscapeArtRect) and a reported one would leak into
     // the portrait morph after rotating back.
-    return _artGestures(_hero(content));
+    final Widget wrapped = switch (style) {
+      PlayerLayoutStyle.arc => _wrapVisualizer(
+        content,
+        borderRadiusGeometry: BorderRadius.horizontal(
+          right: Radius.circular(200 * s),
+        ),
+      ),
+      PlayerLayoutStyle.fullbleed => _wrapVisualizer(content, borderRadius: 0),
+      PlayerLayoutStyle.disc => _wrapVisualizer(content, isCircle: true),
+      PlayerLayoutStyle.asymmetric => _wrapVisualizer(
+        content,
+        borderRadiusGeometry: BorderRadius.only(
+          bottomRight: Radius.circular(40 * s),
+        ),
+      ),
+      PlayerLayoutStyle.capsule => _wrapVisualizer(
+        content,
+        borderRadius: 102 * s * artScale,
+      ),
+      _ => _wrapVisualizer(content, borderRadius: 5 * s),
+    };
+    return _artGestures(_hero(wrapped));
   }
 
   Widget _buildM3ExpressiveLandscapeLayout(
@@ -5035,27 +5565,34 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
 
         Widget buildArt() {
           if (style == PlayerLayoutStyle.m3scallop) {
-            return ClipPath(
-              clipper: const ScallopEdgeClipper(),
-              child: _artImage(swipe: true),
+            return _wrapVisualizer(
+              ClipPath(
+                clipper: const ScallopEdgeClipper(),
+                child: _artImage(swipe: true),
+              ),
+              frontClipper: const ScallopEdgeClipper(),
             );
           }
           if (style == PlayerLayoutStyle.m3clover) {
-            return CounterSpinningCloverArt(
-              key: ValueKey(shape),
-              playing: isPlaying,
-              shape: shape,
-              child: _artImage(swipe: true),
+            return _wrapVisualizer(
+              Cookie12SpinningArt(
+                playing: isPlaying,
+                child: _artImage(swipe: true),
+              ),
+              frontClipper: const Cookie12Clipper(),
             );
           }
           final artShape = shape;
-          return AnimatedSwitcher(
-            duration: AppDurations.medium2,
-            child: ClipPath(
-              key: ValueKey((song.id, artShape)),
-              clipper: ExpressiveShapeClipper(artShape),
-              child: _artImage(swipe: true),
+          return _wrapVisualizer(
+            AnimatedSwitcher(
+              duration: AppDurations.medium2,
+              child: ClipPath(
+                key: ValueKey((song.id, artShape)),
+                clipper: ExpressiveShapeClipper(artShape),
+                child: _artImage(swipe: true),
+              ),
             ),
+            frontClipper: ExpressiveShapeClipper(artShape),
           );
         }
 
@@ -5163,7 +5700,14 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      _artGestures(_hero(_artImage(swipe: true))),
+                      _artGestures(
+                        _hero(
+                          _wrapVisualizer(
+                            _artImage(swipe: true),
+                            frontClipper: const ScallopEdgeClipper(),
+                          ),
+                        ),
+                      ),
                       if (ref.watch(
                         settingsProvider.select((s) => s.showQualityBadge),
                       ))
@@ -5941,18 +6485,16 @@ class _LandscapeArcSeekBarState extends ConsumerState<_LandscapeArcSeekBar>
           fit: StackFit.expand,
           clipBehavior: Clip.none,
           children: [
-            RepaintBoundary(
-              child: CustomPaint(
-                painter: _ArcPainter(
-                  color: ref.watch(_fullAccentColorProvider),
-                  center: c,
-                  rx: _rx * s,
-                  ry: _ry * s,
-                  stroke: 6.5 * s,
-                  fraction: f,
-                  startDeg: _startDeg,
-                  endDeg: _endDeg,
-                ),
+            _ArcBar(
+              fraction: f,
+              dragging: dragFraction != null,
+              scale: s,
+              arc: SeekArc(
+                center: c,
+                rx: _rx * s,
+                ry: _ry * s,
+                startDeg: _startDeg,
+                endDeg: _endDeg,
               ),
             ),
             label(
@@ -6090,20 +6632,18 @@ class _LyricsArcControlsState extends ConsumerState<LyricsArcControls>
                         scrubUpdate(fractionAt(d.localPosition)),
                     onHorizontalDragEnd: (_) => scrubEnd(),
                     onHorizontalDragCancel: scrubEnd,
-                    child: RepaintBoundary(
-                      child: CustomPaint(
-                        painter: _ArcPainter(
-                          color: ref.watch(_fullAccentColorProvider),
-                          center: center,
-                          rx: _rx * s,
-                          ry: _ry * s,
-                          stroke: 6.5 * s,
-                          fraction: f,
-                          startDeg: _startDeg,
-                          endDeg: _endDeg,
-                        ),
-                      ),
-                    ),
+                    child: _ArcBar(
+              fraction: f,
+              dragging: dragFraction != null,
+              scale: s,
+              arc: SeekArc(
+                center: center,
+                rx: _rx * s,
+                ry: _ry * s,
+                startDeg: _startDeg,
+                endDeg: _endDeg,
+              ),
+            ),
                   ),
                 ),
               ),
@@ -6173,6 +6713,300 @@ class _LyricsArcControlsState extends ConsumerState<LyricsArcControls>
           ),
         );
       },
+    );
+  }
+}
+
+/// Opens the M3 Clover style pop-up synced lyrics sheet from any player style
+/// or song menu, with a header toggle to switch to inline lyrics.
+void showM3CloverLyricsPopupSheet(
+  BuildContext context, {
+  double scale = 1.0,
+  VoidCallback? onSwitchToInline,
+  VoidCallback? onOpenFullLyrics,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black54,
+    builder: (sheetCtx) => _M3CloverLyricsPopupSheet(
+      scale: scale,
+      onSwitchToInline: () {
+        Navigator.of(sheetCtx).pop();
+        if (onSwitchToInline != null) {
+          onSwitchToInline();
+        } else {
+          LocalJsonStore.write('m3clover_lyrics_sheet_v1', false);
+        }
+      },
+      onOpenFullLyrics: () {
+        Navigator.of(sheetCtx).pop();
+        onOpenFullLyrics?.call();
+      },
+      useProviderFallbackForInline: onSwitchToInline == null,
+    ),
+  );
+}
+
+/// Webview-style dark rounded-top Lyrics pop-up sheet for M3 Clover, with a
+/// header toggle to switch between Pop-up Sheet and Inline lyrics view.
+class _M3CloverLyricsPopupSheet extends ConsumerStatefulWidget {
+  final double scale;
+  final VoidCallback onSwitchToInline;
+  final VoidCallback onOpenFullLyrics;
+  final bool useProviderFallbackForInline;
+
+  const _M3CloverLyricsPopupSheet({
+    required this.scale,
+    required this.onSwitchToInline,
+    required this.onOpenFullLyrics,
+    this.useProviderFallbackForInline = false,
+  });
+
+  @override
+  ConsumerState<_M3CloverLyricsPopupSheet> createState() =>
+      _M3CloverLyricsPopupSheetState();
+}
+
+class _M3CloverLyricsPopupSheetState
+    extends ConsumerState<_M3CloverLyricsPopupSheet> {
+  final ScrollController _scroll = ScrollController();
+  final Map<int, GlobalKey> _lineKeys = {};
+  int _lastFollowed = -1;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _scrollToActive(int index) {
+    if (index == _lastFollowed || index < 0) return;
+    _lastFollowed = index;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _lineKeys[index]?.currentContext;
+      if (!mounted || ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.4,
+        duration: AppDurations.medium3,
+        curve: AppCurves.standard,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.scale;
+    final l10n = AppLocalizations.of(context)!;
+    final (:lines, :synced) = ref.watch(_playerLyricsProvider);
+    final activeIdx = synced
+        ? ref.watch(
+            playbackProvider.select((p) => lyricLineIndexAt(lines, p.position)),
+          )
+        : -1;
+    if (synced && activeIdx >= 0) {
+      _scrollToActive(activeIdx);
+    }
+
+    final maxH = MediaQuery.sizeOf(context).height * 0.76;
+    final bottomPad = MediaQuery.paddingOf(context).bottom;
+
+    return Container(
+      constraints: BoxConstraints(maxHeight: maxH),
+      decoration: BoxDecoration(
+        color: const Color(0xFF232320),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28 * s)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: 36,
+            offset: const Offset(0, -10),
+          ),
+        ],
+      ),
+      padding: EdgeInsets.fromLTRB(20 * s, 12 * s, 20 * s, 20 * s + bottomPad),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 38 * s,
+            height: 4 * s,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          SizedBox(height: 14 * s),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.lyrics,
+                  style: TextStyle(
+                    fontFamily: 'Playfair Display',
+                    fontStyle: FontStyle.italic,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 22 * s,
+                    color: const Color(0xFFF5F5F2),
+                  ),
+                ),
+              ),
+              Container(
+                padding: EdgeInsets.all(3 * s),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 10 * s,
+                        vertical: 5 * s,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0F0EE),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Sheet',
+                        style: TextStyle(
+                          fontFamily: 'JetBrains Mono',
+                          fontSize: 10.5 * s,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF222220),
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () {
+                        AppHaptics.selection();
+                        if (widget.useProviderFallbackForInline) {
+                          ref
+                              .read(settingsProvider.notifier)
+                              .updatePlayerLyricLine(true);
+                        }
+                        widget.onSwitchToInline();
+                      },
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 10 * s,
+                          vertical: 5 * s,
+                        ),
+                        child: Text(
+                          'Inline',
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 10.5 * s,
+                            color: Colors.white.withValues(alpha: 0.72),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: 8 * s),
+              GestureDetector(
+                onTap: () => Navigator.of(context).pop(),
+                child: Container(
+                  width: 32 * s,
+                  height: 32 * s,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.10),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 16 * s,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 14 * s),
+          Flexible(
+            child: lines.isEmpty
+                ? Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32 * s),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          l10n.noLyrics,
+                          style: TextStyle(
+                            fontFamily: 'JetBrains Mono',
+                            fontSize: 12 * s,
+                            color: Colors.white.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        SizedBox(height: 12 * s),
+                        TextButton(
+                          onPressed: widget.onOpenFullLyrics,
+                          child: Text(
+                            l10n.lyrics,
+                            style: const TextStyle(color: Color(0xFFF0F0EE)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.builder(
+                    controller: _scroll,
+                    shrinkWrap: true,
+                    itemCount: lines.length,
+                    itemBuilder: (context, i) {
+                      final line = lines[i];
+                      final isActive = i == activeIdx;
+                      final key = _lineKeys.putIfAbsent(i, GlobalKey.new);
+                      return GestureDetector(
+                        key: key,
+                        onTap: synced
+                            ? () {
+                                AppHaptics.selection();
+                                ref
+                                    .read(playbackProvider.notifier)
+                                    .seek(line.startTime);
+                              }
+                            : null,
+                        child: AnimatedContainer(
+                          duration: AppDurations.short4,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 10 * s,
+                            vertical: 8 * s,
+                          ),
+                          margin: EdgeInsets.only(bottom: 4 * s),
+                          decoration: BoxDecoration(
+                            color: isActive
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12 * s),
+                          ),
+                          child: Text(
+                            line.text.isEmpty ? '♪' : line.text,
+                            style: TextStyle(
+                              fontSize: (isActive ? 19 : 16.5) * s,
+                              fontWeight: isActive
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              height: 1.4,
+                              color: isActive
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.44),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

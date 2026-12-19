@@ -160,6 +160,28 @@ extension _SettingsSearch on _SettingsViewState {
             '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
         widget: const NavbarStyleTile(),
       ),
+      SettingsSearchItem(
+        title: l10n.reorderNavbarTabs,
+        subtitle: l10n.reorderNavbarTabsDesc,
+        category:
+            '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
+        widget: const ReorderNavbarTabsTile(),
+      ),
+      SettingsSearchItem(
+        title: l10n.swipeToSwitchTabs,
+        subtitle: l10n.swipeToSwitchTabsDesc,
+        category:
+            '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
+        widget: const SwipeToSwitchTabsTile(),
+      ),
+      if (settings.swipeToSwitchTabs)
+        SettingsSearchItem(
+          title: l10n.infiniteTabSwipe,
+          subtitle: l10n.infiniteTabSwipeDesc,
+          category:
+              '${l10n.catPlayerInterface} · ${l10n.themeGroupBlurBackgrounds}',
+          widget: const InfiniteTabSwipeTile(),
+        ),
       if (settings.musicBarShouldBlur)
         SettingsSearchItem(
           title: l10n.frostedMusicBar,
@@ -290,7 +312,7 @@ extension _SettingsSearch on _SettingsViewState {
             '${l10n.progressBarStyleDesc} · ${l10n.flatProgressBar} · '
             '${l10n.progressWaveHeight} · ${l10n.progressWaveLength} · '
             '${l10n.progressBarThickness} · ${l10n.progressThumb}',
-        category: '${l10n.nowPlaying} · ${l10n.sectionClassicLayout}',
+        category: '${l10n.nowPlaying} · ${l10n.sectionPlayer}',
         widget: const ProgressBarStyleTile(),
       ),
       SettingsSearchItem(
@@ -601,6 +623,12 @@ extension _SettingsSearch on _SettingsViewState {
         widget: const CrossfadeTile(),
       ),
       if (ref.watch(crossmixSettingsProvider).crossfadeEnabled) ...[
+        SettingsSearchItem(
+          title: l10n.trueOverlap,
+          subtitle: l10n.trueOverlapDesc,
+          category: '${l10n.playbackAndAudio} · ${l10n.sectionSound}',
+          widget: const TrueOverlapTile(),
+        ),
         SettingsSearchItem(
           title: l10n.crossfadeDuration,
           subtitle: l10n.crossfadeDurationDesc,

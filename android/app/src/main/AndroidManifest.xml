@@ -392,7 +392,8 @@
         <service
             android:name="com.looper.player.LooperTaskService"
             android:enabled="true"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <service
             android:name="com.alesdrnz.mpv_audio_kit.media_session.MpvMediaSessionService"

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -8,16 +7,22 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart' hide PlaybackState;
 
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/providers/providers.dart';
 import 'package:looper_player/core/utils/artwork_colors.dart';
+import 'package:looper_player/ui/widgets/common/cover_resize_image.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'package:looper_player/features/settings/domain/artwork_visualizer_style.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
+import 'package:looper_player/ui/android/player/expanded/visualizer_full_screen.dart';
+import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 import 'package:looper_player/ui/widgets/player/player_spectrum.dart';
 
+import 'visualizer_analyzer.dart';
 import 'visualizer_levels.dart';
+import 'visualizer_scenes.dart';
 
 part 'visualizer_painters.dart';
 
@@ -31,12 +36,15 @@ part 'visualizer_painters.dart';
 ///   only rebuilds a Transform;
 /// * it runs its own raw analysis ([ArtworkVisualizer.analysis]) on the player's PCM feed
 ///   (shared with the gradient's FFT, one poll): unclipped and unsmoothed,
-///   so [VisualizerLevels] can follow the rhythm, then held back by the
-///   user's audio sync delay so it lands with what's heard;
+///   so [VisualizerLevels] can follow the rhythm, then held back by
+///   [ArtworkVisualizer.heardAfter] so it lands with what's heard;
 /// * the ticker and the PCM subscription only run while the effect is on
 ///   and visible (tickers enabled, app resumed, animations not disabled,
 ///   not [suspended]); on pause everything eases out and the ticker stops;
 /// * with the effect off it's a plain pass-through: no ticker, no FFT.
+///
+/// A scene ([ArtworkVisualizerType.scenes]) covers the artwork while the
+/// music plays and gives it back on pause.
 ///
 /// The widget tree is the same for every effect (including none), so
 /// switching effects never remounts the artwork.
@@ -51,6 +59,18 @@ class ArtworkVisualizer extends ConsumerStatefulWidget {
 
   final double borderRadius;
 
+  /// Optional custom border radius (for Arc, Asymmetric, etc.).
+  final BorderRadius? borderRadiusGeometry;
+
+  /// Optional custom clipper for M3 Expressive / Scallop shapes.
+  final CustomClipper<Path>? frontClipper;
+
+  /// True for circular artwork (Disc style).
+  final bool isCircle;
+
+  /// Overrides the player layout style used to resolve the active effect.
+  final String? playerStyle;
+
   /// Overrides the style from settings (the settings preview).
   final ArtworkVisualizerStyle? style;
 
@@ -58,15 +78,39 @@ class ArtworkVisualizer extends ConsumerStatefulWidget {
   /// of the player - for the settings preview.
   final bool demo;
 
+  /// The full-screen backdrop: the scene stays while paused.
+  final bool fullScreen;
+
+  /// How far up from its bottom edge the artwork fades out (the immersive
+  /// players), so a scene over it fades the same way.
+  final double fadeHeight;
+
+  /// Only draw scenes here, not the effects made for framed covers.
+  final bool scenesOnly;
+
   const ArtworkVisualizer({
     super.key,
     required this.child,
     this.artPath,
     this.suspended = false,
     this.borderRadius = 12,
+    this.borderRadiusGeometry,
+    this.frontClipper,
+    this.isCircle = false,
+    this.playerStyle,
     this.style,
     this.demo = false,
+    this.fullScreen = false,
+    this.fadeHeight = 0,
+    this.scenesOnly = false,
   });
+
+  /// How long after the player sends a moment of the song out it is heard:
+  /// Android's output buffer and mixer (228 ms on a Nothing Phone 1), less
+  /// the ~30 ms the analysis and the smoothing take.
+  /// shortcut: one value for every output, so Bluetooth runs early; measure
+  /// the route's latency if that bothers anyone.
+  static const Duration heardAfter = Duration(milliseconds: 200);
 
   /// The visualizer's own analysis of the player's PCM feed, separate from
   /// the shared FFT preset (which the gradient's calm tuning depends on):
@@ -97,8 +141,10 @@ class ArtworkVisualizer extends ConsumerStatefulWidget {
 
 class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  // Capped at ~30 fps: plenty for smoothed levels, half the paint cost.
-  static const Duration _paintInterval = Duration(milliseconds: 33);
+  // ~45 fps so transient kicks and rhythmic pulses land with the audio.
+  static const Duration _paintInterval = Duration(milliseconds: 22);
+  // A scene moves all over, where 45 fps shows.
+  static const Duration _scenePaintInterval = Duration(milliseconds: 15);
 
   late final Ticker _ticker = createTicker(_onTick);
   late final AnimationController _colorAnim = AnimationController(
@@ -112,9 +158,18 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
   double _demoSince = 0;
 
   StreamSubscription<PcmFrame>? _pcmSub;
-  BandProcessor _processor = BandProcessor(ArtworkVisualizer.analysis);
-  // Analysed frames waiting out the sync delay, oldest first.
-  final Queue<_PendingFrame> _pending = Queue<_PendingFrame>();
+  VisualizerAnalyzer? _analyzer;
+  late final SceneInput _input = SceneInput(_scene.levels);
+  VisualizerScene? _picture;
+  ArtworkVisualizerType? _pictureType;
+  List<Color>? _wantedPalette;
+  SceneCover? _cover;
+  String? _coverPath;
+  Player? _subscribedPlayer;
+  // Analysed frames waiting to be heard, oldest first.
+  final Queue<VisualizerFrame> _pending = Queue<VisualizerFrame>();
+  // From the player's clock to ours.
+  Duration? _clockGap;
   final Stopwatch _clock = Stopwatch()..start();
   Duration? _lastFed;
   Duration? _lastElapsed;
@@ -136,7 +191,11 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
       _style.type != ArtworkVisualizerType.none && !_reduceMotion;
 
   bool get _active =>
-      _enabled && _tickerModeOn && _resumed && !widget.suspended;
+      _enabled && _tickerModeOn && _resumed && !widget.suspended && !_stoodIn;
+
+  // Whether this is the cover on the real player while the full-screen
+  // visualizer stands in for it.
+  bool _stoodIn = false;
 
   bool get _isPlaying => widget.demo || _playing;
 
@@ -164,6 +223,12 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
     _playing = ref.read(playbackProvider).isPlaying;
     ref.listenManual(playbackProvider.select((s) => s.isPlaying), (_, playing) {
       _playing = playing;
+      _sync();
+    });
+    // Crossmix swaps between two Player instances on song transitions; re-check
+    // `audioServiceProvider.player` whenever the active song changes.
+    ref.listenManual(playbackProvider.select((s) => s.currentSong?.id), (_, _) {
+      _input.position = 0;
       _sync();
     });
   }
@@ -235,13 +300,13 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
     final String? path = widget.artPath;
     _artColorsPath = path;
     final int token = ++_artToken;
-    if (path == null || path.startsWith('http') || !File(path).existsSync()) {
+    if (path == null) {
       _artColors = null;
       return;
     }
     try {
       final ArtworkColors? art = await ArtworkColors.fromProvider(
-        FileImage(File(path)),
+        artImage(path),
       );
       if (!mounted || token != _artToken) return;
       _artColors = art;
@@ -251,19 +316,140 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
     }
   }
 
+  /// Gets the scene for the picked style going, with the cover it draws.
+  void _updateScene() {
+    final ArtworkVisualizerType type = _style.type;
+    if (!_enabled || !type.isScene) {
+      _picture = null;
+      _pictureType = null;
+      return;
+    }
+    if (_pictureType != type) {
+      _pictureType = type;
+      _picture = widget.demo
+          ? VisualizerScene.create(type)
+          : VisualizerScene.shared(type);
+    }
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final List<Color> base = switch (_style.colors) {
+      ArtworkVisualizerColors.white => const [
+        Colors.white,
+        Color(0xFFBDBDBD),
+        Color(0xFFE6E6E6),
+        Color(0xFF8C8C8C),
+      ],
+      ArtworkVisualizerColors.artwork when _artColors != null =>
+        _artColors!.accents,
+      _ => [scheme.primary, scheme.tertiary, scheme.secondary],
+    };
+    _wantedPalette = [
+      for (int i = 0; i < 4; i++)
+        // Covers with fewer colors repeat them, lighter.
+        Color.lerp(
+          readableOnDark(base[i % base.length]),
+          Colors.white,
+          i < base.length ? 0 : 0.35,
+        )!,
+      Color.lerp(Colors.black, readableOnDark(base.first), 0.13)!,
+    ];
+    _input.gain = _style.gain;
+    if (_coverPath != widget.artPath) _loadCover();
+  }
+
+  Future<void> _loadCover() async {
+    final String? path = widget.artPath;
+    _coverPath = path;
+    if (path == null) return;
+    try {
+      final ui.Image whole = await ArtworkColors.load(
+        CoverResizeImage(artImage(path), width: 512, height: 512),
+      );
+      final ui.Image image = await _square(whole, 512);
+      final ui.Image tiny = await _square(whole, SceneCover.size);
+      whole.dispose();
+      final ByteData? pixels = await tiny.toByteData();
+      if (!mounted || path != _coverPath || pixels == null) {
+        image.dispose();
+        tiny.dispose();
+        return;
+      }
+      _input.cover?.dispose();
+      _input.cover = _cover = SceneCover(
+        image,
+        tiny,
+        pixels.buffer.asUint8List(),
+      );
+      _frame.value++;
+    } catch (_) {
+      // No cover to draw: those scenes show their backdrop.
+    }
+  }
+
+  /// The middle square of [image] (a video thumbnail is wider than tall).
+  static Future<ui.Image> _square(ui.Image image, int side) async {
+    final double cut = math.min(image.width, image.height).toDouble();
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    Canvas(recorder).drawImageRect(
+      image,
+      Rect.fromCenter(
+        center: Offset(image.width / 2, image.height / 2),
+        width: cut,
+        height: cut,
+      ),
+      Rect.fromLTWH(0, 0, side.toDouble(), side.toDouble()),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    final ui.Picture picture = recorder.endRecording();
+    try {
+      return await picture.toImage(side, side);
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  /// Moves the scene on by [dt] seconds.
+  void _stepScene(double dt) {
+    final VisualizerScene? picture = _picture;
+    final List<Color>? wanted = _wantedPalette;
+    if (picture == null || wanted == null) return;
+    final VisualizerLevels levels = _scene.levels;
+    _input.flow += dt * levels.presence * (0.35 + 1.5 * levels.energy);
+    final double k = 1 - math.exp(-dt / 0.4);
+    _input.palette = [
+      for (int i = 0; i < 5; i++) Color.lerp(_input.palette[i], wanted[i], k)!,
+    ];
+    if (widget.demo) {
+      _input.position += dt;
+    } else {
+      final PlaybackState playback = ref.read(playbackProvider);
+      _input.song = playback.currentSong?.id;
+      // The player reports its position a few times a second at most: run
+      // on between reports and only follow real jumps.
+      if (_playing) _input.position += dt;
+      final double real = playback.position.inMicroseconds / 1e6;
+      if ((real - _input.position).abs() > 1.2) _input.position = real;
+    }
+    picture.advance(dt, _input);
+  }
+
   /// Starts or stops the FFT subscription and the ticker to match what is
   /// actually needed right now.
   void _sync() {
     if (!mounted) return;
     final bool wantAudio = _active && _isPlaying && !widget.demo;
-    if (wantAudio && _pcmSub == null) {
+    if (wantAudio) {
       final player = ref.read(audioServiceProvider).player;
-      // Sets the shared poll rate (50 ms) the PCM feed arrives at.
-      PlayerSpectrum.ensureConfigured(player);
-      _pcmSub = player.stream.pcm.listen(_onPcm);
-    } else if (!wantAudio && _pcmSub != null) {
+      if (!identical(_subscribedPlayer, player) || _pcmSub == null) {
+        _pcmSub?.cancel();
+        _pending.clear();
+        PlayerSpectrum.ensureConfigured(player);
+        _subscribedPlayer = player;
+        _pcmSub = player.stream.pcm.listen(_onPcm);
+      }
+    } else if (_pcmSub != null) {
       _pcmSub!.cancel();
       _pcmSub = null;
+      _subscribedPlayer = null;
       _pending.clear();
     }
 
@@ -272,7 +458,6 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
       // back fading in.
       _scene.levels.clear();
       _pending.clear();
-      _processor = BandProcessor(ArtworkVisualizer.analysis);
       _frame.value++;
     }
 
@@ -287,31 +472,42 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
   }
 
   void _onPcm(PcmFrame pcm) {
-    final FftFrame? frame = _processor.process(pcm);
-    if (frame == null) return;
-    // A burst after a hitch shouldn't pile up; the newest frames matter.
-    if (_pending.length > 40) _pending.removeFirst();
-    _pending.add(
-      _PendingFrame(
-        _clock.elapsed + Duration(milliseconds: _style.syncMs),
-        Float32List.fromList(frame.bands),
-        frame.bandLowHz,
-        frame.bandHighHz,
-      ),
+    // Both clocks run alike; the soonest arrival had the least waiting in it.
+    final Duration gap = _clock.elapsed - pcm.timestamp;
+    final Duration? known = _clockGap;
+    _clockGap = known == null || gap < known ? gap : known;
+    _pending.addAll(
+      (_analyzer ??= VisualizerAnalyzer(
+        ArtworkVisualizer.analysis,
+      )).process(pcm),
     );
+    // A burst after a hitch shouldn't pile up; the newest frames matter.
+    while (_pending.length > 40) {
+      _pending.removeFirst();
+    }
   }
 
-  /// Feeds the analysed frames whose sync delay is up.
+  /// Feeds the analysed frames that are heard by now.
   void _releaseDue() {
     final Duration now = _clock.elapsed;
-    while (_pending.isNotEmpty && _pending.first.due <= now) {
-      final _PendingFrame f = _pending.removeFirst();
+    final Duration out =
+        now - (_clockGap ?? Duration.zero) - ArtworkVisualizer.heardAfter;
+    while (_pending.isNotEmpty && _pending.first.at <= out) {
+      final VisualizerFrame f = _pending.removeFirst();
       final Duration? last = _lastFed;
       _lastFed = now;
       final double dt = last == null
           ? 0.05
           : ((now - last).inMicroseconds / 1e6).clamp(0.01, 0.2);
-      _scene.levels.addFrame(f.bands, f.lowHz, f.highHz, dt: dt);
+      _scene.levels.addFrame(
+        f.bands,
+        f.lowHz,
+        f.highHz,
+        dt: dt,
+        voice: f.voice,
+        voiceLevel: f.voiceLevel,
+        note: f.note,
+      );
     }
   }
 
@@ -328,8 +524,11 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
       _releaseDue();
     }
     levels.step(dt, playing: _isPlaying);
+    _stepScene(dt);
+    levels.takeEvents();
 
-    if (elapsed - _lastPaint >= _paintInterval) {
+    if (elapsed - _lastPaint >=
+        (_picture == null ? _paintInterval : _scenePaintInterval)) {
       _lastPaint = elapsed;
       _frame.value++;
     }
@@ -342,9 +541,9 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
   /// A made-up but music-like spectrum: a bass line thumping at ~2 beats
   /// a second over slowly wandering mids and highs.
   void _feedDemo(double t, double dt) {
-    // At the real feed's ~20 frames a second, so onsets look the same.
+    // Match the real feed's 40 frames/sec cadence so onsets look the same.
     _demoSince += dt;
-    if (_demoSince < 0.05) return;
+    if (_demoSince < 0.025) return;
     final double frameDt = _demoSince;
     _demoSince = 0;
     final double beat = math
@@ -357,13 +556,24 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
           (1 - x) * (0.35 + 0.55 * beat) + x * 0.45 * wander + 0.08;
       _demoBands[i] = (v * (1 - 0.35 * x)).clamp(0.0, 1.0);
     }
-    _scene.levels.addFrame(_demoBands, 40, 16000, dt: frameDt);
+    // A singer who comes and goes every few seconds, on a slow tune.
+    final double sings = math.sin(t * 0.8) > -0.3 ? 1 : 0;
+    _scene.levels.addFrame(
+      _demoBands,
+      40,
+      16000,
+      dt: frameDt,
+      voice: sings,
+      voiceLevel: sings * (0.5 + 0.4 * math.sin(t * 7).abs()),
+      note: 57 + const [0, 3, 5, 7, 10][(t * 0.7).floor() % 5],
+    );
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pcmSub?.cancel();
+    _cover?.dispose();
     _ticker.dispose();
     _colorAnim.dispose();
     _frame.dispose();
@@ -375,50 +585,76 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
     _style =
         widget.style ??
         ref.watch(settingsProvider.select(ArtworkVisualizerStyle.fromSettings));
+    final String activePlayerStyle =
+        widget.playerStyle ??
+        ref.watch(settingsProvider.select((s) => s.playerStyle));
+    final StyleVisualizerEffect? effect = _enabled && !widget.scenesOnly
+        ? _style.resolveEffect(activePlayerStyle)
+        : null;
+    final BorderRadius resolvedRadius =
+        widget.borderRadiusGeometry ??
+        BorderRadius.circular(widget.borderRadius);
     _scene
-      ..type = _style.type
+      ..effect = effect
       ..gain = _style.gain
       ..radius = widget.borderRadius
+      ..resolvedRadius = resolvedRadius
+      ..isCircle = widget.isCircle
       ..light = Theme.of(context).brightness == Brightness.light;
+    final bool onPlayer =
+        !widget.fullScreen && VisualizerControls.isPlayer(context);
+    _stoodIn = onPlayer && ref.watch(visualizerFullScreenProvider).isOn;
     _updatePalette();
+    _updateScene();
     // Start/stop after this frame: _sync can bump the repaint notifier.
     WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
 
-    final ArtworkVisualizerType type = _enabled
-        ? _style.type
-        : ArtworkVisualizerType.none;
-    final bool hasBack =
-        type == ArtworkVisualizerType.aura ||
-        type == ArtworkVisualizerType.ring;
+    final bool hasBack = effect != null && _VisualizerPainter.hasBack(effect);
+    final VisualizerScene? picture = _picture;
     final bool hasFront =
-        type == ArtworkVisualizerType.wave ||
-        type == ArtworkVisualizerType.bars;
+        picture != null ||
+        (effect != null && _VisualizerPainter.hasFront(effect));
+
+    Widget clipFront(Widget child) {
+      if (widget.frontClipper != null) {
+        return ClipPath(clipper: widget.frontClipper, child: child);
+      }
+      if (widget.isCircle) {
+        return ClipOval(child: child);
+      }
+      return ClipRRect(borderRadius: resolvedRadius, child: child);
+    }
 
     Widget layer(bool front, bool show) => Positioned.fill(
       child: IgnorePointer(
         child: AnimatedOpacity(
-          opacity: show && !widget.suspended ? 1 : 0,
-          duration: const Duration(milliseconds: 250),
+          opacity: show && !widget.suspended && !_stoodIn ? 1 : 0,
+          duration: AppDurations.medium1,
           child: show
               ? RepaintBoundary(
                   child: front
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            widget.borderRadius,
-                          ),
-                          child: CustomPaint(
-                            painter: _VisualizerPainter(
-                              scene: _scene,
-                              type: type,
-                              front: true,
-                              repaint: _repaint,
-                            ),
+                      ? clipFront(
+                          CustomPaint(
+                            painter: picture != null
+                                ? _ScenePainter(
+                                    picture: picture,
+                                    input: _input,
+                                    solid: widget.fullScreen,
+                                    fadeHeight: widget.fadeHeight,
+                                    repaint: _repaint,
+                                  )
+                                : _VisualizerPainter(
+                                    scene: _scene,
+                                    effect: effect!,
+                                    front: true,
+                                    repaint: _repaint,
+                                  ),
                           ),
                         )
                       : CustomPaint(
                           painter: _VisualizerPainter(
                             scene: _scene,
-                            type: type,
+                            effect: effect!,
                             front: false,
                             repaint: _repaint,
                           ),
@@ -434,31 +670,72 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
       fit: StackFit.passthrough,
       children: [
         layer(false, hasBack),
-        AnimatedBuilder(
-          // Only breathing moves the cover; the rest never rebuild it.
-          animation: type == ArtworkVisualizerType.breathing
-              ? _frame
-              : const AlwaysStoppedAnimation<double>(0),
-          builder: (context, child) => Transform.scale(
-            scale: type == ArtworkVisualizerType.breathing && !widget.suspended
-                ? 1 + _scene.breathingScale
-                : 1,
-            child: child,
-          ),
-          child: widget.child,
-        ),
+        if (onPlayer) HiddenInVisualizer(child: widget.child) else widget.child,
         layer(true, hasFront),
       ],
     );
   }
 }
 
-/// One analysed frame waiting for its [due] time (the sync delay).
-class _PendingFrame {
-  final Duration due;
-  final Float32List bands;
-  final double lowHz;
-  final double highHz;
+/// Paints a scene over the artwork, or on its own when [solid].
+class _ScenePainter extends CustomPainter {
+  final VisualizerScene picture;
+  final SceneInput input;
+  final bool solid;
+  final double fadeHeight;
 
-  const _PendingFrame(this.due, this.bands, this.lowHz, this.highHz);
+  _ScenePainter({
+    required this.picture,
+    required this.input,
+    required this.solid,
+    required this.fadeHeight,
+    required Listenable repaint,
+  }) : super(repaint: repaint);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    input.tall = size.height / size.width;
+    // Pausing gives the cover back.
+    final double alpha = solid
+        ? 1
+        : Curves.easeInOut.transform(
+            (input.levels.presence * 1.15 * input.levels.reveal).clamp(
+              0.0,
+              1.0,
+            ),
+          );
+    if (alpha < 0.01) return;
+    final Rect box = Offset.zero & size;
+    canvas.save();
+    canvas.clipRect(box);
+    final bool layered = alpha < 0.99 || fadeHeight > 0;
+    if (layered) {
+      canvas.saveLayer(
+        box,
+        Paint()..color = Colors.white.withValues(alpha: alpha),
+      );
+    }
+    picture.paint(canvas, size, input);
+    if (fadeHeight > 0) {
+      canvas.drawRect(
+        box,
+        Paint()
+          ..blendMode = BlendMode.dstIn
+          ..shader = ui.Gradient.linear(
+            Offset(0, math.max(0, size.height - fadeHeight)),
+            Offset(0, size.height),
+            const [Colors.white, Colors.transparent],
+          ),
+      );
+    }
+    if (layered) canvas.restore();
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ScenePainter old) =>
+      old.picture != picture ||
+      old.solid != solid ||
+      old.fadeHeight != fadeHeight;
 }

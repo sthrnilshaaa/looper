@@ -29,7 +29,9 @@ class LocalJsonStore {
   }
 
   /// Initializes the store and preloads critical startup keys into memory.
-  static Future<void> init([List<String> preloadKeys = const []]) async {
+  static Future<void> init([
+    List<String> preloadKeys = const ['has_completed_setup_v1'],
+  ]) async {
     try {
       final dir = await _getDir();
       for (final key in preloadKeys) {

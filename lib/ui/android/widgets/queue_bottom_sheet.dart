@@ -1,5 +1,6 @@
 import 'package:looper_player/ui/widgets/common/queue_add_icon.dart';
 import 'package:flutter/material.dart';
+import 'package:looper_player/core/motion/reorder_lift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
@@ -322,6 +323,7 @@ class _QueueBottomSheetState extends ConsumerState<QueueBottomSheet>
                     )
                   : ReorderableListView.builder(
                       buildDefaultDragHandles: false,
+                      proxyDecorator: reorderLift,
                       itemCount: upcomingQueue.length,
                       onReorder: (oldIndex, newIndex) {
                         final oldAbs = hasPinnedCard ? oldIndex + 1 : oldIndex;

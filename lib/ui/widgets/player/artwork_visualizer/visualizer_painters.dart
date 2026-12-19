@@ -23,359 +23,1095 @@ class _ScenePalette {
 class _VisualizerScene {
   final VisualizerLevels levels = VisualizerLevels();
   late _ScenePalette palette;
-  ArtworkVisualizerType type = ArtworkVisualizerType.none;
+  StyleVisualizerEffect? effect;
   double gain = 1;
   double radius = 12;
+  BorderRadius resolvedRadius = const BorderRadius.all(Radius.circular(12));
+  bool isCircle = false;
   bool light = false;
 
-  /// Extra cover scale for the breathing effect: a ~3% push on each kick
-  /// over a slight lift with the bass.
-  double get breathingScale =>
-      gain * (0.028 * levels.beat + 0.008 * levels.bass.clamp(0.0, 1.0));
-
-  // Spectrum ring bar anchors (x, y, normal x, normal y per bar), cached
-  // per size.
-  static const int ringBars = 72;
-  Size? _ringSize;
-  double _ringRadius = -1;
-  Float32List _ring = Float32List(0);
-
-  Float32List ringAnchors(Size size) {
-    if (size == _ringSize && radius == _ringRadius) return _ring;
-    _ringSize = size;
-    _ringRadius = radius;
-    _ring = _perimeterAnchors(Offset.zero & size, radius, ringBars);
-    return _ring;
-  }
-
-  /// [count] evenly spaced points around the rounded rect's outline, going
-  /// clockwise from the top center, each with its outward normal.
-  static Float32List _perimeterAnchors(Rect rect, double radius, int count) {
-    final double r = math.min(radius, rect.shortestSide / 2);
-    final double w = rect.width - 2 * r;
-    final double h = rect.height - 2 * r;
-    final double arc = math.pi / 2 * r;
-    final double total = 2 * w + 2 * h + 4 * arc;
-    final out = Float32List(count * 4);
-    for (int i = 0; i < count; i++) {
-      double s = total * i / count;
-      double x, y, nx, ny;
-      // Walk: top (right half), TR corner, right, BR, bottom, BL, left, TL,
-      // top (left half).
-      if (s < w / 2) {
-        x = rect.center.dx + s;
-        y = rect.top;
-        nx = 0;
-        ny = -1;
-      } else if ((s -= w / 2) < arc) {
-        final double a = -math.pi / 2 + s / r;
-        (x, y, nx, ny) = _corner(rect.right - r, rect.top + r, r, a);
-      } else if ((s -= arc) < h) {
-        x = rect.right;
-        y = rect.top + r + s;
-        nx = 1;
-        ny = 0;
-      } else if ((s -= h) < arc) {
-        (x, y, nx, ny) = _corner(rect.right - r, rect.bottom - r, r, s / r);
-      } else if ((s -= arc) < w) {
-        x = rect.right - r - s;
-        y = rect.bottom;
-        nx = 0;
-        ny = 1;
-      } else if ((s -= w) < arc) {
-        final double a = math.pi / 2 + s / r;
-        (x, y, nx, ny) = _corner(rect.left + r, rect.bottom - r, r, a);
-      } else if ((s -= arc) < h) {
-        x = rect.left;
-        y = rect.bottom - r - s;
-        nx = -1;
-        ny = 0;
-      } else if ((s -= h) < arc) {
-        final double a = math.pi + s / r;
-        (x, y, nx, ny) = _corner(rect.left + r, rect.top + r, r, a);
-      } else {
-        s -= arc;
-        x = rect.left + r + s;
-        y = rect.top;
-        nx = 0;
-        ny = -1;
-      }
-      out[i * 4] = x;
-      out[i * 4 + 1] = y;
-      out[i * 4 + 2] = nx;
-      out[i * 4 + 3] = ny;
-    }
-    return out;
-  }
-
-  static (double, double, double, double) _corner(
-    double cx,
-    double cy,
-    double r,
-    double angle,
-  ) {
-    final double c = math.cos(angle), s = math.sin(angle);
-    return (cx + c * r, cy + s * r, c, s);
-  }
+  RRect shapeRRect(Size size) => isCircle
+      ? RRect.fromRectAndRadius(
+          Offset.zero & size,
+          Radius.circular(size.shortestSide / 2),
+        )
+      : resolvedRadius.toRRect(Offset.zero & size);
 }
 
-/// Paints one layer of the effect: behind the cover ([front] false: aura,
-/// ring) or over it, clipped to its rounded corners ([front] true: wave,
-/// bars). All sizes are relative to the cover, so the same effect fits the
-/// big portrait cover, the landscape one and the settings preview.
+/// Paints either the back layer (`front == false`) or clipped front layer
+/// (`front == true`) for all 42 [StyleVisualizerEffect] variants.
 class _VisualizerPainter extends CustomPainter {
   final _VisualizerScene scene;
-  final ArtworkVisualizerType type;
+  final StyleVisualizerEffect effect;
   final bool front;
 
   _VisualizerPainter({
     required this.scene,
-    required this.type,
+    required this.effect,
     required this.front,
     required Listenable repaint,
   }) : super(repaint: repaint);
 
   final Paint _paint = Paint();
   final Path _path = Path();
-  final Float32List _wave = Float32List(_waveSamples + 1);
 
-  static const int _waveSamples = 20;
-  static const int _barCount = 28;
+  static bool hasBack(StyleVisualizerEffect e) => switch (e) {
+    StyleVisualizerEffect.glassPulse ||
+    StyleVisualizerEffect.cornerSpark ||
+    StyleVisualizerEffect.diagonalEqualizer ||
+    StyleVisualizerEffect.horizonMist ||
+    StyleVisualizerEffect.emberDrift ||
+    StyleVisualizerEffect.silkVeil ||
+    StyleVisualizerEffect.wavyRibbon ||
+    StyleVisualizerEffect.wavyCrest ||
+    StyleVisualizerEffect.scallopRipple ||
+    StyleVisualizerEffect.scallopCurtain ||
+    StyleVisualizerEffect.studioScope ||
+    StyleVisualizerEffect.vistaAurora ||
+    StyleVisualizerEffect.vistaCinema ||
+    StyleVisualizerEffect.vistaSweep ||
+    StyleVisualizerEffect.immersiveDepth ||
+    StyleVisualizerEffect.immersiveWave => false,
+    _ => true,
+  };
+
+  static bool hasFront(StyleVisualizerEffect e) => switch (e) {
+    StyleVisualizerEffect.prismHalo ||
+    StyleVisualizerEffect.cornerSpark ||
+    StyleVisualizerEffect.glassPulse ||
+    StyleVisualizerEffect.cardDeck ||
+    StyleVisualizerEffect.cardBevel ||
+    StyleVisualizerEffect.vinylGroove ||
+    StyleVisualizerEffect.radialPulse ||
+    StyleVisualizerEffect.cornerSweep ||
+    StyleVisualizerEffect.diagonalEqualizer ||
+    StyleVisualizerEffect.asymGlow ||
+    StyleVisualizerEffect.horizonMist ||
+    StyleVisualizerEffect.emberDrift ||
+    StyleVisualizerEffect.silkVeil ||
+    StyleVisualizerEffect.capsuleOrbit ||
+    StyleVisualizerEffect.wavyRibbon ||
+    StyleVisualizerEffect.wavyCrest ||
+    StyleVisualizerEffect.scallopRipple ||
+    StyleVisualizerEffect.scallopCurtain ||
+    StyleVisualizerEffect.studioVu ||
+    StyleVisualizerEffect.studioGrid ||
+    StyleVisualizerEffect.studioScope ||
+    StyleVisualizerEffect.vistaAurora ||
+    StyleVisualizerEffect.vistaCinema ||
+    StyleVisualizerEffect.vistaSweep ||
+    StyleVisualizerEffect.immersivePulse ||
+    StyleVisualizerEffect.immersiveDepth ||
+    StyleVisualizerEffect.immersiveWave => true,
+    _ => false,
+  };
+
+  void _drawInnerRim(Canvas canvas, Size size, {double width = 1.6}) {
+    final double fade = scene.levels.presence;
+    if (fade < 0.01) return;
+    final double beat = (scene.levels.beat * scene.gain).clamp(0.0, 1.2);
+    final RRect rrect = scene.shapeRRect(size).deflate(width * 0.5);
+    _paint
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..maskFilter = null
+      ..shader = ui.Gradient.sweep(
+        size.center(Offset.zero),
+        [
+          scene.palette.a.withValues(alpha: (0.65 + 0.25 * beat) * fade),
+          scene.palette.b.withValues(alpha: (0.42 + 0.2 * beat) * fade),
+          Colors.white.withValues(alpha: (0.28 + 0.2 * beat) * fade),
+          scene.palette.a.withValues(alpha: (0.65 + 0.25 * beat) * fade),
+        ],
+        const [0.0, 0.35, 0.66, 1.0],
+        TileMode.clamp,
+        0.0,
+        math.pi * 2,
+        Matrix4.rotationZ(scene.levels.time * 0.65).storage,
+      );
+    canvas.drawRRect(rrect, _paint);
+    _paint.shader = null;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    switch (type) {
-      case ArtworkVisualizerType.aura when !front:
-        _paintAura(canvas, size);
-      case ArtworkVisualizerType.ring when !front:
-        _paintRing(canvas, size);
-      case ArtworkVisualizerType.wave when front:
-        _paintWave(canvas, size);
-      case ArtworkVisualizerType.bars when front:
-        _paintBars(canvas, size);
-      default:
-    }
-  }
-
-  /// Two soft halos in the cover's shape: the lead color pulsing with the
-  /// kick, the second one glowing with the whole mix from the opposite
-  /// side, both slowly orbiting. A faint halo stays while paused.
-  void _paintAura(Canvas canvas, Size size) {
     final levels = scene.levels;
+    final double fade = levels.presence;
+    if (fade < 0.01) return;
     final palette = scene.palette;
+    final double w = size.width, h = size.height;
     final double side = size.shortestSide;
-    // The lead glow punches out on each kick and eases back before the
-    // next; the bass underneath keeps it from dropping flat between them.
+    final Offset center = size.center(Offset.zero);
     final double beat = (levels.beat * scene.gain).clamp(0.0, 1.2);
     final double bass = (levels.bass * scene.gain).clamp(0.0, 1.2);
-    final double mix = (levels.energy * scene.gain).clamp(0.0, 1.2);
-    final RRect cover = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      Radius.circular(scene.radius),
-    );
-    final double angle = levels.time * 0.45;
-    final Offset orbit =
-        Offset(math.cos(angle), math.sin(angle)) * (side * 0.035);
-    // Light themes need a touch more to show against a pale background.
-    final double base = (scene.light ? 0.42 : 0.34) * levels.reveal;
+    final double energy = (levels.energy * scene.gain).clamp(0.0, 1.2);
+    final double t = levels.time;
 
     _paint
-      ..style = PaintingStyle.fill
-      ..color = palette.a.withValues(
-        alpha: (base + 0.3 * beat + 0.12 * bass).clamp(0.0, 0.9),
-      )
-      ..maskFilter = MaskFilter.blur(
-        BlurStyle.normal,
-        side * (0.07 + 0.025 * beat + 0.01 * bass),
-      );
-    canvas.drawRRect(
-      cover.inflate(side * (0.01 + 0.04 * beat + 0.012 * bass)).shift(orbit),
-      _paint,
-    );
-
-    _paint
-      ..color = palette.b.withValues(
-        alpha: (base * 0.65 + 0.32 * mix).clamp(0.0, 0.75),
-      )
-      ..maskFilter = MaskFilter.blur(
-        BlurStyle.normal,
-        side * (0.06 + 0.03 * mix),
-      );
-    canvas.drawRRect(cover.inflate(side * 0.03 * mix).shift(-orbit), _paint);
-  }
-
-  /// Thin bars standing out of the cover's edge all the way round. The
-  /// spectrum is mirrored left/right with the bass at the bottom and the
-  /// highs at the top, and the whole pattern slowly turns.
-  void _paintRing(Canvas canvas, Size size) {
-    final levels = scene.levels;
-    final double fade = levels.presence;
-    if (fade < 0.01) return;
-    final palette = scene.palette;
-    final Float32List anchors = scene.ringAnchors(size);
-    final int count = anchors.length ~/ 4;
-    final double side = size.shortestSide;
-    final double gap = side * 0.014;
-    final double minLength = side * 0.006;
-    final double maxLength = side * 0.065;
-    final double turn = levels.time * 0.015;
-
-    _paint
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = (side * 0.0095).clamp(2.0, 4.0)
       ..maskFilter = null
       ..shader = null;
-    for (int i = 0; i < count; i++) {
-      final double u = (i / count + turn) % 1.0;
-      // 0 at the bottom center (bass), 1 at the top center (highs).
-      final double pos = 1 - (2 * u - 1).abs();
-      final double at = 1 - pos;
-      // Bass-side bars also jump with the kick.
-      final double level =
-          (levels.bandAt(at) * scene.gain + 0.25 * levels.beat * (1 - at))
+
+    switch (effect) {
+      // -----------------------------------------------------------------------
+      // CLASSIC
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.prismHalo:
+        if (!front) {
+          _paint.style = PaintingStyle.fill;
+          for (int k = 0; k < 4; k++) {
+            final double a = k * (math.pi / 2) + math.pi / 4 + t * 0.35;
+            final double lvl = (levels.bandAt(k / 3) * scene.gain).clamp(
+              0.0,
+              1.1,
+            );
+            final double dist = side * (0.56 + 0.07 * lvl);
+            final double sx = center.dx + math.cos(a) * dist;
+            final double sy = center.dy + math.sin(a) * dist;
+            canvas.save();
+            canvas.translate(sx, sy);
+            canvas.rotate(a);
+            _paint.color = (k.isOdd ? palette.b : palette.a).withValues(
+              alpha: (0.55 + 0.4 * lvl) * fade,
+            );
+            _path
+              ..reset()
+              ..moveTo(side * (0.055 + 0.04 * beat), 0)
+              ..lineTo(-side * 0.035, side * 0.03)
+              ..lineTo(-side * 0.035, -side * 0.03)
+              ..close();
+            canvas.drawPath(_path, _paint);
+            canvas.restore();
+          }
+        } else {
+          _drawInnerRim(canvas, size, width: 1.8);
+        }
+
+      case StyleVisualizerEffect.cornerSpark:
+        if (!front) return;
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = (side * 0.016).clamp(2.0, 3.5)
+          ..color = palette.a.withValues(alpha: (0.55 + 0.45 * beat) * fade);
+        final double len = side * (0.11 + 0.1 * beat);
+        const double pad = 3;
+        for (final (x, y, dx, dy) in [
+          (pad, pad, 1.0, 1.0),
+          (w - pad, pad, -1.0, 1.0),
+          (pad, h - pad, 1.0, -1.0),
+          (w - pad, h - pad, -1.0, -1.0),
+        ]) {
+          _path
+            ..reset()
+            ..moveTo(x + dx * len, y)
+            ..lineTo(x, y)
+            ..lineTo(x, y + dy * len);
+          canvas.drawPath(_path, _paint);
+        }
+        _paint.style = PaintingStyle.fill;
+        for (int i = 0; i < 16; i++) {
+          final double lvl = (levels.bandAt(i / 15) * scene.gain).clamp(
+            0.0,
+            1.1,
+          );
+          final double x = side * 0.1 + (w - side * 0.2) * (i / 15);
+          final double barH = side * (0.025 + 0.085 * lvl);
+          _paint.color = (i.isOdd ? palette.a : palette.b).withValues(
+            alpha: 0.85 * fade,
+          );
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(x - 1.5, h - 5 - barH, 3, barH),
+              const Radius.circular(1.5),
+            ),
+            _paint,
+          );
+        }
+
+      case StyleVisualizerEffect.glassPulse:
+        if (!front) return;
+        final double p = (t * 0.55) % 1.0;
+        final double x0 = -w * 0.4 + p * (w * 1.8);
+        _paint
+          ..style = PaintingStyle.fill
+          ..shader = ui.Gradient.linear(
+            Offset(x0 - side * 0.22, 0),
+            Offset(x0 + side * 0.22, h),
+            [
+              Colors.transparent,
+              palette.a.withValues(alpha: (0.22 + 0.24 * beat) * fade),
+              Colors.transparent,
+            ],
+            const [0.0, 0.5, 1.0],
+          );
+        canvas.drawRect(Offset.zero & size, _paint);
+        _paint.shader = null;
+        _drawInnerRim(canvas, size, width: 1.4);
+
+      // -----------------------------------------------------------------------
+      // ARC
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.archCrest:
+        if (front) return;
+        final double r = w / 2;
+        final Offset ac = Offset(w / 2, h - r);
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = (side * 0.016).clamp(2.0, 3.6);
+        for (int i = 0; i < 24; i++) {
+          final double u = i / 23;
+          final double a = math.pi * (0.06 + 0.88 * u);
+          final double lvl = (levels.bandAt((2 * u - 1).abs()) * scene.gain)
+              .clamp(0.0, 1.1);
+          final double r0 = r + side * 0.025;
+          final double r1 = r0 + side * (0.025 + 0.095 * lvl);
+          _paint.color = (i.isOdd ? palette.a : palette.b).withValues(
+            alpha: (0.5 + 0.5 * lvl) * fade,
+          );
+          canvas.drawLine(
+            Offset(ac.dx + math.cos(a) * r0, ac.dy + math.sin(a) * r0),
+            Offset(ac.dx + math.cos(a) * r1, ac.dy + math.sin(a) * r1),
+            _paint,
+          );
+        }
+
+      case StyleVisualizerEffect.archCrown:
+        if (front) return;
+        final double r = w / 2;
+        final Offset ac = Offset(w / 2, h - r);
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = palette.a.withValues(alpha: 0.28 * fade);
+        canvas.drawArc(
+          Rect.fromCircle(center: ac, radius: r + side * 0.055),
+          math.pi * 0.05,
+          math.pi * 0.9,
+          false,
+          _paint,
+        );
+        _paint.style = PaintingStyle.fill;
+        for (int k = 0; k < 2; k++) {
+          final double a =
+              math.pi * (0.5 + 0.44 * math.sin(t * 1.5 + k * math.pi));
+          _paint.color = (k == 0 ? palette.a : palette.b).withValues(
+            alpha: 0.95 * fade,
+          );
+          canvas.drawCircle(
+            Offset(
+              ac.dx + math.cos(a) * (r + side * 0.055),
+              ac.dy + math.sin(a) * (r + side * 0.055),
+            ),
+            side * (0.026 + 0.016 * beat),
+            _paint,
+          );
+        }
+
+      case StyleVisualizerEffect.archEcho:
+        if (front) return;
+        final RRect base = scene.shapeRRect(size);
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0;
+        for (int e = 0; e < 3; e++) {
+          final double p = (t * 0.55 + e * 0.33) % 1.0;
+          _paint.color = (e.isOdd ? palette.b : palette.a).withValues(
+            alpha: (1 - p) * 0.78 * fade,
+          );
+          canvas.drawRRect(base.inflate(side * 0.1 * p), _paint);
+        }
+
+      // -----------------------------------------------------------------------
+      // CARD
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.cardDeck:
+        if (front) {
+          _drawInnerRim(canvas, size, width: 1.4);
+          return;
+        }
+        final RRect base = scene.shapeRRect(size);
+        for (int i = 3; i >= 1; i--) {
+          canvas.save();
+          canvas.translate(
+            center.dx,
+            center.dy + i * side * (0.025 + 0.028 * beat),
+          );
+          canvas.rotate((i.isOdd ? 1 : -1) * (0.045 * i + 0.025 * beat));
+          canvas.translate(-center.dx, -center.dy);
+          final RRect card = base.deflate(side * 0.018 * i);
+          _paint
+            ..style = PaintingStyle.fill
+            ..color = (i.isOdd ? palette.a : palette.b).withValues(
+              alpha: (0.34 / i + 0.16 * beat) * fade,
+            );
+          canvas.drawRRect(card, _paint);
+          _paint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.0
+            ..color = Colors.white.withValues(alpha: 0.18 * fade);
+          canvas.drawRRect(card, _paint);
+          canvas.restore();
+        }
+
+      case StyleVisualizerEffect.cardBevel:
+        if (front) {
+          _drawInnerRim(canvas, size, width: 1.8);
+          return;
+        }
+        final double slide = side * (0.035 + 0.08 * beat);
+        final RRect rrect = scene.shapeRRect(size).deflate(side * 0.05);
+        _paint.style = PaintingStyle.fill;
+        _paint.color = palette.a.withValues(alpha: 0.45 * fade);
+        canvas.drawRRect(rrect.shift(Offset(-slide, 0)), _paint);
+        _paint.color = palette.b.withValues(alpha: 0.45 * fade);
+        canvas.drawRRect(rrect.shift(Offset(slide, 0)), _paint);
+
+      case StyleVisualizerEffect.cardFloat:
+        if (front) return;
+        final RRect base = scene.shapeRRect(size);
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6;
+        for (int i = 1; i <= 3; i++) {
+          final double off = i * side * (0.025 + 0.025 * bass);
+          _paint.color = (i.isOdd ? palette.a : palette.b).withValues(
+            alpha: (0.75 - i * 0.18) * fade,
+          );
+          canvas.drawRRect(
+            base.inflate(off * 0.5).shift(Offset(0, off * 0.5)),
+            _paint,
+          );
+        }
+
+      // -----------------------------------------------------------------------
+      // DISC
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.vinylGroove:
+        final double r = side / 2;
+        if (!front) {
+          _paint
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = (side * 0.015).clamp(1.8, 3.2);
+          for (int i = 0; i < 48; i++) {
+            final double a = (i / 48) * math.pi * 2 + t * 0.45;
+            final double lvl =
+                (levels.bandAt(math.sin(a * 2).abs()) * scene.gain).clamp(
+                  0.0,
+                  1.1,
+                );
+            final double r0 = r + side * 0.025;
+            final double r1 = r0 + side * (0.02 + 0.09 * lvl);
+            _paint.color = (i.isOdd ? palette.a : palette.b).withValues(
+              alpha: (0.5 + 0.5 * lvl) * fade,
+            );
+            canvas.drawLine(
+              Offset(
+                center.dx + math.cos(a) * r0,
+                center.dy + math.sin(a) * r0,
+              ),
+              Offset(
+                center.dx + math.cos(a) * r1,
+                center.dy + math.sin(a) * r1,
+              ),
+              _paint,
+            );
+          }
+        } else {
+          _paint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.0
+            ..color = Colors.white.withValues(alpha: 0.14 * fade);
+          for (int g = 1; g <= 4; g++) {
+            canvas.drawCircle(center, r * (0.38 + g * 0.13), _paint);
+          }
+          _paint
+            ..strokeWidth = side * 0.042
+            ..color = palette.a.withValues(alpha: (0.3 + 0.25 * beat) * fade);
+          canvas.drawArc(
+            Rect.fromCircle(center: center, radius: r * 0.84),
+            t * 0.9,
+            math.pi * 0.42,
+            false,
+            _paint,
+          );
+        }
+
+      case StyleVisualizerEffect.strobeRing:
+        if (front) return;
+        final double r = side / 2;
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = (side * 0.02).clamp(2.2, 4.0);
+        for (int k = 0; k < 3; k++) {
+          _paint.color = (k.isOdd ? palette.b : palette.a).withValues(
+            alpha: 0.88 * fade,
+          );
+          final double s = t * (k.isOdd ? -1.2 : 1.2) + k * 2.1;
+          canvas.drawArc(
+            Rect.fromCircle(
+              center: center,
+              radius: r + side * (0.04 + k * 0.038),
+            ),
+            s,
+            math.pi * (0.35 + 0.25 * beat),
+            false,
+            _paint,
+          );
+        }
+
+      case StyleVisualizerEffect.radialPulse:
+        final double r = side / 2;
+        if (!front) {
+          _paint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.2;
+          for (int k = 0; k < 3; k++) {
+            final double p = (t * 0.65 + k * 0.33) % 1.0;
+            _paint.color = (k.isOdd ? palette.b : palette.a).withValues(
+              alpha: (1 - p) * 0.85 * fade,
+            );
+            canvas.drawCircle(center, r + side * 0.16 * p, _paint);
+          }
+        } else {
+          _paint
+            ..style = PaintingStyle.fill
+            ..color = palette.a.withValues(alpha: (0.35 + 0.45 * beat) * fade);
+          canvas.drawCircle(center, side * (0.06 + 0.05 * beat), _paint);
+        }
+
+      // -----------------------------------------------------------------------
+      // ASYMMETRIC
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.cornerSweep:
+        if (!front) return;
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = (side * 0.016).clamp(2.0, 3.8);
+        for (int i = 0; i < 6; i++) {
+          final double lvl = (levels.bandAt(i / 5) * scene.gain).clamp(
+            0.0,
+            1.1,
+          );
+          _paint.color = (i.isOdd ? palette.a : palette.b).withValues(
+            alpha: (0.45 + 0.55 * lvl) * fade,
+          );
+          canvas.drawArc(
+            Rect.fromCircle(
+              center: Offset(w, h),
+              radius: side * (0.12 + i * 0.055 + 0.035 * beat),
+            ),
+            math.pi,
+            math.pi * 0.5,
+            false,
+            _paint,
+          );
+        }
+
+      case StyleVisualizerEffect.diagonalEqualizer:
+        if (!front) return;
+        _paint.style = PaintingStyle.fill;
+        final double barW = (side * 0.035).clamp(3.0, 7.0);
+        for (int i = 0; i < 11; i++) {
+          final double lvl = (levels.bandAt(i / 10) * scene.gain).clamp(
+            0.0,
+            1.1,
+          );
+          final double x = w - side * 0.09 - i * barW * 1.8;
+          final double barH = side * (0.05 + 0.21 * lvl);
+          _paint.color = (i.isOdd ? palette.a : palette.b).withValues(
+            alpha: 0.9 * fade,
+          );
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(x, h - barH - 6, barW, barH),
+              Radius.circular(barW / 2),
+            ),
+            _paint,
+          );
+        }
+
+      case StyleVisualizerEffect.asymGlow:
+        if (front) {
+          _drawInnerRim(canvas, size, width: 2.2);
+          return;
+        }
+        final RRect base = scene.shapeRRect(size);
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0;
+        for (int k = 1; k <= 2; k++) {
+          final double exp = k * side * (0.032 + 0.038 * beat);
+          _paint.color = (k == 1 ? palette.a : palette.b).withValues(
+            alpha: (0.75 - k * 0.2) * fade,
+          );
+          canvas.drawRRect(base.inflate(exp), _paint);
+        }
+
+      // -----------------------------------------------------------------------
+      // FULL BLEED
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.horizonMist:
+      case StyleVisualizerEffect.emberDrift:
+        if (!front) return;
+        _paint
+          ..style = PaintingStyle.fill
+          ..shader = ui.Gradient.linear(Offset(0, h * 0.5), Offset(0, h), [
+            Colors.transparent,
+            palette.a.withValues(alpha: (0.42 + 0.25 * bass) * fade),
+          ]);
+        canvas.drawRect(Rect.fromLTRB(0, h * 0.5, w, h), _paint);
+        _paint.shader = null;
+        final int count = effect == StyleVisualizerEffect.emberDrift ? 32 : 18;
+        for (int i = 0; i < count; i++) {
+          final double seed = (i * 0.6180339887) % 1.0;
+          final double rise = (t * (0.22 + 0.18 * seed) + seed) % 1.0;
+          final double x = w * (0.06 + 0.88 * seed);
+          final double y = h * (1.0 - rise * 0.55);
+          final double lvl = (levels.bandAt((2 * seed - 1).abs()) * scene.gain)
               .clamp(0.0, 1.0);
-      final double length = minLength + (maxLength - minLength) * level;
-      final double x = anchors[i * 4], y = anchors[i * 4 + 1];
-      final double nx = anchors[i * 4 + 2], ny = anchors[i * 4 + 3];
-      final Offset start = Offset(x + nx * gap, y + ny * gap);
-      _paint.color = Color.lerp(
-        palette.a,
-        palette.b,
-        at,
-      )!.withValues(alpha: (0.45 + 0.55 * level) * fade);
-      canvas.drawLine(
-        start,
-        Offset(start.dx + nx * length, start.dy + ny * length),
-        _paint,
-      );
-    }
-  }
+          _paint.color = (i.isOdd ? palette.a : palette.b).withValues(
+            alpha: (1 - rise) * (0.5 + 0.5 * lvl) * fade,
+          );
+          canvas.drawCircle(
+            Offset(x, y),
+            (side * (0.008 + 0.012 * lvl)).clamp(1.5, 4.5),
+            _paint,
+          );
+        }
 
-  /// Two layered, gently flowing waves rising from the bottom edge, shaped
-  /// by the spectrum mirrored around the center (bass in the middle).
-  void _paintWave(Canvas canvas, Size size) {
-    final levels = scene.levels;
-    final double fade = levels.presence;
-    if (fade < 0.01) return;
-    final palette = scene.palette;
-    final double w = size.width, h = size.height;
+      case StyleVisualizerEffect.silkVeil:
+        if (!front) return;
+        _paint.style = PaintingStyle.fill;
+        for (int l = 0; l < 3; l++) {
+          _path
+            ..reset()
+            ..moveTo(0, h);
+          for (int j = 0; j <= 24; j++) {
+            final double u = j / 24;
+            final double y =
+                h * (0.68 + l * 0.09) +
+                math.sin(u * 5 + t * (1.4 + l * 0.5)) *
+                    side *
+                    (0.035 + 0.07 * energy);
+            _path.lineTo(w * u, y);
+          }
+          _path
+            ..lineTo(w, h)
+            ..close();
+          _paint.color = (l.isOdd ? palette.b : palette.a).withValues(
+            alpha: (0.28 + 0.12 * l) * fade,
+          );
+          canvas.drawPath(_path, _paint);
+        }
 
-    _paint
-      ..style = PaintingStyle.fill
-      ..maskFilter = null;
-    for (int layer = 0; layer < 2; layer++) {
-      final bool back = layer == 0;
-      for (int j = 0; j <= _waveSamples; j++) {
-        final double t = j / _waveSamples;
-        final double level = (levels.bandAt((2 * t - 1).abs()) * scene.gain)
-            .clamp(0.0, 1.1);
-        final double amp =
-            h * (0.05 + 0.2 * level) * fade * (back ? 1.1 : 0.85);
-        final double flow =
-            math.sin(
-              t * 2 * math.pi * 1.3 +
-                  levels.time * (back ? 1.0 : 1.5) +
-                  (back ? 1.8 : 0),
-            ) *
-            h *
-            0.012 *
-            fade;
-        _wave[j] = h - amp + flow;
-      }
-      _smoothWavePath(w, h, close: true);
-      final Color color = back ? palette.b : palette.a;
-      _paint.shader = ui.Gradient.linear(Offset(0, h * 0.68), Offset(0, h), [
-        color.withValues(alpha: (back ? 0.4 : 0.6) * fade),
-        color.withValues(alpha: (back ? 0.6 : 0.85) * fade),
-      ]);
-      canvas.drawPath(_path, _paint);
-    }
-    _paint.shader = null;
+      // -----------------------------------------------------------------------
+      // CAPSULE
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.capsuleOrbit:
+        if (!front) return;
+        _drawInnerRim(canvas, size, width: 1.8);
+        _paint.style = PaintingStyle.fill;
+        for (int k = 0; k < 2; k++) {
+          final double dir = k == 0 ? 1.0 : -1.0;
+          final double baseT = t * 0.38 * dir + k * 0.5;
+          for (int tr = 0; tr < 6; tr++) {
+            final double a = (baseT - tr * 0.018 * dir) * math.pi * 2;
+            final double px = w / 2 + math.cos(a) * (w * 0.46);
+            final double py = h / 2 + math.sin(a) * (h * 0.46);
+            _paint.color = (k == 1 ? palette.b : palette.a).withValues(
+              alpha: (1 - tr / 6) * 0.9 * fade,
+            );
+            canvas.drawCircle(
+              Offset(px, py),
+              side * ((0.028 - tr * 0.003) + (tr == 0 ? 0.012 * beat : 0)),
+              _paint,
+            );
+          }
+        }
 
-    // A fine highlight along the front wave's crest.
-    _smoothWavePath(w, h, close: false);
-    _paint
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..color = Colors.white.withValues(alpha: 0.28 * fade);
-    canvas.drawPath(_path, _paint);
-  }
+      case StyleVisualizerEffect.capsuleNeon:
+        if (front) return;
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = (side * 0.018).clamp(2.2, 4.0);
+        for (int s = 0; s < 2; s++) {
+          for (int i = 0; i < 9; i++) {
+            final double u = (i / 8) - 0.5;
+            final double a = u * math.pi * 0.65 + (s == 1 ? 0 : math.pi);
+            final double lvl = (levels.bandAt(u.abs() * 2) * scene.gain).clamp(
+              0.0,
+              1.1,
+            );
+            final double r0 = side * 0.5 + side * 0.025;
+            final double r1 = r0 + side * (0.025 + 0.085 * lvl);
+            _paint.color = (s == 1 ? palette.b : palette.a).withValues(
+              alpha: (0.5 + 0.5 * lvl) * fade,
+            );
+            canvas.drawLine(
+              Offset(
+                center.dx + math.cos(a) * r0,
+                center.dy + math.sin(a) * r0,
+              ),
+              Offset(
+                center.dx + math.cos(a) * r1,
+                center.dy + math.sin(a) * r1,
+              ),
+              _paint,
+            );
+          }
+        }
 
-  /// Rebuilds [_path] through the [_wave] samples with quadratic curves
-  /// between midpoints, so the crest has no corners.
-  void _smoothWavePath(double w, double h, {required bool close}) {
-    _path.reset();
-    double px = 0, py = _wave[0];
-    if (close) {
-      _path
-        ..moveTo(0, h)
-        ..lineTo(px, py);
-    } else {
-      _path.moveTo(px, py);
-    }
-    for (int j = 1; j <= _waveSamples; j++) {
-      final double x = w * j / _waveSamples;
-      final double y = _wave[j];
-      _path.quadraticBezierTo(px, py, (px + x) / 2, (py + y) / 2);
-      px = x;
-      py = y;
-    }
-    _path.lineTo(px, py);
-    if (close) {
-      _path
-        ..lineTo(w, h)
-        ..close();
-    }
-  }
+      case StyleVisualizerEffect.capsuleHalo:
+        if (front) return;
+        final RRect base = scene.shapeRRect(size).inflate(side * 0.038);
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 2.4
+          ..color = palette.a.withValues(alpha: (0.65 + 0.3 * beat) * fade);
+        canvas.drawRRect(base, _paint);
 
-  /// A small mirrored equalizer along the bottom edge over a soft shade, so
-  /// the bars read on any artwork.
-  void _paintBars(Canvas canvas, Size size) {
-    final levels = scene.levels;
-    final double fade = levels.presence;
-    if (fade < 0.01) return;
-    final palette = scene.palette;
-    final double w = size.width, h = size.height;
+      // -----------------------------------------------------------------------
+      // M3 WAVY
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.wavyRibbon:
+      case StyleVisualizerEffect.wavyCrest:
+        if (!front) return;
+        final int ribbons = effect == StyleVisualizerEffect.wavyRibbon ? 3 : 2;
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round;
+        for (int r = 0; r < ribbons; r++) {
+          _path.reset();
+          for (int j = 0; j <= 28; j++) {
+            final double u = j / 28;
+            final double lvl = (levels.bandAt((2 * u - 1).abs()) * scene.gain)
+                .clamp(0.0, 1.1);
+            final double y =
+                h * (0.64 + r * 0.09) +
+                math.sin(u * math.pi * (3 + r) + t * (1.6 + r * 0.4)) *
+                    side *
+                    (0.024 + 0.075 * lvl);
+            if (j == 0) {
+              _path.moveTo(0, y);
+            } else {
+              _path.lineTo(w * u, y);
+            }
+          }
+          _paint
+            ..strokeWidth = (side * (0.016 - r * 0.002)).clamp(1.6, 4.0)
+            ..color = (r.isOdd ? palette.b : palette.a).withValues(
+              alpha: (0.9 - r * 0.16) * fade,
+            );
+          canvas.drawPath(_path, _paint);
+        }
 
-    _paint
-      ..style = PaintingStyle.fill
-      ..maskFilter = null
-      ..shader = ui.Gradient.linear(Offset(0, h * 0.55), Offset(0, h), [
-        Colors.transparent,
-        Colors.black.withValues(alpha: 0.4 * fade),
-      ]);
-    canvas.drawRect(Rect.fromLTRB(0, h * 0.55, w, h), _paint);
-    _paint.shader = null;
+      case StyleVisualizerEffect.wavyContour:
+        if (front) return;
+        final RRect base = scene.shapeRRect(size);
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0;
+        for (int k = 0; k < 3; k++) {
+          final double p = (t * 0.5 + k * 0.33) % 1.0;
+          _paint.color = (k.isOdd ? palette.b : palette.a).withValues(
+            alpha: (1 - p) * 0.78 * fade,
+          );
+          canvas.drawRRect(base.inflate(side * 0.1 * p), _paint);
+        }
 
-    final double margin = w * 0.06;
-    final double slot = (w - 2 * margin) / _barCount;
-    final double barWidth = slot * 0.56;
-    final double floor = h - margin * 0.8;
-    for (int j = 0; j < _barCount; j++) {
-      final double at = ((j + 0.5) / _barCount * 2 - 1).abs();
-      final double level = (levels.bandAt(at) * scene.gain).clamp(0.0, 1.1);
-      final double barHeight = h * (0.025 + 0.25 * level) * fade;
-      final double x = margin + slot * j + (slot - barWidth) / 2;
-      _paint.color = Color.lerp(
-        palette.a,
-        palette.b,
-        at,
-      )!.withValues(alpha: 0.92 * fade);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, floor - barHeight, barWidth, barHeight),
-          Radius.circular(barWidth / 2),
-        ),
-        _paint,
-      );
+      // -----------------------------------------------------------------------
+      // M3 SCALLOP
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.scallopRipple:
+        if (!front) return;
+        _paint.style = PaintingStyle.fill;
+        for (int i = 0; i < 5; i++) {
+          final double u = (i + 0.5) / 5;
+          final double lvl = (levels.bandAt((2 * u - 1).abs()) * scene.gain)
+              .clamp(0.0, 1.1);
+          _paint.color = (i.isOdd ? palette.a : palette.b).withValues(
+            alpha: (0.6 + 0.4 * lvl) * fade,
+          );
+          canvas.drawCircle(
+            Offset(w * u, h * (0.8 - 0.14 * lvl)),
+            side * (0.024 + 0.02 * lvl),
+            _paint,
+          );
+        }
+
+      case StyleVisualizerEffect.scallopCurtain:
+        if (!front) return;
+        _paint.style = PaintingStyle.fill;
+        final double colW = side * 0.11;
+        for (int i = 0; i < 5; i++) {
+          final double u = (i + 0.5) / 5;
+          final double lvl = (levels.bandAt((2 * u - 1).abs()) * scene.gain)
+              .clamp(0.0, 1.1);
+          final double x = w * u;
+          final Color col = i.isOdd ? palette.a : palette.b;
+          _paint.shader = ui.Gradient.linear(
+            Offset(x, h * 0.45),
+            Offset(x, h),
+            [
+              Colors.transparent,
+              col.withValues(alpha: (0.4 + 0.45 * lvl) * fade),
+            ],
+          );
+          canvas.drawRect(
+            Rect.fromLTWH(x - colW / 2, h * (0.5 - 0.15 * lvl), colW, h * 0.55),
+            _paint,
+          );
+        }
+        _paint.shader = null;
+
+      case StyleVisualizerEffect.scallopDrop:
+        if (front) return;
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = (side * 0.018).clamp(2.2, 4.0);
+        for (int i = 0; i < 5; i++) {
+          final double u = (i + 0.5) / 5;
+          final double lvl = (levels.bandAt((2 * u - 1).abs()) * scene.gain)
+              .clamp(0.0, 1.1);
+          final double x = w * u;
+          _paint.color = (i.isOdd ? palette.a : palette.b).withValues(
+            alpha: 0.9 * fade,
+          );
+          canvas.drawLine(
+            Offset(x, h - side * 0.08),
+            Offset(x, h - side * 0.04 + side * 0.11 * lvl),
+            _paint,
+          );
+        }
+
+      // -----------------------------------------------------------------------
+      // M3 CLOVER
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.cloverBloom:
+      case StyleVisualizerEffect.cloverSpin:
+        if (front) return;
+        final double spin =
+            t * (effect == StyleVisualizerEffect.cloverSpin ? 0.85 : 0.28);
+        for (int p = 0; p < 4; p++) {
+          final double a = spin + p * (math.pi / 2) + math.pi / 4;
+          final double lvl = (levels.bandAt(p / 3) * scene.gain).clamp(
+            0.0,
+            1.1,
+          );
+          final double dist = side * (0.42 + 0.08 * beat + 0.05 * lvl);
+          final Offset pos = Offset(
+            center.dx + math.cos(a) * dist,
+            center.dy + math.sin(a) * dist,
+          );
+          final Color col = p.isOdd ? palette.b : palette.a;
+          _paint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.2
+            ..color = col.withValues(alpha: (0.55 + 0.45 * lvl) * fade);
+          canvas.drawCircle(pos, side * (0.06 + 0.05 * lvl), _paint);
+          _paint
+            ..style = PaintingStyle.fill
+            ..color = col.withValues(alpha: 0.85 * fade);
+          canvas.drawCircle(pos, side * (0.022 + 0.016 * beat), _paint);
+        }
+
+      case StyleVisualizerEffect.cloverPulse:
+        if (front) return;
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round;
+        for (int p = 0; p < 4; p++) {
+          final double a0 = p * (math.pi / 2) + 0.15;
+          final double lvl = (levels.bandAt(p / 3) * scene.gain).clamp(
+            0.0,
+            1.1,
+          );
+          _paint
+            ..strokeWidth = (side * (0.018 + 0.018 * lvl)).clamp(2.2, 5.5)
+            ..color = (p.isOdd ? palette.b : palette.a).withValues(
+              alpha: (0.55 + 0.45 * lvl) * fade,
+            );
+          canvas.drawArc(
+            Rect.fromCircle(center: center, radius: side * (0.52 + 0.05 * lvl)),
+            a0,
+            math.pi * 0.35,
+            false,
+            _paint,
+          );
+        }
+
+      // -----------------------------------------------------------------------
+      // M3 BURST
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.starburstRays:
+      case StyleVisualizerEffect.burstSparks:
+        if (front) return;
+        const int rays = 16;
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = (side * 0.018).clamp(2.2, 4.5);
+        for (int i = 0; i < rays; i++) {
+          final double a = (i / rays) * math.pi * 2 + t * 0.25;
+          final double lvl = (levels.bandAt((i % 4) / 3) * scene.gain).clamp(
+            0.0,
+            1.1,
+          );
+          final double r0 = side * 0.46;
+          final double r1 = side * (0.52 + 0.16 * lvl + 0.05 * beat);
+          _paint.color = (i.isOdd ? palette.a : palette.b).withValues(
+            alpha: (0.55 + 0.45 * lvl) * fade,
+          );
+          canvas.drawLine(
+            Offset(center.dx + math.cos(a) * r0, center.dy + math.sin(a) * r0),
+            Offset(center.dx + math.cos(a) * r1, center.dy + math.sin(a) * r1),
+            _paint,
+          );
+          if (effect == StyleVisualizerEffect.burstSparks) {
+            _paint
+              ..style = PaintingStyle.fill
+              ..color = Colors.white.withValues(alpha: 0.9 * fade);
+            canvas.drawCircle(
+              Offset(
+                center.dx + math.cos(a) * (r1 + 4),
+                center.dy + math.sin(a) * (r1 + 4),
+              ),
+              2.2,
+              _paint,
+            );
+            _paint.style = PaintingStyle.stroke;
+          }
+        }
+
+      case StyleVisualizerEffect.burstCorona:
+        if (front) return;
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0;
+        for (int ring = 0; ring < 2; ring++) {
+          final double p = (t * 0.55 + ring * 0.5) % 1.0;
+          _path.reset();
+          const int pts = 24;
+          for (int i = 0; i <= pts; i++) {
+            final double a = (i / pts) * math.pi * 2 + t * 0.2;
+            final double r =
+                side * (0.48 + p * 0.18) * (i.isEven ? 1.12 : 0.92);
+            final double x = center.dx + math.cos(a) * r;
+            final double y = center.dy + math.sin(a) * r;
+            if (i == 0) {
+              _path.moveTo(x, y);
+            } else {
+              _path.lineTo(x, y);
+            }
+          }
+          _paint.color = (ring == 1 ? palette.b : palette.a).withValues(
+            alpha: (1 - p) * 0.8 * fade,
+          );
+          canvas.drawPath(_path, _paint);
+        }
+
+      // -----------------------------------------------------------------------
+      // STUDIO
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.studioVu:
+        if (front) {
+          _drawInnerRim(canvas, size, width: 1.3);
+          return;
+        }
+        const int segs = 12;
+        final double segH = (h * 0.72) / segs;
+        final double barW = (side * 0.025).clamp(3.0, 6.0);
+        _paint.style = PaintingStyle.fill;
+        for (int ch = 0; ch < 2; ch++) {
+          final double x = ch == 0 ? -barW * 2.2 : w + barW * 1.2;
+          final double lvl = ch == 0 ? bass : energy;
+          final int lit = (lvl.clamp(0.0, 1.0) * segs).ceil();
+          for (int s = 0; s < segs; s++) {
+            final double y = h * 0.86 - (s + 1) * segH;
+            _paint.color = (s > 8 ? palette.b : palette.a).withValues(
+              alpha: (s < lit ? 0.95 : 0.14) * fade,
+            );
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromLTWH(x, y, barW, segH * 0.68),
+                Radius.circular(barW / 2),
+              ),
+              _paint,
+            );
+          }
+        }
+
+      case StyleVisualizerEffect.studioGrid:
+        if (front) {
+          _drawInnerRim(canvas, size, width: 1.6);
+          return;
+        }
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0;
+        for (int i = 0; i <= 12; i++) {
+          final double lvl = (levels.bandAt(i / 12) * scene.gain).clamp(
+            0.0,
+            1.1,
+          );
+          final double len = side * (0.022 + 0.045 * lvl);
+          final double x = side * 0.08 + (w - side * 0.16) * (i / 12);
+          _paint.color = (i.isOdd ? palette.a : palette.b).withValues(
+            alpha: 0.85 * fade,
+          );
+          canvas.drawLine(Offset(x, -3), Offset(x, -3 - len), _paint);
+          canvas.drawLine(Offset(x, h + 3), Offset(x, h + 3 + len), _paint);
+        }
+
+      case StyleVisualizerEffect.studioScope:
+        if (!front) return;
+        _path.reset();
+        for (int j = 0; j <= 36; j++) {
+          final double u = j / 36;
+          final double lvl = (levels.bandAt((2 * u - 1).abs()) * scene.gain)
+              .clamp(0.0, 1.1);
+          final double y =
+              h * 0.83 +
+              math.sin(u * 14 + t * 4.5) * side * (0.018 + 0.08 * lvl);
+          final double x = side * 0.06 + (w - side * 0.12) * u;
+          if (j == 0) {
+            _path.moveTo(x, y);
+          } else {
+            _path.lineTo(x, y);
+          }
+        }
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..color = palette.a.withValues(alpha: 0.95 * fade);
+        canvas.drawPath(_path, _paint);
+
+      // -----------------------------------------------------------------------
+      // VISTA
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.vistaAurora:
+        if (!front) return;
+        final double shift = (0.5 + 0.38 * math.sin(t * 0.75)).clamp(
+          0.15,
+          0.85,
+        );
+        _paint
+          ..style = PaintingStyle.fill
+          ..shader = ui.Gradient.linear(
+            Offset(0, h * 0.72),
+            Offset(w, h),
+            [
+              palette.a.withValues(alpha: (0.22 + 0.28 * energy) * fade),
+              palette.b.withValues(alpha: (0.42 + 0.32 * energy) * fade),
+              palette.a.withValues(alpha: (0.22 + 0.28 * energy) * fade),
+            ],
+            [0.0, shift, 1.0],
+          );
+        canvas.drawRect(Rect.fromLTRB(0, h * 0.72, w, h), _paint);
+        _paint
+          ..shader = null
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4
+          ..color = Colors.white.withValues(alpha: (0.25 + 0.35 * beat) * fade);
+        canvas.drawLine(Offset(0, h * 0.72), Offset(w, h * 0.72), _paint);
+
+      case StyleVisualizerEffect.vistaCinema:
+        if (!front) return;
+        final double barH = side * (0.055 + 0.055 * bass);
+        _paint.style = PaintingStyle.fill;
+        _paint.color = palette.a.withValues(alpha: 0.65 * fade);
+        canvas.drawRect(Rect.fromLTWH(0, 0, w, barH), _paint);
+        _paint.color = palette.b.withValues(alpha: 0.65 * fade);
+        canvas.drawRect(Rect.fromLTWH(0, h - barH, w, barH), _paint);
+
+      case StyleVisualizerEffect.vistaSweep:
+        if (!front) return;
+        final double x = (0.5 + 0.45 * math.sin(t * 0.9)) * w;
+        _paint
+          ..style = PaintingStyle.fill
+          ..shader = ui.Gradient.linear(
+            Offset(x - side * 0.22, 0),
+            Offset(x + side * 0.22, 0),
+            [
+              Colors.transparent,
+              palette.b.withValues(alpha: (0.35 + 0.3 * beat) * fade),
+              Colors.transparent,
+            ],
+            const [0.0, 0.5, 1.0],
+          );
+        canvas.drawRect(Offset.zero & size, _paint);
+        _paint.shader = null;
+
+      // -----------------------------------------------------------------------
+      // IMMERSIVE
+      // -----------------------------------------------------------------------
+      case StyleVisualizerEffect.immersivePulse:
+        final RRect base = scene.shapeRRect(size);
+        if (!front) {
+          _paint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.2;
+          for (int k = 0; k < 3; k++) {
+            final double p = (t * 0.5 + k * 0.33) % 1.0;
+            _paint.color = (k.isOdd ? palette.b : palette.a).withValues(
+              alpha: (1 - p) * (0.65 + 0.3 * beat) * fade,
+            );
+            canvas.drawRRect(base.inflate(side * 0.13 * p), _paint);
+          }
+        } else {
+          _paint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = side * (0.02 + 0.02 * beat)
+            ..color = palette.a.withValues(alpha: (0.28 + 0.32 * beat) * fade);
+          canvas.drawRRect(base, _paint);
+        }
+
+      case StyleVisualizerEffect.immersiveDepth:
+        if (!front) return;
+        _paint.style = PaintingStyle.fill;
+        final corners = [Offset.zero, Offset(w, 0), Offset(0, h), Offset(w, h)];
+        for (int idx = 0; idx < 4; idx++) {
+          final double lvl = (levels.bandAt(idx / 3) * scene.gain).clamp(
+            0.0,
+            1.1,
+          );
+          final Offset c = corners[idx];
+          _paint.shader = ui.Gradient.radial(c, side * (0.24 + 0.14 * lvl), [
+            (idx.isOdd ? palette.b : palette.a).withValues(alpha: 0.55 * fade),
+            Colors.transparent,
+          ]);
+          canvas.drawRect(Offset.zero & size, _paint);
+        }
+        _paint.shader = null;
+
+      case StyleVisualizerEffect.immersiveWave:
+        if (!front) return;
+        _paint.style = PaintingStyle.fill;
+        final double step = (side * 0.13).clamp(16.0, 26.0);
+        for (double gx = step; gx < w; gx += step) {
+          for (double gy = step; gy < h; gy += step) {
+            final double d = (Offset(gx, gy) - center).distance / (side * 0.7);
+            final double wave = 0.5 + 0.5 * math.sin(d * 8 - t * 4);
+            _paint.color = (d < 0.5 ? palette.a : palette.b).withValues(
+              alpha: wave * (0.25 + 0.45 * beat) * fade,
+            );
+            canvas.drawCircle(Offset(gx, gy), 1.5 + 1.8 * wave * bass, _paint);
+          }
+        }
     }
   }
 
   @override
   bool shouldRepaint(_VisualizerPainter oldDelegate) =>
-      oldDelegate.type != type ||
+      oldDelegate.effect != effect ||
       oldDelegate.front != front ||
       oldDelegate.scene != scene;
 }

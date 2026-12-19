@@ -633,22 +633,29 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout> {
           duration: AppDurations.long1,
           curve: AppCurves.overshoot,
           child: widget.decorateArt(
-            DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(artR),
-                boxShadow: v
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.2),
-                          offset: Offset(0, 40 * s),
-                          blurRadius: 35 * s,
-                        ),
-                      ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(artR),
-                child: widget.artImage,
+            ArtworkVisualizer(
+              artPath: song.artPath,
+              borderRadius: artR,
+              playerStyle: v
+                  ? (widget.immersiveStyle ? 'immersive' : 'vista')
+                  : 'studio',
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(artR),
+                  boxShadow: v
+                      ? null
+                      : [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.2),
+                            offset: Offset(0, 40 * s),
+                            blurRadius: 35 * s,
+                          ),
+                        ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(artR),
+                  child: widget.artImage,
+                ),
               ),
             ),
           ),
@@ -812,18 +819,24 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout> {
                 // ShaderMask leaves the last pixel row unfaded, a 1 px line.
                 height: _snap(context, v ? 436.5 * s : rowTop - 54 * s),
                 child: widget.decorateArt(
-                  // Studio: only the picture zooms (a little) while playing;
-                  // the box and its fade stay put.
-                  ImmersiveHeroArt(
-                    song: song,
+                  ArtworkVisualizer(
+                    artPath: song.artPath,
+                    borderRadius: 0,
                     fadeHeight: (v ? 194.5 : 149) * s,
-                    // Vista: 4 px smaller each side while paused.
-                    zoom: v
-                        ? 485 / 402 * (paused ? 477 / 485 : 1)
-                        : (paused ? 1 : 1.03),
-                    whole: v,
-                    zoomAlignment: v ? Alignment.topCenter : Alignment.center,
-                    swipe: widget.coverSwipe,
+                    playerStyle: v
+                        ? (widget.immersiveStyle ? 'immersive' : 'vista')
+                        : 'studio',
+                    child: ImmersiveHeroArt(
+                      song: song,
+                      fadeHeight: (v ? 194.5 : 149) * s,
+                      // Vista: 4 px smaller each side while paused.
+                      zoom: v
+                          ? 485 / 402 * (paused ? 477 / 485 : 1)
+                          : (paused ? 1 : 1.03),
+                      whole: v,
+                      zoomAlignment: v ? Alignment.topCenter : Alignment.center,
+                      swipe: widget.coverSwipe,
+                    ),
                   ),
                 ),
               )
@@ -1321,10 +1334,33 @@ class _StudioSeekState extends ConsumerState<_StudioSeek>
     final showRemaining = ref.watch(
       settingsProvider.select((s) => s.showRemainingTime ?? false),
     );
+    final pbStyle = ref.watch(
+      settingsProvider.select(ProgressBarStyle.fromSettings),
+    );
+    final isPlaying = ref.watch(playbackProvider.select((p) => p.isPlaying));
+    final fillColor = ref.watch(_fullAccentColorProvider);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LayoutBuilder(
+        if (pbStyle.hasCustomDesign)
+          _seekHero(
+            StyledSeekTrack(
+              design: pbStyle.design,
+              fraction: f,
+              isPlaying: isPlaying,
+              activeColor: fillColor,
+              inactiveOpacity: pbStyle.inactiveOpacity,
+              height: 24 * s,
+              scale: s,
+              onTapSeek: tapSeek,
+              onScrubStart: scrubStart,
+              onScrubUpdate: scrubUpdate,
+              onScrubEnd: scrubEnd,
+            ),
+          )
+        else
+          LayoutBuilder(
           builder: (context, box) {
             double at(Offset p) => (p.dx / box.maxWidth).clamp(0.0, 1.0);
             return Listener(
@@ -1342,11 +1378,17 @@ class _StudioSeekState extends ConsumerState<_StudioSeek>
                   height: 24 * s,
                   child: Center(
                     child: _seekHero(
-                      _studioTrack(
-                        f,
-                        s,
-                        thick: _touching || dragFraction != null,
-                        fillColor: ref.watch(_fullAccentColorProvider),
+                      BeatBuilder(
+                        enabled: pbStyle.wave,
+                        builder: (context, beat) => Transform.scale(
+                          scaleY: 1 + 0.4 * beat,
+                          child: _studioTrack(
+                            f,
+                            s,
+                            thick: _touching || dragFraction != null,
+                            fillColor: fillColor,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1848,6 +1890,11 @@ class _StudioMenu extends ConsumerWidget {
                   close: false,
                 ),
                 item(Icons.format_quote_rounded, l10n.lyrics, onLyrics),
+                item(
+                  Icons.chat_bubble_outline_rounded,
+                  'Lyrics Sheet',
+                  () => showM3CloverLyricsPopupSheet(context),
+                ),
                 Container(
                   height: 1,
                   margin: EdgeInsets.symmetric(
@@ -1860,6 +1907,16 @@ class _StudioMenu extends ConsumerWidget {
                   Icons.contrast_rounded,
                   l10n.playerStyle,
                   () => openPlayerStylePicker(context),
+                ),
+                item(
+                  Icons.tune_rounded,
+                  '${l10n.nowPlaying} ${l10n.settings}',
+                  () => showSettingsCategorySheet(
+                    context,
+                    categoryId: 'now_playing',
+                    title: l10n.nowPlaying,
+                    playerStyleOverride: ref.read(settingsProvider).playerStyle,
+                  ),
                 ),
                 item(
                   Icons.bedtime_outlined,

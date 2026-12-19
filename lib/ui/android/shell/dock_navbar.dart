@@ -3,7 +3,9 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:looper_player/core/providers/navigation_provider.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
+import 'package:looper_player/features/settings/domain/nav_tab_order.dart';
 import 'package:looper_player/core/theme/app_icons.dart';
 import 'package:looper_player/core/utils/responsive.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
@@ -18,11 +20,13 @@ import 'package:looper_player/core/theme/app_tokens.dart';
 class DockNavbar extends ConsumerWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
+  final List<NavItem> tabs;
 
   const DockNavbar({
     super.key,
     required this.currentIndex,
     required this.onTap,
+    this.tabs = defaultRootNavTabs,
   });
 
   /// 19 above the pill + pill + 18 below (Figma 107).
@@ -41,12 +45,7 @@ class DockNavbar extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
     final bool compact = Responsive.isShort(MediaQuery.sizeOf(context));
-    final items = [
-      (AppIcons.home, l10n.home),
-      (AppIcons.search, l10n.search),
-      (AppIcons.songs, l10n.songs),
-      (AppIcons.library, l10n.library),
-    ];
+    final items = [for (final tab in tabs) navTabInfo(tab, l10n)];
     final double pillH = compact ? 54.0 : 70.0;
     final double highlightH = compact ? 40.0 : 51.0;
     final double iconSize = compact ? 19.0 : 22.0;
@@ -96,7 +95,7 @@ class DockNavbar extends ConsumerWidget {
                             child: Semantics(
                               button: true,
                               selected: currentIndex == i,
-                              label: items[i].$2,
+                              label: items[i].label,
                               excludeSemantics: true,
                               child: GestureDetector(
                                 behavior: HitTestBehavior.opaque,
@@ -107,8 +106,8 @@ class DockNavbar extends ConsumerWidget {
                                 child: Center(
                                   child: SvgPicture.asset(
                                     currentIndex == i
-                                        ? AppIcons.active(items[i].$1)
-                                        : items[i].$1,
+                                        ? AppIcons.active(items[i].iconPath)
+                                        : items[i].iconPath,
                                     width: iconSize,
                                     height: iconSize,
                                     colorFilter: ColorFilter.mode(

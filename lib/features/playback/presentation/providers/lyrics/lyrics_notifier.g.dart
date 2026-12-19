@@ -40,7 +40,7 @@ final class LyricsProvider extends $NotifierProvider<Lyrics, LyricsState> {
   }
 }
 
-String _$lyricsHash() => r'45f1f8ca17a12f72acdb9b5687f5ad1ae5937118';
+String _$lyricsHash() => r'a87a53d3037048a91cab3873df548d961c858dcb';
 
 abstract class _$Lyrics extends $Notifier<LyricsState> {
   LyricsState build();

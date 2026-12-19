@@ -76,16 +76,10 @@ class PremiumSection extends ConsumerWidget {
         ref.watch(settingsProvider.select((s) => s.disableBlur)) &&
         honorDisableBlur;
 
-    // Detect if we are transitioning (route or tab transitions)
-    final ModalRoute<dynamic>? parentRoute = ModalRoute.of(context);
-    final bool isRouteTransitioning =
-        parentRoute != null &&
-        (parentRoute.animation?.status == AnimationStatus.forward ||
-            parentRoute.animation?.status == AnimationStatus.reverse ||
-            parentRoute.secondaryAnimation?.status == AnimationStatus.forward ||
-            parentRoute.secondaryAnimation?.status == AnimationStatus.reverse);
-    final bool isTabTransitioning = TransitionStatusProvider.of(context);
-    final bool isTransitioning = isRouteTransitioning || isTabTransitioning;
+    // Tab/custom transitions can opt in via TransitionStatusProvider; route
+    // transitions freeze the whole page into a ui.Image in app_routes.dart
+    // so sections don't need to rebuild or drop blurs on push/pop.
+    final bool isTransitioning = TransitionStatusProvider.of(context);
 
     final bool isBlurActive =
         (useBlur || forceBlur) && !disableBlur && !isTransitioning;
@@ -171,7 +165,7 @@ class PremiumSection extends ConsumerWidget {
 
     Widget content;
     if (onTap != null) {
-      content = _PremiumBouncyTap(
+      content = BouncyTap(
         onTap: onTap!,
         instantPressFeedback: instantPressFeedback,
         child: containerBody,
@@ -199,22 +193,25 @@ class PremiumSection extends ConsumerWidget {
   }
 }
 
-class _PremiumBouncyTap extends StatefulWidget {
+/// Shrinks [child] to 0.95 while pressed - the press feedback of
+/// [PremiumSection], for cards that don't need its surface.
+class BouncyTap extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
   final bool instantPressFeedback;
 
-  const _PremiumBouncyTap({
+  const BouncyTap({
+    super.key,
     required this.child,
     required this.onTap,
     this.instantPressFeedback = false,
   });
 
   @override
-  State<_PremiumBouncyTap> createState() => _PremiumBouncyTapState();
+  State<BouncyTap> createState() => _BouncyTapState();
 }
 
-class _PremiumBouncyTapState extends State<_PremiumBouncyTap>
+class _BouncyTapState extends State<BouncyTap>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;

@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:looper_player/core/providers/providers.dart';
+import 'package:looper_player/features/playback/data/device_audio_info.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'package:looper_player/features/playback/presentation/providers/equalizer/equalizer_notifier.dart';
@@ -44,7 +46,16 @@ class AndroidAudioFocusManager {
       case 'onOutputDevicesChanged':
         // The route settles a moment after the device appears.
         await Future<void>.delayed(const Duration(milliseconds: 800));
-        await _ref.read(equalizerProvider.notifier).applyDeviceProfile();
+        final deviceInfo = await DeviceAudioInfo.fetch();
+        final isBluetooth =
+            deviceInfo?.device?.kind == OutputDeviceKind.bluetooth;
+        final audioSvc = _ref.read(audioServiceProvider);
+        await audioSvc.updateBluetoothRouteState(isBluetooth);
+        // Avoid rewriting `af` mid-crossfade, which resets the filter graph
+        // and can glitch or desync the active overlap.
+        if (!audioSvc.transitionDirector.isRunning) {
+          await _ref.read(equalizerProvider.notifier).applyDeviceProfile();
+        }
         break;
 
       case 'onBluetoothConnected':

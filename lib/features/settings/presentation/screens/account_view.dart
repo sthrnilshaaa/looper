@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'package:looper_player/core/providers/navigation_provider.dart';
 import 'package:looper_player/core/providers/providers.dart';
@@ -165,7 +166,7 @@ Future<void> showEditNameDialog(BuildContext context, WidgetRef ref) async {
     Navigator.pop(dialogContext);
   }
 
-  await showDialog<void>(
+  await showTaskDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       backgroundColor: Theme.of(dialogContext).colorScheme.surfaceContainer,

@@ -442,7 +442,7 @@ class _HeadphoneCorrectionCardState
     final devices = await AutoEqService.instance.getSavedDevices();
     if (!context.mounted) return;
 
-    showDialog(
+    showTaskDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {

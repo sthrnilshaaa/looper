@@ -4,6 +4,7 @@ import 'dart:ui' show PathMetric;
 
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
+import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/core/motion/pause_when_offscreen.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/utils/motion.dart';
@@ -531,7 +532,10 @@ class SetupSwitcher extends StatelessWidget {
         secondaryAnimation: secondary,
         transitionType: SharedAxisTransitionType.horizontal,
         fillColor: Colors.transparent,
-        child: child,
+        child: FrozenByAnimations(
+          animations: [primary, secondary],
+          child: child,
+        ),
       ),
       child: child,
     );

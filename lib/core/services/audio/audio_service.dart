@@ -11,10 +11,38 @@ import 'dart:math' as math;
 import '../../utils/logger_helper.dart';
 
 import 'package:looper_player/core/utils/l10n.dart';
-
+import 'package:looper_player/features/playback/data/device_audio_info.dart';
 import 'transition_director.dart';
 part 'audio_dsp.dart';
 part 'player_setup.dart';
+
+/// Resolves a valid positive duration for `MediaSession`, or `null` when
+/// unknown. Never returns `Duration.zero` or a negative duration, because
+/// `mpv_audio_kit` treats a non-null `MediaSession.duration` as an override
+/// and Android Media3 maps `<= 0` to `C.TIME_UNSET`, which hides the
+/// notification seek bar.
+@visibleForTesting
+Duration? resolveMediaSessionDuration({
+  required Duration? requested,
+  required Duration? playbackDuration,
+  required Duration? previousDuration,
+  required bool sameTrack,
+}) {
+  if (requested != null && requested > Duration.zero) {
+    return requested;
+  }
+  if (sameTrack &&
+      previousDuration != null &&
+      previousDuration > Duration.zero) {
+    return previousDuration;
+  }
+  if (sameTrack &&
+      playbackDuration != null &&
+      playbackDuration > Duration.zero) {
+    return playbackDuration;
+  }
+  return null;
+}
 
 class AudioService {
   late final Player _playerA;
@@ -34,6 +62,8 @@ class AudioService {
   String? _publishedMediaMetadataKey;
   String? _pendingMediaMetadataKey;
   int _mediaMetadataGeneration = 0;
+  int? _lastMediaTrackKey;
+  Duration? _lastMediaDuration;
   InterruptionPolicy _interruptionPolicy = InterruptionPolicy.pauseAndResume;
 
   // One set for every publish, so the notification's buttons stay put.
@@ -58,6 +88,7 @@ class AudioService {
   // True between `play()` call and first non-empty playlist event — used
   // to trigger a deferred EQ application once FILE_LOADED populates items.
   bool _pendingEqApply = false;
+  bool _exclusiveMode = false;
 
   static String? _resolvedResamplerFilter;
   static bool _resamplerProbed = false;
@@ -95,6 +126,26 @@ class AudioService {
         'value': value,
       });
     } catch (_) {}
+  }
+
+  Future<void> _beginMediaSessionHandover() async {
+    if (!Platform.isAndroid) return;
+    try {
+      LoggerHelper.write('AudioService: beginMediaSessionHandover');
+      await _broadcastChannel.invokeMethod('beginMediaSessionHandover');
+    } catch (e) {
+      LoggerHelper.write('AudioService: beginMediaSessionHandover failed: $e');
+    }
+  }
+
+  Future<void> _endMediaSessionHandover() async {
+    if (!Platform.isAndroid) return;
+    try {
+      LoggerHelper.write('AudioService: endMediaSessionHandover');
+      await _broadcastChannel.invokeMethod('endMediaSessionHandover');
+    } catch (e) {
+      LoggerHelper.write('AudioService: endMediaSessionHandover failed: $e');
+    }
   }
 
   // Callbacks for OS media-session commands (notification, lock screen,
@@ -155,7 +206,9 @@ class AudioService {
     transitionDirector = TransitionDirector(
       playerA: _playerA,
       playerB: _playerB,
-    );
+    )
+      ..onBeginMediaSessionHandover = _beginMediaSessionHandover
+      ..onEndMediaSessionHandover = _endMediaSessionHandover;
     ready = _initPlayer();
 
     // ── EQ deferred-apply on FILE_LOADED ────────────────────────────────────────
@@ -210,7 +263,29 @@ class AudioService {
     LoggerHelper.write('AudioService: Initializing player properties...');
     await _configurePlayer(_playerA);
     await _configurePlayer(_playerB);
+    if (Platform.isAndroid) {
+      final info = await DeviceAudioInfo.fetch();
+      final isBt = info?.device?.kind == OutputDeviceKind.bluetooth;
+      if (isBt) {
+        await updateBluetoothRouteState(true);
+      }
+    }
     await _initMediaSession();
+  }
+
+  /// Adapts player buffer and TransitionDirector latency handling for
+  /// Bluetooth vs wired/speaker routes.
+  Future<void> updateBluetoothRouteState(bool isBluetooth) async {
+    transitionDirector.isBluetoothOutput = isBluetooth;
+    final bufferSecs = isBluetooth ? '0.4' : '0.2';
+    LoggerHelper.write(
+      'AudioService: route state updated (isBluetooth: $isBluetooth, audio-buffer: ${bufferSecs}s)',
+    );
+    for (final p in [_playerA, _playerB]) {
+      try {
+        await p.setRawProperty('audio-buffer', bufferSecs);
+      } catch (_) {}
+    }
   }
 
   Future<void> _initMediaSession({
@@ -262,17 +337,24 @@ class AudioService {
     required int cacheSecs,
     required int backBytes,
   }) async {
-    try {
-      await player.setCache(
-        CacheSettings(
-          mode: enabled ? Cache.yes : Cache.no,
-          secs: Duration(seconds: cacheSecs),
-        ),
-      );
-      await player.setDemuxer(
-        DemuxerSettings(maxBytes: maxBytes, maxBackBytes: backBytes),
-      );
-    } catch (e) {}
+    // Both players: a crossfade swap makes the idle one active.
+    for (final p in [_playerA, _playerB]) {
+      try {
+        await p.setCache(
+          CacheSettings(
+            mode: enabled ? Cache.yes : Cache.no,
+            secs: Duration(seconds: cacheSecs),
+            // After an underrun, resume only with 4 s buffered. mpv's 1 s
+            // turned a bursty server (Monochrome: 0 B/s gaps of 20-30 s,
+            // measured 2026-12-07) into rapid play-stop-play cycles.
+            pauseWait: const Duration(seconds: 4),
+          ),
+        );
+        await p.setDemuxer(
+          DemuxerSettings(maxBytes: maxBytes, maxBackBytes: backBytes),
+        );
+      } catch (e) {}
+    }
   }
 
   // --- ReplayGain Scaling ---
@@ -282,6 +364,8 @@ class AudioService {
     required double preamp,
     bool clip = true,
     double fallback = 0.0,
+    // Only this player: a crossfade must not touch the song fading out.
+    Player? target,
   }) async {
     try {
       final rgMode = mode == 1
@@ -293,6 +377,10 @@ class AudioService {
         clip: clip,
         fallback: fallback,
       );
+      if (target != null) {
+        await target.setReplayGain(settings);
+        return;
+      }
       await player.setReplayGain(settings);
       if (idlePlayer.state.playback.playlist.items.isNotEmpty) {
         try {
@@ -369,6 +457,7 @@ class AudioService {
   }
 
   Future<void> configureHardwareExclusive(bool exclusive) async {
+    _exclusiveMode = exclusive;
     try {
       await player.setAudioExclusive(exclusive);
     } catch (e) {}
@@ -386,12 +475,20 @@ class AudioService {
     bool forceFresh = false,
   }) async {
     final policy = _interruptionPolicy;
+    final trackKey = Object.hash(title, artist, album);
+    final sameTrack = _lastMediaTrackKey == trackKey;
+    final effectiveDuration = resolveMediaSessionDuration(
+      requested: duration,
+      playbackDuration: player.state.playback.duration,
+      previousDuration: _lastMediaDuration,
+      sameTrack: sameTrack,
+    );
     final metadataKey = Object.hash(
       title,
       artist,
       album,
       artPath,
-      duration,
+      effectiveDuration,
       isFavorite,
       policy,
     ).toString();
@@ -450,13 +547,22 @@ class AudioService {
     if (generation != _mediaMetadataGeneration) return;
 
     try {
+      LoggerHelper.write(
+        'MediaSessionSeekDiag: updateMeta title="$title" '
+        'reqDur=${duration?.inMilliseconds}ms '
+        'effDur=${effectiveDuration?.inMilliseconds}ms '
+        'pbDur=${player.state.playback.duration.inMilliseconds}ms '
+        'seekable=${player.state.playback.seekable} '
+        'buffering=${player.state.network.buffering} '
+        'sameTrack=$sameTrack',
+      );
       await player.setMediaSession(
         MediaSession(
           title: title,
           artist: artist,
           album: album,
           artwork: resolvedArtwork,
-          duration: duration,
+          duration: effectiveDuration,
           isFavorite: isFavorite,
           appName: 'Looper Player',
           desktopEntry: 'looper_player',
@@ -471,6 +577,8 @@ class AudioService {
       if (generation == _mediaMetadataGeneration) {
         _lastArtPath = resolvedArtPath;
         _lastArtwork = resolvedArtwork;
+        _lastMediaTrackKey = trackKey;
+        _lastMediaDuration = effectiveDuration;
         _publishedMediaMetadataKey = metadataKey;
       }
     } catch (error) {
@@ -521,11 +629,12 @@ class AudioService {
         metadata?['artist']?.toString() ?? currentL10n().unknownArtist;
     final String album =
         metadata?['album']?.toString() ?? currentL10n().unknownAlbum;
-    final Duration? duration = metadata?['duration'] != null
-        ? Duration(
-            milliseconds:
-                int.tryParse(metadata?['duration']?.toString() ?? '0') ?? 0,
-          )
+    final parsedDurationMs = int.tryParse(
+      metadata?['duration']?.toString() ?? '',
+    );
+    final Duration? duration =
+        (parsedDurationMs != null && parsedDurationMs > 0)
+        ? Duration(milliseconds: parsedDurationMs)
         : null;
 
     await updateMediaSessionMetadata(
@@ -572,8 +681,34 @@ class AudioService {
     }
   }
 
+  /// Populates `MediaSession.duration` when it is currently unset or `<= 0`
+  /// so Android Media3 keeps the notification seek bar visible across seeks.
+  Future<void> syncMediaSessionDuration(Duration duration) async {
+    if (duration <= Duration.zero) return;
+    await transitionDirector.sessionReady;
+    final session = player.state.settings.mediaSession;
+    if (session == null) return;
+    if (session.duration != null && session.duration! > Duration.zero) return;
+    _lastMediaDuration = duration;
+    LoggerHelper.write(
+      'MediaSessionSeekDiag: syncDuration dur=${duration.inMilliseconds}ms '
+      'prevMsDur=${session.duration?.inMilliseconds}ms '
+      'seekable=${player.state.playback.seekable} '
+      'buffering=${player.state.network.buffering}',
+    );
+    try {
+      await player.setMediaSession(session.copyWith(duration: duration));
+    } catch (_) {}
+  }
+
   Future<void> seek(Duration duration) async {
     LoggerHelper.write('AudioService: seek() requested to position: $duration');
+    final fallbackDuration = player.state.playback.duration > Duration.zero
+        ? player.state.playback.duration
+        : _lastMediaDuration;
+    if (fallbackDuration != null && fallbackDuration > Duration.zero) {
+      await syncMediaSessionDuration(fallbackDuration);
+    }
     // mpv resets the lavfi graph on seek, which clears the reverb tail.
     await player.seek(duration);
   }
@@ -604,57 +739,174 @@ class AudioService {
   static const String _swrFilter =
       '@aek_soxr:lavfi-aresample=resampler=swr:dither_method=triangular';
 
-  Future<Map<String, String>> getAudioOutputCapabilities() async {
-    final Map<String, String> capabilities = {};
+  /// Queries unified global audio capabilities across Android and desktop
+  /// (works both while playing and while idle).
+  Future<GlobalAudioCapabilities> getGlobalAudioCapabilities({
+    bool? exclusiveMode,
+  }) async {
+    final isExclusive = exclusiveMode ?? _exclusiveMode;
+    final deviceInfo = Platform.isAndroid
+        ? (DeviceAudioInfo.cached ?? await DeviceAudioInfo.fetch())
+        : null;
+    final activeDriver = player.state.output.currentAo;
+    final idleDriver = idlePlayer.state.output.currentAo;
+    final devices = await getAudioDevices();
+
+    var isBluetooth =
+        deviceInfo?.device?.kind == OutputDeviceKind.bluetooth ||
+        transitionDirector.isBluetoothOutput;
+    String outputDevice = 'Default';
     try {
-      capabilities['Active Codec'] =
+      outputDevice = await player.getRawProperty('audio-device') ?? 'Default';
+    } catch (_) {}
+    if (!isBluetooth && outputDevice.toLowerCase().contains('blue')) {
+      isBluetooth = true;
+    }
+
+    final outputKind =
+        deviceInfo?.device?.kind.name ??
+        (isBluetooth ? 'bluetooth' : Platform.operatingSystem);
+
+    String? crossfadeBlockReason;
+    if (isExclusive) {
+      crossfadeBlockReason = 'Exclusive hardware mode is enabled';
+    } else if (activeDriver == 'null') {
+      crossfadeBlockReason = 'Active player fell back to null audio output';
+    } else if (idleDriver == 'null' ||
+        transitionDirector.idleAoFallbackDetected) {
+      crossfadeBlockReason = 'Secondary player fell back to null audio output';
+    }
+
+    final map = <String, String>{};
+    map['Platform'] = Platform.operatingSystem;
+    if (activeDriver.isNotEmpty) {
+      map['Audio Driver'] = activeDriver;
+    }
+    if (idleDriver.isNotEmpty) {
+      map['Secondary Driver'] = idleDriver;
+    }
+    try {
+      map['Active Codec'] =
           await player.getRawProperty('audio-codec-name') ?? 'N/A';
     } catch (_) {}
-    try {
-      capabilities['Output Device'] =
-          await player.getRawProperty('audio-device') ?? 'Default';
-    } catch (_) {}
+    map['Output Device'] = deviceInfo?.device?.name ?? outputDevice;
+    map['Route Kind'] = outputKind;
+    if (deviceInfo?.device?.bluetoothCodec != null) {
+      map['Bluetooth Codec'] = deviceInfo!.device!.bluetoothCodec!;
+    }
+    if (deviceInfo?.bufferMs != null) {
+      map['Mixer Buffer'] = '${deviceInfo!.bufferMs!.toStringAsFixed(1)} ms';
+    }
     try {
       final String? format = await player.getRawProperty(
         'audio-out-detected-format',
       );
-      capabilities['Output Format'] = format ?? 'N/A';
+      map['Output Format'] = format ?? 'N/A';
     } catch (_) {}
     try {
       final String? sampleRate = await player.getRawProperty(
         'audio-out-detected-samplerate',
       );
-      capabilities['Output Sample Rate'] = sampleRate != null
+      map['Output Sample Rate'] = sampleRate != null
           ? '$sampleRate Hz'
-          : 'N/A';
+          : (deviceInfo?.nativeSampleRate != null
+                ? '${deviceInfo!.nativeSampleRate} Hz (native)'
+                : 'N/A');
     } catch (_) {}
     try {
       final String? channels = await player.getRawProperty(
         'audio-out-detected-channels',
       );
-      capabilities['Output Channels'] = channels ?? 'N/A';
+      map['Output Channels'] = channels ?? 'N/A';
     } catch (_) {}
     try {
       final String? sampleRate = await player.getRawProperty(
         'audio-params/samplerate',
       );
-      capabilities['Source Sample Rate'] = sampleRate != null
+      map['Source Sample Rate'] = sampleRate != null
           ? '$sampleRate Hz'
           : 'N/A';
     } catch (_) {}
     try {
       final String? format = await player.getRawProperty('audio-params/format');
-      capabilities['Source Format'] = format ?? 'N/A';
+      map['Source Format'] = format ?? 'N/A';
     } catch (_) {}
     try {
       final String? channels = await player.getRawProperty(
         'audio-params/channel-count',
       );
-      capabilities['Source Channels'] = channels ?? 'N/A';
+      map['Source Channels'] = channels ?? 'N/A';
     } catch (_) {}
     try {
-      capabilities['Resampler Filter'] = _resolvedResamplerFilter ?? 'None';
+      map['Resampler Filter'] = _resolvedResamplerFilter ?? 'None';
     } catch (_) {}
-    return capabilities;
+    map['Crossfade Capable'] = crossfadeBlockReason == null
+        ? 'Yes'
+        : 'No ($crossfadeBlockReason)';
+    map['Recommended Buffer'] = isBluetooth ? '400 ms (Bluetooth)' : '200 ms';
+
+    return GlobalAudioCapabilities(
+      platform: Platform.operatingSystem,
+      activeDriver: activeDriver,
+      idleDriver: idleDriver,
+      outputDevice: deviceInfo?.device?.name ?? outputDevice,
+      outputKind: outputKind,
+      bluetoothCodec: deviceInfo?.device?.bluetoothCodec,
+      isBluetooth: isBluetooth,
+      exclusiveMode: isExclusive,
+      supportsBitPerfect: deviceInfo?.device?.bitPerfect ?? false,
+      canCrossfade: crossfadeBlockReason == null,
+      crossfadeBlockReason: crossfadeBlockReason,
+      recommendedBufferSeconds: isBluetooth ? 0.4 : 0.2,
+      availableAudioDevices: devices,
+      rawCapabilities: map,
+    );
   }
+
+  Future<bool> canCrossfadeNow({bool? exclusiveMode}) async =>
+      (await getGlobalAudioCapabilities(
+        exclusiveMode: exclusiveMode,
+      )).canCrossfade;
+
+  Future<Map<String, String>> getAudioOutputCapabilities({
+    bool? exclusiveMode,
+  }) async {
+    final caps = await getGlobalAudioCapabilities(exclusiveMode: exclusiveMode);
+    return caps.rawCapabilities;
+  }
+}
+
+/// Unified cross-platform audio output and crossfade capability snapshot.
+class GlobalAudioCapabilities {
+  final String platform;
+  final String? activeDriver;
+  final String? idleDriver;
+  final String outputDevice;
+  final String outputKind;
+  final String? bluetoothCodec;
+  final bool isBluetooth;
+  final bool exclusiveMode;
+  final bool supportsBitPerfect;
+  final bool canCrossfade;
+  final String? crossfadeBlockReason;
+  final double recommendedBufferSeconds;
+  final List<Map<String, String>> availableAudioDevices;
+  final Map<String, String> rawCapabilities;
+
+  const GlobalAudioCapabilities({
+    required this.platform,
+    this.activeDriver,
+    this.idleDriver,
+    required this.outputDevice,
+    required this.outputKind,
+    this.bluetoothCodec,
+    required this.isBluetooth,
+    required this.exclusiveMode,
+    required this.supportsBitPerfect,
+    required this.canCrossfade,
+    this.crossfadeBlockReason,
+    required this.recommendedBufferSeconds,
+    required this.availableAudioDevices,
+    required this.rawCapabilities,
+  });
 }

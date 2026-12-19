@@ -1,3 +1,6 @@
+import 'package:looper_player/ui/android/player/expanded/visualizer_full_screen.dart';
+import 'package:looper_player/features/settings/domain/artwork_visualizer_style.dart';
+import 'package:looper_player/features/settings/presentation/widgets/artwork_visualizer_sheet.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:looper_player/ui/widgets/common/info_circle_button.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
@@ -5,8 +8,13 @@ import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 import 'package:looper_player/ui/widgets/common/queue_add_icon.dart';
 import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/core/utils/responsive.dart';
+import 'package:looper_player/features/taste/data/not_interested_store.dart';
+import 'package:looper_player/features/taste/data/taste_profile_engine.dart'
+    show SongFeedback;
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
+import 'dart:async';
 import 'dart:math' as math;
+
 
 import 'package:looper_player/core/utils/song_metadata.dart';
 import 'package:flutter/material.dart';
@@ -29,6 +37,10 @@ import 'package:looper_player/features/settings/presentation/providers/settings_
 import 'package:looper_player/core/providers/providers.dart';
 import 'package:looper_player/ui/android/player/equalizer/android_equalizer_screen.dart';
 import 'package:looper_player/ui/android/player/expanded/player_style_picker.dart';
+import 'package:looper_player/features/settings/presentation/screens/settings_category_screen.dart'
+    show showSettingsCategorySheet;
+import 'package:looper_player/ui/android/player/expanded/styled_player_layout.dart'
+    show showM3CloverLyricsPopupSheet;
 
 // Extracted modular components
 import 'package:looper_player/ui/widgets/common/menu_option_tile.dart';
@@ -71,6 +83,77 @@ void showSongOptionsBottomSheet({
           showPlayerStyleOption: showPlayerStyleOption,
           parentContext: context,
         ),
+  );
+}
+
+typedef _FeedbackOption = ({
+  SongFeedback kind,
+  IconData icon,
+  String label,
+  String done,
+});
+
+List<_FeedbackOption> _feedbackOptions(AppLocalizations l10n) => [
+  (
+    kind: SongFeedback.interested,
+    icon: LucideIcons.thumbsUp,
+    label: l10n.interested,
+    done: l10n.moreLikeThisComing,
+  ),
+  (
+    kind: SongFeedback.notInterested,
+    icon: LucideIcons.eyeOff,
+    label: l10n.notInterested,
+    done: l10n.notInterestedSongHidden,
+  ),
+  (
+    kind: SongFeedback.dislike,
+    icon: LucideIcons.thumbsDown,
+    label: l10n.dislike,
+    done: l10n.lessLikeThisComing,
+  ),
+];
+
+/// Saves what the user thinks of [song] (tapping the current answer takes it
+/// back) and moves on from a rejected song.
+Future<void> _rateSong(
+  BuildContext context,
+  BuildContext parentContext,
+  WidgetRef ref,
+  Song song,
+  _FeedbackOption option,
+) async {
+  AppHaptics.light();
+  final l10n = AppLocalizations.of(parentContext)!;
+  final messenger = ScaffoldMessenger.of(parentContext);
+  final playback = ref.read(playbackProvider.notifier);
+  final isPlaying = ref.read(playbackProvider).currentSong?.path == song.path;
+  final library = ref.read(libraryProvider.notifier);
+  Navigator.pop(context);
+
+  await NotInterestedStore.load();
+  final before = NotInterestedStore.kindOf(song.path);
+  final after = before == option.kind ? null : option.kind;
+  final unheart = after == SongFeedback.dislike && song.isFavorite;
+
+  if (unheart) await library.toggleFavorite(song);
+  await NotInterestedStore.rate(song, after);
+  if (isPlaying && (after?.hides ?? false)) {
+    unawaited(playback.skipNext(isManual: false));
+  }
+  if (after == null || !messenger.mounted) return;
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(option.done),
+      behavior: SnackBarBehavior.floating,
+      action: SnackBarAction(
+        label: l10n.undo,
+        onPressed: () async {
+          await NotInterestedStore.rate(song, before);
+          if (unheart) await library.toggleFavorite(song);
+        },
+      ),
+    ),
   );
 }
 
@@ -492,6 +575,17 @@ class _SongOptionsSheetContent extends ConsumerWidget {
                           Navigator.pop(context);
                         },
                       ),
+                      for (final f in _feedbackOptions(l10n))
+                        MenuOptionTile(
+                          label: f.label,
+                          icon: f.icon,
+                          iconColor: NotInterestedStore.kindOf(song.path) ==
+                                  f.kind
+                              ? Colors.white
+                              : Colors.white70,
+                          onTap: () =>
+                              _rateSong(context, parentContext, ref, song, f),
+                        ),
                       if (showDeleteOption)
                         MenuOptionTile(
                           label: l10n.deleteFile,
@@ -661,6 +755,12 @@ class _PlayerSongOptionsSheet extends _SongOptionsSheetContent {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final bool visualizerOn = ref.watch(
+      settingsProvider.select(
+        (s) => ArtworkVisualizerStyle.fromSettings(s).isEnabled,
+      ),
+    );
+    final bool fullScreen = ref.watch(visualizerFullScreenProvider).isOn;
     final l10n = AppLocalizations.of(context)!;
     final (
       isSleepTimerActive,
@@ -734,7 +834,7 @@ class _PlayerSongOptionsSheet extends _SongOptionsSheetContent {
         playback.shareSong(song);
         Navigator.pop(context);
       }),
-      if (showPlayerStyleOption)
+      if (showPlayerStyleOption) ...[
         _rowTile(
           const Icon(LucideIcons.layoutTemplate, size: 18, color: Colors.white),
           l10n.playerStyle,
@@ -744,6 +844,64 @@ class _PlayerSongOptionsSheet extends _SongOptionsSheetContent {
             openPlayerStylePicker(parentContext);
           },
         ),
+        if (visualizerOn) ...[
+          _rowTile(
+            Icon(
+              fullScreen ? LucideIcons.minimize2 : LucideIcons.maximize2,
+              size: 18,
+              color: Colors.white,
+            ),
+            fullScreen ? l10n.visExitFullScreen : l10n.visFullScreen,
+            () {
+              AppHaptics.light();
+              Navigator.pop(context);
+              ref.read(visualizerFullScreenProvider.notifier).toggle();
+            },
+          ),
+          if (fullScreen)
+            _rowTile(
+              const Icon(LucideIcons.sparkles, size: 18, color: Colors.white),
+              l10n.visChange,
+              () {
+                AppHaptics.light();
+                Navigator.pop(context);
+                showArtworkVisualizerSheet(parentContext);
+              },
+            ),
+        ],
+        _rowTile(
+          const Icon(
+            LucideIcons.slidersHorizontal,
+            size: 18,
+            color: Colors.white,
+          ),
+          '${l10n.nowPlaying} ${l10n.settings}',
+          () {
+            AppHaptics.light();
+            final currentStyle = ref.read(settingsProvider).playerStyle;
+            Navigator.pop(context);
+            showSettingsCategorySheet(
+              parentContext,
+              categoryId: 'now_playing',
+              title: l10n.nowPlaying,
+              playerStyleOverride: currentStyle,
+            );
+          },
+        ),
+        _rowTile(
+          const Icon(
+            LucideIcons.messageSquareQuote,
+            size: 18,
+            color: Colors.white,
+          ),
+          'Lyrics Sheet',
+          () {
+            AppHaptics.light();
+            Navigator.pop(context);
+            showM3CloverLyricsPopupSheet(parentContext);
+          },
+        ),
+      ],
       if (playlist != null)
         _rowTile(
           const Icon(LucideIcons.listX, size: 18, color: Colors.white),
@@ -767,6 +925,21 @@ class _PlayerSongOptionsSheet extends _SongOptionsSheetContent {
               riseRoute(SongInfoScreen(song: song)),
             );
           },
+        ),
+      for (final f in _feedbackOptions(l10n))
+        _rowTile(
+          Icon(
+            f.icon,
+            size: 18,
+            color: Colors.white.withValues(
+              alpha: switch (NotInterestedStore.kindOf(song.path)) {
+                null => 1,
+                final kind => kind == f.kind ? 1 : 0.3,
+              },
+            ),
+          ),
+          f.label,
+          () => _rateSong(context, parentContext, ref, song, f),
         ),
     ];
 

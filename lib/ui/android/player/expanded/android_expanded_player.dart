@@ -1,3 +1,5 @@
+import 'package:looper_player/ui/widgets/player/artwork_visualizer/artwork_visualizer.dart';
+import 'package:looper_player/ui/android/player/expanded/visualizer_full_screen.dart';
 import 'package:looper_player/ui/android/player/expanded/now_playing_gestures_tutorial_sheet.dart';
 import 'package:looper_player/ui/android/player/expanded/now_playing_song_sheet.dart';
 import 'package:looper_player/core/utils/ui_scale_steps.dart';
@@ -357,6 +359,11 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
       playerExpandProgressProvider,
     );
     Widget fadeWithSlide(Widget content, FluidSectionMotion motion) {
+      // Only backgrounds don't slide: the full-screen visualizer, drawn
+      // below the layout, replaces them.
+      if (!motion.slide && widget.previewStyle == null) {
+        content = HiddenInVisualizer(child: content);
+      }
       if (!enableSlide) return content;
       return ValueListenableBuilder<double>(
         valueListenable: expandProgress,
@@ -1258,7 +1265,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
       child: HoldForPlayerStyles(
         child: GestureArtworkWithFeedback(
           song: song,
-          onTap: () => _showLyrics(context),
+          onTap: () => visualizerCoverTap(ref, () => _showLyrics(context)),
         ),
       ),
     );
@@ -1335,7 +1342,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                 );
           },
           child: GestureDetector(
-            onTap: () => _showLyrics(context),
+            onTap: () => visualizerCoverTap(ref, () => _showLyrics(context)),
             onHorizontalDragEnd: (details) {
               final v = details.primaryVelocity ?? 0;
               if (v.abs() < 300) return;
@@ -1346,7 +1353,12 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
             // ImmersiveHeroArt stays visible in immersive mode so it never flickers
             // or drops to opacity 0 on bounce / drag.
             child: HoldForPlayerStyles(
-              child: RepaintBoundary(
+              child: ArtworkVisualizer(
+                artPath: song.artPath,
+                borderRadius: 0,
+                fadeHeight: 160 * k,
+                scenesOnly: true,
+                child: RepaintBoundary(
                 child: !enableSlide
                     ? Hero(
                         tag: 'album_art',
@@ -1354,6 +1366,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                         child: buildImmersiveArtwork(),
                       )
                     : buildImmersiveArtwork(),
+              ),
               ),
             ),
           ),
@@ -1408,6 +1421,10 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
         ),
       ],
     );
+
+    Widget controls(Widget layout) => widget.previewStyle == null
+        ? VisualizerControls(child: layout)
+        : layout;
 
     final child = Scaffold(
       key: _playerRootKey,
@@ -1473,9 +1490,11 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                       ),
               ),
             ),
+          if (widget.previewStyle == null)
+            Positioned.fill(child: VisualizerBackdrop(song: song)),
           if (landscape)
             Positioned.fill(
-              child: StyledLandscapeLayout(
+              child: controls(StyledLandscapeLayout(
                 style: layoutStyle,
                 song: song,
                 enableSlide: enableSlide,
@@ -1495,11 +1514,11 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                   backgroundColor: Colors.transparent,
                   builder: (context) => const QueueBottomSheet(),
                 ),
-              ),
+              )),
             )
           else if (layoutStyle != PlayerLayoutStyle.classic)
             Positioned.fill(
-              child: StyledPlayerLayout(
+              child: controls(StyledPlayerLayout(
                 style: layoutStyle,
                 song: song,
                 playerRootKey: _playerRootKey,
@@ -1520,10 +1539,10 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                   backgroundColor: Colors.transparent,
                   builder: (context) => const QueueBottomSheet(),
                 ),
-              ),
+              )),
             )
           else
-            SafeArea(
+            controls(SafeArea(
               top: !immersive,
               child: Column(
                 children: [
@@ -1696,7 +1715,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                   ),
                 ],
               ),
-            ),
+            )),
         ],
       ),
     );
@@ -1730,6 +1749,10 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
+        if (ref.read(visualizerFullScreenProvider).isOn) {
+          ref.read(visualizerFullScreenProvider.notifier).exit();
+          return;
+        }
         final canPopNav = Navigator.of(context).canPop();
         if (canPopNav) {
           Navigator.of(context).pop();

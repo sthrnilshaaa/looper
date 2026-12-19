@@ -41,7 +41,7 @@ final class PlaybackProvider
   }
 }
 
-String _$playbackHash() => r'ade1c23071a16cd70ee34bc32915746b8c7fc1d3';
+String _$playbackHash() => r'9cf1c3074d2b0d87357e3d81397ac2a6954e03a2';
 
 abstract class _$Playback extends $Notifier<PlaybackState> {
   PlaybackState build();

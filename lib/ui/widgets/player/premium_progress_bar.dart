@@ -8,6 +8,8 @@ import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/features/settings/domain/progress_bar_style.dart';
 
 import 'package:looper_player/core/theme/app_tokens.dart';
+import 'package:looper_player/ui/widgets/player/seek/song_pulse.dart';
+import 'package:looper_player/ui/widgets/player/styled_seek_track.dart';
 
 class ExpressiveSlider extends ConsumerStatefulWidget {
   final Duration position;
@@ -184,6 +186,28 @@ class _ExpressiveSliderState extends ConsumerState<ExpressiveSlider> {
     double? secondaryTrackValue,
     ProgressBarStyle style,
   ) {
+    if (style.hasCustomDesign) {
+      return SizedBox(
+        height: ProgressBarStyle.defaultThumbHeight,
+        child: StyledSeekTrack(
+          design: style.design,
+          fraction: displayValue,
+          bufferFraction: secondaryTrackValue,
+          demo: widget.style != null,
+          isPlaying: widget.isPlaying,
+          activeColor: widget.color,
+          inactiveOpacity: style.inactiveOpacity,
+          height: ProgressBarStyle.defaultThumbHeight,
+          onTapSeek: (f) {
+            widget.onSeek(widget.duration * f);
+          },
+          onScrubStart: _onChangeStart,
+          onScrubUpdate: _onChanged,
+          onScrubEnd: () => _onChangeEnd(displayValue),
+        ),
+      );
+    }
+
     final bool showWave =
         style.wave && (widget.isPlaying || style.freezeWhenPaused);
     final double targetAmplitude = showWave
@@ -227,8 +251,12 @@ class _ExpressiveSliderState extends ConsumerState<ExpressiveSlider> {
           tween: Tween<double>(begin: 0.0, end: targetAmplitude),
           duration: AppDurations.medium3,
           curve: AppCurves.inOutCubic,
-          builder: (context, amplitude, child) {
-            return SquigglySlider(
+          builder: (context, amplitude, child) => BeatBuilder(
+            enabled: style.wave,
+            demo: widget.style != null,
+            demoPlaying: widget.isPlaying,
+            // The wave leaps with each beat.
+            builder: (context, beat) => SquigglySlider(
               value: displayValue,
               secondaryTrackValue: secondaryTrackValue,
               onChanged: _onChanged,
@@ -237,14 +265,14 @@ class _ExpressiveSliderState extends ConsumerState<ExpressiveSlider> {
               activeColor: widget.color,
               inactiveColor: inactive,
               secondaryActiveColor: secondaryColor,
-              squiggleAmplitude: amplitude,
+              squiggleAmplitude: amplitude * (1 + 0.6 * beat),
               squiggleWavelength: style.squiggleWavelength,
               squiggleSpeed: style.waveSpeed,
               squiggleAnimating: widget.isPlaying,
               thumbGap: style.thumbGap,
               useLineThumb: false,
-            );
-          },
+            ),
+          ),
         ),
       ),
     );

@@ -195,6 +195,28 @@ class CrossfadeDurationSlider extends ConsumerWidget
   }
 }
 
+class TrueOverlapTile extends ConsumerWidget {
+  const TrueOverlapTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final crossmix = ref.watch(crossmixSettingsProvider);
+    final l10n = AppLocalizations.of(context)!;
+    return SettingsSwitchTile(
+      secondary: const Icon(LucideIcons.blend),
+      title: Text(l10n.trueOverlap, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.trueOverlapDesc, style: _tileSubtitleStyle()),
+      ),
+      value: crossmix.trueOverlap,
+      onChanged: (value) {
+        ref.read(crossmixSettingsProvider.notifier).setTrueOverlap(value);
+      },
+    );
+  }
+}
+
 class SmartTransitionsTile extends ConsumerWidget {
   const SmartTransitionsTile({super.key});
 
@@ -264,7 +286,7 @@ class CrossfadeCurveTile extends ConsumerWidget {
         Text(l10n.crossfadeTypeDesc, style: _tileSubtitleStyle()),
       ),
       trailing: SettingsDropdown<CrossfadeCurve>(
-        value: crossmix.curve,
+        value: crossmix.activeCurve,
         items: [
           for (final c in CrossfadeCurve.values)
             DropdownMenuItem(value: c, child: Text(_labelFor(c, l10n))),

@@ -30,10 +30,14 @@ class CollectionHero extends ConsumerWidget {
     this.isArtist = false,
     this.albumArtist,
     this.album,
+    this.heroTag,
   });
 
   final String title;
   final String meta;
+
+  /// Tag of the cover that opened this page: the artwork flies from it.
+  final String? heroTag;
 
   /// Artwork shown when there is no motion art (or banner still).
   final Widget still;
@@ -47,6 +51,29 @@ class CollectionHero extends ConsumerWidget {
   /// Album pages look up square motion art by these.
   final String? albumArtist;
   final String? album;
+
+  Widget _flying(Widget art) {
+    final String? tag = heroTag;
+    if (tag == null) return art;
+    return Hero(
+      tag: tag,
+      // Flies the grid's thumbnail both ways - already decoded, so nothing
+      // loads mid-flight - and squares its corners off as it lands.
+      flightShuttleBuilder: (context, animation, direction, from, to) {
+        final Hero cover =
+            (direction == HeroFlightDirection.push ? from : to).widget as Hero;
+        return AnimatedBuilder(
+          animation: animation,
+          builder: (context, child) => ClipRRect(
+            borderRadius: BorderRadius.circular(16 * (1 - animation.value)),
+            child: child,
+          ),
+          child: cover.child,
+        );
+      },
+      child: art,
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -86,13 +113,15 @@ class CollectionHero extends ConsumerWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          mediaSrc != null
-              ? AnimatedArtworkWidget(
-                  mediaSource: mediaSrc,
-                  staticFallback: image,
-                  fit: BoxFit.cover,
-                )
-              : image,
+          _flying(
+            mediaSrc != null
+                ? AnimatedArtworkWidget(
+                    mediaSource: mediaSrc,
+                    staticFallback: image,
+                    fit: BoxFit.cover,
+                  )
+                : image,
+          ),
           DecoratedBox(
             decoration: BoxDecoration(
               // Artists: the photo fades out evenly from the top, as in the

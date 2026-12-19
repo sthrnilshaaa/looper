@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 /// Hides and shows the Android system bars without leaving edge-to-edge,
 /// via MainActivity - Flutter's SystemChrome modes switch edge-to-edge off
@@ -31,6 +32,23 @@ class SystemNavigationBar {
   static Future<void> setFullscreen(Object owner, bool fullscreen) {
     fullscreen ? _fullscreen.add(owner) : _fullscreen.remove(owner);
     return _apply();
+  }
+
+  /// Whether someone is finding their way by touch exploration (TalkBack).
+  /// Flutter's accessibleNavigation alone is also true on Android for any
+  /// accessibility service, such as a password manager's.
+  static Future<bool> isScreenReaderOn() async {
+    final bool maybe = WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .accessibleNavigation;
+    if (!maybe || !Platform.isAndroid) return maybe;
+    try {
+      return await _channel.invokeMethod<bool>('isScreenReaderOn') ?? maybe;
+    } catch (_) {
+      return maybe;
+    }
   }
 
   static Future<void> _apply() async {

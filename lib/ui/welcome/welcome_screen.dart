@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:looper_player/core/providers/providers.dart';
+import 'package:looper_player/core/services/storage/local_json_store.dart';
 import 'package:looper_player/core/services/storage/storage_access.dart';
 import 'package:looper_player/core/utils/app_links.dart';
 import 'package:looper_player/core/utils/desktop_paths.dart';
@@ -23,6 +24,9 @@ part 'welcome_screen.g.dart';
 
 @Riverpod(keepAlive: true)
 class WelcomeBypassed extends _$WelcomeBypassed {
+  static const _setupCompletedKey = 'has_completed_setup_v1';
+  bool _verifiedFilesAsync = false;
+
   @override
   bool build() {
     final forceWelcome = ref.watch(forceWelcomeProvider);
@@ -39,36 +43,58 @@ class WelcomeBypassed extends _$WelcomeBypassed {
           ref.read(settingsProvider).libraryFolders.isNotEmpty;
     }
 
-    // Re-derive when forceWelcome changes, and once more when the library
-    // finishes its initial load (isInitialized flips false->true exactly
-    // once and never again) - not on every subsequent library write.
-    // Watching the full libraryProvider/songs list here previously made this
-    // whole StateProvider - including the synchronous File.existsSync() calls
-    // below - re-run on every library write, which happens routinely during
-    // normal playback (see PlaybackNotifier's ~20s listen-time checkpoint),
-    // stalling the UI thread with blocking filesystem I/O every time.
-    ref.watch(libraryProvider.select((s) => s.isInitialized));
-    final songs = ref.read(libraryProvider).songs;
-    final settings = ref.read(settingsProvider);
+    final hasCompletedSetup =
+        LocalJsonStore.readSync(_setupCompletedKey) == true;
+    final isInitialized = ref.watch(
+      libraryProvider.select((s) => s.isInitialized),
+    );
+    if (hasCompletedSetup) return true;
 
+    final settings = ref.read(settingsProvider);
+    if (!isInitialized) {
+      return settings.libraryFolders.isNotEmpty;
+    }
+
+    final songs = ref.read(libraryProvider).songs;
     if (songs.isEmpty) {
       return settings.libraryFolders.isNotEmpty;
     }
 
-    try {
-      final checkCount = songs.length < 5 ? songs.length : 5;
-      for (int i = 0; i < checkCount; i++) {
-        if (File(songs[i].path).existsSync()) {
-          return true;
+    // Verify file existence off the synchronous build() path and persist
+    // has_completed_setup_v1 once confirmed so future launches are instant.
+    if (!_verifiedFilesAsync) {
+      _verifiedFilesAsync = true;
+      final samplePaths = songs
+          .take(5)
+          .map((s) => s.path)
+          .toList(growable: false);
+      final hasFolders = settings.libraryFolders.isNotEmpty;
+      Future.microtask(() async {
+        bool anyExists = false;
+        for (final path in samplePaths) {
+          try {
+            if (await File(path).exists()) {
+              anyExists = true;
+              break;
+            }
+          } catch (_) {}
         }
-      }
-      return false;
-    } catch (_) {
-      return false;
+        if (anyExists) {
+          await LocalJsonStore.write(_setupCompletedKey, true);
+        } else if (!hasFolders && ref.mounted) {
+          state = false;
+        }
+      });
     }
+    return true;
   }
 
-  void set(bool value) => state = value;
+  void set(bool value) {
+    state = value;
+    if (value) {
+      unawaited(LocalJsonStore.write(_setupCompletedKey, true));
+    }
+  }
 }
 
 /// First-run setup: welcome, permissions, community, done. The library scan runs quietly in the background from

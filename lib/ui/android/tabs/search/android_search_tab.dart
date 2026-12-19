@@ -1,3 +1,4 @@
+import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'package:looper_player/features/library/data/services/artist_catalog.dart';
 import 'package:looper_player/core/providers/collection_navigation.dart';
@@ -243,6 +244,7 @@ class _AndroidSearchTabState extends ConsumerState<AndroidSearchTab> {
               duration: Motion.reducedOf(context)
                   ? Duration.zero
                   : const Duration(milliseconds: 180),
+              transitionBuilder: frozenFadeTransition,
               child: selecting
                   ? _SelectionBar(
                       key: const ValueKey('search-selection-bar'),

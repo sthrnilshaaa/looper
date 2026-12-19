@@ -42,8 +42,14 @@ class CrossmixSettingsNotifier extends Notifier<CrossmixSettings> {
   Future<void> setBeatMixing(bool enabled) =>
       update((s) => s.copyWith(beatMixing: enabled));
 
-  Future<void> setCurve(CrossfadeCurve curve) =>
-      update((s) => s.copyWith(curve: curve));
+  /// Sets the curve of the method in use; the other keeps its own.
+  Future<void> setCurve(CrossfadeCurve curve) => update(
+    (s) =>
+        s.trueOverlap ? s.copyWith(overlapCurve: curve) : s.copyWith(curve: curve),
+  );
+
+  Future<void> setTrueOverlap(bool enabled) =>
+      update((s) => s.copyWith(trueOverlap: enabled));
 
   Future<void> setFadeOnSeek(bool enabled) =>
       update((s) => s.copyWith(fadeOnSeek: enabled));

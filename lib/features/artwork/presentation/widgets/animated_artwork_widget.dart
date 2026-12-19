@@ -269,11 +269,7 @@ class _AnimatedArtworkWidgetState extends ConsumerState<AnimatedArtworkWidget>
     if (source == null) return;
     final change = _tickersOn == _countedShowing ? 0 : (_tickersOn ? 1 : -1);
     _countedShowing = _tickersOn;
-    MotionArtworkHost.updateShowing(
-      source,
-      change,
-      shouldPlay: _shouldPlay,
-    );
+    MotionArtworkHost.updateShowing(source, change, shouldPlay: _shouldPlay);
   }
 
   @override

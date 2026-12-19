@@ -101,6 +101,19 @@ abstract final class AppCurves {
   static const Curve easeOut = Curves.easeOut;
   static const Curve easeIn = Curves.easeIn;
   static const Curve overshoot = Curves.easeOutBack;
+
+  /// Strong ease-out for screen changes: moves at once, settles long.
+  static const Curve emphasized = Cubic(0.23, 1, 0.32, 1);
+
+  /// [emphasized] flipped, for a reverseCurve: a pop played backwards
+  /// through it also starts fast instead of easing in.
+  static const Curve emphasizedExit = Cubic(0.68, 0, 0.77, 0);
+
+  /// iOS-style drawer curve, for full-screen panels rising from the bottom.
+  static const Curve drawer = Cubic(0.32, 0.72, 0, 1);
+
+  /// [drawer] flipped, for a reverseCurve (see [emphasizedExit]).
+  static const Curve drawerExit = Cubic(1, 0, 0.68, 0.28);
 }
 
 /// Colors used in more than one place. Greys are named by their hex

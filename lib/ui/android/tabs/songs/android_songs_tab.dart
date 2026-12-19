@@ -34,9 +34,27 @@ class _AndroidSongsTabState extends ConsumerState<AndroidSongsTab> {
   bool _shownSkeleton = false;
   double _lastOffset = 0;
 
+  // LibraryState also carries artists/albums/playlists/sort settings that
+  // this tab never renders - watching the whole object rebuilt this tab on
+  // any of those (e.g. a playlist renamed elsewhere) even when the songs
+  // list itself hadn't changed. Select just the fields actually used.
+  static final _libraryFields = libraryProvider.select(
+    (s) => (
+      s.isInitialized,
+      s.isScanning,
+      s.songs,
+      s.loadingSongs,
+      s.totalSongCount,
+    ),
+  );
+
   @override
   void initState() {
     super.initState();
+    // Not ref.watch: Riverpod pauses that while tickers are off (a hidden
+    // tab), so songs loaded behind Home were missing until a swipe here had
+    // finished, and the swipe slid in an empty black page.
+    ref.listenManual(_libraryFields, (_, _) => setState(() {}));
     _scrollController = MomentumScrollController();
     _scrollController.addListener(_scrollListener);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -81,22 +99,9 @@ class _AndroidSongsTabState extends ConsumerState<AndroidSongsTab> {
 
   @override
   Widget build(BuildContext context) {
-    // LibraryState also carries artists/albums/playlists/sort settings that
-    // this tab never renders - watching the whole object rebuilt this tab on
-    // any of those (e.g. a playlist renamed elsewhere) even when the songs
-    // list itself hadn't changed. Select just the fields actually used.
-    final (isInitialized, isScanning, fullSongs, loadingSongs, totalCount) = ref
-        .watch(
-          libraryProvider.select(
-            (s) => (
-              s.isInitialized,
-              s.isScanning,
-              s.songs,
-              s.loadingSongs,
-              s.totalSongCount,
-            ),
-          ),
-        );
+    // Kept current by the listener in initState.
+    final (isInitialized, isScanning, fullSongs, loadingSongs, totalCount) =
+        ref.read(_libraryFields);
     // While the saved library loads at app start, show the part that is in
     // so far; rows below it stay skeletons until their part arrives.
     final bool loadingInParts = !isInitialized && loadingSongs.isNotEmpty;

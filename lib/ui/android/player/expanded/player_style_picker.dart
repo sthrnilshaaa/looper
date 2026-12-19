@@ -16,19 +16,20 @@ import 'android_expanded_player.dart';
 import 'expressive_player_widgets.dart';
 import 'styled_player_layout.dart';
 
+import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/core/motion/pause_when_offscreen.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 
 /// Opens the full-screen Player Style picker.
 void openPlayerStylePicker(BuildContext context) {
-  Navigator.of(context, rootNavigator: true).push(
-    PageRouteBuilder<void>(
-      transitionDuration: AppDurations.medium2,
-      reverseTransitionDuration: AppDurations.medium1,
-      pageBuilder: (_, _, _) => const PlayerStylePickerScreen(),
-      transitionsBuilder: (_, a, _, child) =>
-          FadeTransition(opacity: a, child: child),
+  Navigator.of(
+    context,
+    rootNavigator: true,
+  ).push(
+    fadeRoute<void>(
+      const PlayerStylePickerScreen(),
+      wrapInSheetBackdrop: false,
     ),
   );
 }

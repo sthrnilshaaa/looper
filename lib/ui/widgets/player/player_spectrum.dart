@@ -14,15 +14,15 @@ abstract final class PlayerSpectrum {
     fftSize: 1024,
     bandCount: 16,
     overlapFactor: 1,
-    emitInterval: Duration(milliseconds: 50),
+    emitInterval: Duration(milliseconds: 25),
   );
 
-  static bool _configured = false;
+  static final Expando<bool> _configured = Expando<bool>('playerSpectrum');
 
-  /// Applies [settings] once per app run; call before listening.
+  /// Applies [settings] once per [Player] instance; call before listening.
   static void ensureConfigured(Player player) {
-    if (_configured) return;
-    _configured = true;
+    if (_configured[player] == true) return;
+    _configured[player] = true;
     player.setSpectrum(settings);
   }
 }

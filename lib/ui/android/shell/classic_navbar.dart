@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/core/theme/app_icons.dart';
+import 'package:looper_player/core/providers/navigation_provider.dart';
+import 'package:looper_player/features/settings/domain/nav_tab_order.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:looper_player/l10n/app_localizations.dart';
@@ -17,6 +19,7 @@ import 'package:looper_player/core/theme/app_tokens.dart';
 class ClassicNavbar extends ConsumerWidget {
   final int currentIndex;
   final Function(int) onTap;
+  final List<NavItem> tabs;
 
   static final GlobalKey _homeKey = GlobalKey(debugLabel: 'classic_nav_home');
   static final GlobalKey _songsKey = GlobalKey(debugLabel: 'classic_nav_songs');
@@ -24,10 +27,17 @@ class ClassicNavbar extends ConsumerWidget {
     debugLabel: 'classic_nav_library',
   );
 
+  static GlobalKey _keyFor(NavItem item) => switch (item) {
+    NavItem.home => _homeKey,
+    NavItem.songs => _songsKey,
+    _ => _libraryKey,
+  };
+
   const ClassicNavbar({
     super.key,
     required this.currentIndex,
     required this.onTap,
+    this.tabs = const [NavItem.home, NavItem.songs, NavItem.library],
   });
 
   /// Height above the system inset, as the main screen lays it out.
@@ -67,35 +77,23 @@ class ClassicNavbar extends ConsumerWidget {
           builder: (context, constraints) {
             final double gapSize = 6.s;
 
-            final home = _NavItem(
-              key: _homeKey,
-              iconPath: AppIcons.home,
-              label: l10n.home,
-              isSelected: currentIndex == 0,
-              accentColor: accentColor,
-              iconSize: navIconSize,
-              fontSize: navFontSize,
-            );
+            Widget buildNavItem(int slot) {
+              final tab = tabs[slot];
+              final info = navTabInfo(tab, l10n);
+              return _NavItem(
+                key: _keyFor(tab),
+                iconPath: info.iconPath,
+                label: info.label,
+                isSelected: currentIndex == slot,
+                accentColor: accentColor,
+                iconSize: navIconSize,
+                fontSize: navFontSize,
+              );
+            }
 
-            final songs = _NavItem(
-              key: _songsKey,
-              iconPath: AppIcons.songs,
-              label: l10n.songs,
-              isSelected: currentIndex == 1,
-              accentColor: accentColor,
-              iconSize: navIconSize,
-              fontSize: navFontSize,
-            );
-
-            final library = _NavItem(
-              key: _libraryKey,
-              iconPath: AppIcons.library,
-              label: l10n.library,
-              isSelected: currentIndex == 2,
-              accentColor: accentColor,
-              iconSize: navIconSize,
-              fontSize: navFontSize,
-            );
+            final home = buildNavItem(0);
+            final songs = buildNavItem(1);
+            final library = buildNavItem(2);
 
             const leftEnd = BorderRadius.only(
               topLeft: Radius.circular(AppRadius.x6l),

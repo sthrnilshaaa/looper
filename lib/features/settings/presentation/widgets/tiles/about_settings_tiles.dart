@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show lerpDouble;
 
+import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'package:looper_player/core/motion/pause_when_offscreen.dart';
 import 'package:looper_player/core/utils/motion.dart';
@@ -124,10 +125,12 @@ class OpenSourceLicensesTile extends ConsumerWidget {
       onTap: () {
         AppHaptics.light();
         Navigator.of(context, rootNavigator: true).push(
-          MaterialPageRoute(
-            builder: (context) => LicensePage(
-              applicationName: 'Looper Player',
-              applicationVersion: versionAsync.value,
+          drillRoute(
+            Builder(
+              builder: (context) => LicensePage(
+                applicationName: 'Looper Player',
+                applicationVersion: versionAsync.value,
+              ),
             ),
           ),
         );
@@ -1459,46 +1462,50 @@ class AboutLicensesPrivacyCard extends StatelessWidget {
       onTap: () {
         AppHaptics.light();
         Navigator.of(context, rootNavigator: true).push(
-          MaterialPageRoute(
-            builder: (context) => Theme(
-              data: settingsTheme(Theme.of(context)),
-              child: Scaffold(
-                backgroundColor: Theme.of(context).colorScheme.surface,
-                body: SafeArea(
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.s22,
-                          AppSpacing.s12,
-                          AppSpacing.s22,
-                          AppSpacing.s8,
-                        ),
-                        child: SettingsHeader(
-                          title: 'Licenses & Privacy',
-                          onBack: () => Navigator.of(context).pop(),
-                        ),
-                      ),
-                      Expanded(
-                        child: ListView(
-                          physics: const LooperScrollPhysics(),
+          drillRoute(
+            Builder(
+              builder: (context) => Theme(
+                data: settingsTheme(Theme.of(context)),
+                child: Scaffold(
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  body: SafeArea(
+                    child: Column(
+                      children: [
+                        Padding(
                           padding: const EdgeInsets.fromLTRB(
                             AppSpacing.s22,
-                            AppSpacing.s4,
+                            AppSpacing.s12,
                             AppSpacing.s22,
-                            120,
+                            AppSpacing.s8,
                           ),
-                          children: [
-                            Material(
-                              color: kSettingsCard,
-                              borderRadius: BorderRadius.circular(AppRadius.xl),
-                              clipBehavior: Clip.antiAlias,
-                              child: Column(children: content),
-                            ),
-                          ],
+                          child: SettingsHeader(
+                            title: 'Licenses & Privacy',
+                            onBack: () => Navigator.of(context).pop(),
+                          ),
                         ),
-                      ),
-                    ],
+                        Expanded(
+                          child: ListView(
+                            physics: const LooperScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.s22,
+                              AppSpacing.s4,
+                              AppSpacing.s22,
+                              120,
+                            ),
+                            children: [
+                              Material(
+                                color: kSettingsCard,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.xl,
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: Column(children: content),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
