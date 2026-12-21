@@ -8,6 +8,50 @@ import 'package:looper_player/core/services/storage/import_export_service.dart';
 import 'package:looper_player/core/utils/logger_helper.dart';
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
+import 'package:looper_player/features/connect/connect_runtime.dart';
+
+class SyncAnalyticsPeersTile extends ConsumerWidget {
+  const SyncAnalyticsPeersTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    return ListTile(
+      title: Text(l10n.syncAnalyticsPeersTitle, style: _tileTitleStyle()),
+      subtitle: settingsDesc(
+        context,
+        Text(l10n.syncAnalyticsPeersDescription, style: _tileSubtitleStyle()),
+      ),
+      trailing: const Icon(
+        LucideIcons.chevronRight,
+        color: Colors.white,
+        size: 18,
+      ),
+      onTap: () async {
+        AppHaptics.light();
+        try {
+          await ConnectRuntime.instance.syncAnalyticsWithPeers();
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(l10n.analyticsSyncStarted),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        } catch (_) {
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(l10n.analyticsSyncUnavailable),
+              backgroundColor: Colors.red.shade800,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      },
+    );
+  }
+}
 
 class ExportBackupTile extends ConsumerWidget {
   const ExportBackupTile({super.key});

@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'package:isar_community/isar.dart';
 import 'package:looper_player/core/services/storage/db_service.dart';
+import 'package:looper_player/core/utils/logger_helper.dart';
 
 import 'connect_peer.dart';
 import 'device_identity_service.dart';
@@ -150,6 +151,7 @@ class ConnectPairingService {
   Future<void> Function(String deviceId, Map<String, dynamic> message)?
   onAuthenticatedMessage;
   Future<void> Function(String deviceId)? onAuthenticatedSession;
+  void Function(String deviceId)? onAuthenticatedDisconnected;
 
   HttpServer? _server;
   StreamSubscription<HttpRequest>? _requests;
@@ -390,12 +392,23 @@ class ConnectPairingService {
     String deviceId,
     Map<String, dynamic> message,
   ) async {
+    await trySendToAuthenticatedDevice(deviceId, message);
+  }
+
+  /// Sends only when a live authenticated socket exists. Unlike
+  /// [sendToAuthenticatedDevice], the boolean lets sync report disconnects
+  /// without changing the existing method's silent-return contract.
+  Future<bool> trySendToAuthenticatedDevice(
+    String deviceId,
+    Map<String, dynamic> message,
+  ) async {
     for (final entry in _authenticatedSockets.entries) {
       if (entry.value == deviceId && entry.key.readyState == WebSocket.open) {
         entry.key.add(jsonEncode(message));
-        return;
+        return true;
       }
     }
+    return false;
   }
 
   Future<void> broadcastToAuthenticatedPeers(
@@ -658,24 +671,44 @@ class ConnectPairingService {
             _authenticatedMessageTails[socket] =
                 (_authenticatedMessageTails[socket] ?? Future<void>.value())
                     .then((_) => handler(deviceId, data))
-                    .catchError((Object _) {});
+                    .catchError((Object error, StackTrace stack) {
+                      return LoggerHelper.write(
+                        'Authenticated Connect message failed for $deviceId.',
+                        error,
+                        stack,
+                      );
+                    });
           }
         },
         onDone: () {
-          _authenticatedSockets.remove(socket);
+          final disconnectedDeviceId = _authenticatedSockets.remove(socket);
           _authenticatedMessageTails.remove(socket);
           _sockets.remove(socket);
+          if (disconnectedDeviceId != null) {
+            onAuthenticatedDisconnected?.call(disconnectedDeviceId);
+          }
         },
         onError: (_) {
-          _authenticatedSockets.remove(socket);
+          final disconnectedDeviceId = _authenticatedSockets.remove(socket);
           _authenticatedMessageTails.remove(socket);
           _sockets.remove(socket);
+          if (disconnectedDeviceId != null) {
+            onAuthenticatedDisconnected?.call(disconnectedDeviceId);
+          }
         },
         cancelOnError: true,
       );
       final sessionHandler = onAuthenticatedSession;
       if (sessionHandler != null) {
-        unawaited(sessionHandler(deviceId).catchError((Object _) {}));
+        unawaited(
+          sessionHandler(deviceId).catchError((Object error, StackTrace stack) {
+            return LoggerHelper.write(
+              'Authenticated Connect session setup failed for $deviceId.',
+              error,
+              stack,
+            );
+          }),
+        );
       }
     } on TimeoutException {
       await socket.close(WebSocketStatus.goingAway, 'Authentication timed out');

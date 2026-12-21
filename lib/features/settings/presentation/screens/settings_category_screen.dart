@@ -454,6 +454,7 @@ class SettingsCategoryScreen extends ConsumerWidget {
         (
           title: l10n.sectionBackupRestore,
           tiles: const [
+            SyncAnalyticsPeersTile(),
             ExportBackupTile(),
             ImportBackupTile(),
             ExportLogsTile(),

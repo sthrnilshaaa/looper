@@ -218,6 +218,8 @@ class DbService {
     PlaylistSchema,
     AppSettingsSchema,
     PlayEventSchema,
+    AnalyticsSyncKeySchema,
+    AnalyticsSyncCursorSchema,
     TrustedDeviceSchema,
   ];
 }
