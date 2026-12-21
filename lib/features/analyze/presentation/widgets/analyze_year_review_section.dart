@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -5,6 +8,8 @@ import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/features/analyze/domain/year_in_review.dart';
 import 'package:looper_player/features/analyze/presentation/providers/analyze_notifier.dart';
 import 'package:looper_player/features/analyze/presentation/widgets/analyze_common.dart';
+import 'package:looper_player/features/library/presentation/providers/library/library_notifier.dart';
+import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -18,6 +23,9 @@ class AnalyzeYearReviewSection extends ConsumerWidget {
     final year = ref.watch(analyzeSelectedYearProvider);
     final currentEvents = ref.watch(yearPlayEventsProvider(year));
     final previousEvents = ref.watch(yearPlayEventsProvider(year - 1));
+    final localSongs = ref.watch(
+      libraryProvider.select((library) => library.songs),
+    );
     final accent = Theme.of(context).colorScheme.primary;
 
     if (currentEvents.isLoading || previousEvents.isLoading) {
@@ -41,6 +49,7 @@ class AnalyzeYearReviewSection extends ConsumerWidget {
     final review = YearInReview.fromEvents(
       year: year,
       events: currentEvents.requireValue,
+      localSongs: localSongs,
     );
     final previous = YearInReview.fromEvents(
       year: year - 1,
@@ -78,6 +87,9 @@ class AnalyzeYearReviewSection extends ConsumerWidget {
                 _IntroTrackCard(track: review.introTrack!, accent: accent),
                 const SizedBox(height: 18),
                 _TotalsRow(review: review),
+                const SizedBox(height: 20),
+                _YearHeuristics(review: review, accent: accent),
+                const SizedBox(height: 16),
                 _RankingGroup(
                   title: l10n.yearReviewTopTracks,
                   children: [
@@ -146,7 +158,9 @@ class AnalyzeYearReviewSection extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 _MonthlyBreakdown(months: review.months, accent: accent),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
+                _GenrePreviewPanel(genres: review.topGenres, accent: accent),
+                const SizedBox(height: 10),
                 _ListeningReceipts(months: review.months),
               ],
               const SizedBox(height: 18),
@@ -323,6 +337,368 @@ class _TotalsRow extends StatelessWidget {
       ],
     );
   }
+}
+
+class _YearHeuristics extends StatelessWidget {
+  const _YearHeuristics({required this.review, required this.accent});
+
+  final YearInReview review;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final l10n = AppLocalizations.of(context)!;
+      final halfWidth = (constraints.maxWidth - 8) / 2;
+      final age = review.listeningAge;
+      final status = review.soundStatus;
+      final book = review.bookTitle;
+      final subject =
+          book?.genre ??
+          (book?.eraDecade == null
+              ? l10n.yearReviewListening
+              : _eraTitle(l10n, book!.eraDecade!));
+      final statusLabel = status == null
+          ? null
+          : _soundStatusLabel(l10n, status);
+      final bookTitle = book == null
+          ? null
+          : book.peakPeriod == null
+          ? l10n.yearReviewBookTitle(book.year, subject)
+          : l10n.yearReviewBookTitleWithPeriod(
+              book.year,
+              _periodName(l10n, book.peakPeriod!),
+              subject,
+            );
+
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (age != null)
+            SizedBox(
+              width: halfWidth,
+              child: _HeuristicTile(
+                icon: Icons.access_time_rounded,
+                title: l10n.yearReviewListeningAge,
+                value: _eraLabel(l10n, age.eraDecade),
+                detail: l10n.yearReviewAverageReleaseYear(
+                  age.averageReleaseYear.round(),
+                ),
+                accent: accent,
+              ),
+            ),
+          if (status != null)
+            SizedBox(
+              width: halfWidth,
+              child: _HeuristicTile(
+                icon: Icons.graphic_eq_rounded,
+                title: l10n.yearReviewSoundStatus,
+                value: statusLabel!,
+                detail: l10n.yearReviewRepeatPlays(
+                  (status.repeatRatio * 100).round(),
+                ),
+                accent: accent,
+              ),
+            ),
+          if (bookTitle != null)
+            SizedBox(
+              width: constraints.maxWidth,
+              child: _HeuristicTile(
+                icon: Icons.menu_book_rounded,
+                title: l10n.yearReviewYearbook,
+                value: bookTitle,
+                accent: accent,
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+String _periodName(AppLocalizations l10n, ListeningPeriod period) =>
+    switch (period) {
+      ListeningPeriod.morning => l10n.yearReviewPeriodMorning,
+      ListeningPeriod.afternoon => l10n.yearReviewPeriodAfternoon,
+      ListeningPeriod.evening => l10n.yearReviewPeriodEvening,
+      ListeningPeriod.lateNight => l10n.yearReviewPeriodLateNight,
+    };
+
+String _eraTitle(AppLocalizations l10n, int decade) => l10n.yearReviewEraTitle(
+  decade >= 2000 ? '$decade' : (decade % 100).toString().padLeft(2, '0'),
+);
+
+String _eraLabel(AppLocalizations l10n, int decade) {
+  final decadeNumber = decade >= 2010
+      ? '$decade'
+      : (decade % 100).toString().padLeft(2, '0');
+  if (decade >= 2010) return l10n.yearReviewEraKid(decadeNumber);
+  if (decade >= 1990) return l10n.yearReviewEraCrateDigger(decadeNumber);
+  if (decade >= 1970) return l10n.yearReviewEraTimeTraveler(decadeNumber);
+  return l10n.yearReviewEraArchivist(decadeNumber);
+}
+
+String _soundStatusLabel(AppLocalizations l10n, YearSoundStatus status) {
+  final period = _periodName(l10n, status.peakPeriod);
+  final genre = status.genre;
+  final repeats = status.repeatRatio >= 0.35;
+  if (genre != null) {
+    return repeats
+        ? l10n.yearReviewGenreLooper(period, genre)
+        : l10n.yearReviewGenreExplorer(period, genre);
+  }
+  return repeats
+      ? l10n.yearReviewDeepDiver(period)
+      : l10n.yearReviewSoundSeeker(period);
+}
+
+class _HeuristicTile extends StatelessWidget {
+  const _HeuristicTile({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.accent,
+    this.detail,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final String? detail;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(11),
+    decoration: BoxDecoration(
+      color: accent.withValues(alpha: 0.075),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: accent.withValues(alpha: 0.12)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 14, color: accent),
+            const SizedBox(width: 5),
+            Text(
+              title.toUpperCase(),
+              style: AppFonts.jostStyle(
+                color: Colors.white.withValues(alpha: 0.48),
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        Text(
+          value,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppFonts.jostStyle(
+            color: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (detail != null)
+          Text(
+            detail!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppFonts.jostStyle(
+              color: Colors.white.withValues(alpha: 0.45),
+              fontSize: 10,
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _GenrePreviewPanel extends ConsumerWidget {
+  const _GenrePreviewPanel({required this.genres, required this.accent});
+
+  final List<YearGenreRanking> genres;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final playbackState = ref.watch(
+      playbackProvider.select(
+        (state) => (
+          currentPath: state.currentSong?.path,
+          isPlaying: state.isPlaying,
+          isRemoteControl: state.isRemoteControl,
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.yearReviewGenrePreviews,
+          style: AppFonts.jostStyle(
+            color: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          l10n.yearReviewGenrePreviewSubtitle,
+          style: AppFonts.jostStyle(
+            color: Colors.white.withValues(alpha: 0.46),
+            fontSize: 11,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (genres.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.035),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              l10n.yearReviewNoGenres,
+              style: AppFonts.jostStyle(
+                color: Colors.white.withValues(alpha: 0.55),
+                fontSize: 12,
+              ),
+            ),
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final genre in genres)
+                Builder(
+                  builder: (context) {
+                    final previewing =
+                        genre.previewCandidates.any(
+                          (song) => song.path == playbackState.currentPath,
+                        ) &&
+                        playbackState.isPlaying;
+                    return ActionChip(
+                      avatar: Icon(
+                        previewing ? Icons.pause_rounded : Icons.play_arrow,
+                        size: 17,
+                        color: accent,
+                      ),
+                      label: Text(
+                        l10n.yearReviewGenreShare(
+                          genre.name,
+                          (genre.share * 100).round(),
+                        ),
+                      ),
+                      labelStyle: AppFonts.jostStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      backgroundColor: accent.withValues(alpha: 0.13),
+                      side: BorderSide(color: accent.withValues(alpha: 0.2)),
+                      onPressed: () =>
+                          unawaited(_previewGenre(context, ref, genre)),
+                    );
+                  },
+                ),
+            ],
+          ),
+        if (genres.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          for (final genre in genres)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                genre.previewCandidates.isEmpty
+                    ? l10n.yearReviewGenreNoLocalTrack(genre.name)
+                    : l10n.yearReviewGenrePreviewSong(
+                        genre.name,
+                        genre.previewCandidates.first.title,
+                      ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.jostStyle(
+                  color: Colors.white.withValues(alpha: 0.42),
+                  fontSize: 10,
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+Future<void> _previewGenre(
+  BuildContext context,
+  WidgetRef ref,
+  YearGenreRanking genre,
+) async {
+  final l10n = AppLocalizations.of(context)!;
+  if (ref.read(playbackProvider).isRemoteControl) {
+    _showGenreMessage(context, l10n.yearReviewRemotePreviewUnavailable);
+    return;
+  }
+
+  final candidates = await availableGenrePreviewSongs(
+    genre.previewCandidates,
+    isAvailable: _isLocalTrackAvailable,
+  );
+  for (final song in candidates) {
+    if (!context.mounted) return;
+    try {
+      final playback = ref.read(playbackProvider.notifier);
+      final state = ref.read(playbackProvider);
+      if (state.currentSong?.path == song.path) {
+        await playback.togglePlay();
+      } else {
+        await playback.playOnly(song);
+      }
+      if (state.currentSong?.path == song.path ||
+          ref.read(playbackProvider).currentSong?.path == song.path) {
+        return;
+      }
+    } catch (_) {
+      // Try the next local duplicate if this candidate became unavailable.
+    }
+  }
+  _showGenreMessage(context, l10n.yearReviewNoPlayableGenreTrack);
+}
+
+Future<bool> _isLocalTrackAvailable(String path) async {
+  if (path.trim().isEmpty) return false;
+  try {
+    final uri = Uri.tryParse(path);
+    final scheme = uri?.scheme.toLowerCase();
+    if (scheme == 'content') return true;
+    if (scheme == 'http' || scheme == 'https') return false;
+    final filePath = scheme == 'file' ? uri!.toFilePath() : path;
+    return await File(filePath).exists();
+  } catch (_) {
+    return false;
+  }
+}
+
+void _showGenreMessage(BuildContext context, String message) {
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
 }
 
 class _Metric extends StatelessWidget {
