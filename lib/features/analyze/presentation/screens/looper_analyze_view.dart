@@ -18,6 +18,7 @@ import 'package:looper_player/features/analyze/presentation/widgets/analyze_top_
 import 'package:looper_player/features/analyze/presentation/widgets/analyze_top_artists_section.dart';
 import 'package:looper_player/features/analyze/presentation/widgets/analyze_top_songs_section.dart';
 import 'package:looper_player/features/analyze/presentation/widgets/analyze_trend_chart.dart';
+import 'package:looper_player/features/analyze/presentation/widgets/analyze_year_review_section.dart';
 import 'package:looper_player/features/analyze/presentation/widgets/staggered_reveal.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'package:looper_player/ui/android/widgets/premium_section.dart';
@@ -207,6 +208,7 @@ class _AnalyzeBody extends ConsumerWidget {
               .read(playbackProvider.notifier)
               .setPlaylist(snapshot.topSongs.map((s) => s.song).toList()),
         ),
+      const AnalyzeYearReviewSection(),
       AnalyzeOverview(snapshot: snapshot, accent: accent),
       AnalyzeHighlights(snapshot: snapshot, accent: accent),
       if (snapshot.topSongs.isNotEmpty)
