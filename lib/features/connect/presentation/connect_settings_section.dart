@@ -171,35 +171,10 @@ class _ConnectSettingsSectionState
   }
 
   Future<void> _pair(ConnectPeer peer) async {
-    final controller = TextEditingController();
     final pin = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Pair with ${peer.name}'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: const InputDecoration(
-            labelText: '6-digit PIN',
-            hintText: 'Shown on the other device',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Pair'),
-          ),
-        ],
-      ),
+      builder: (_) => _PairPinDialog(peerName: peer.name),
     );
-    controller.dispose();
     if (pin == null || !mounted) return;
     setState(() {
       _busy = true;
@@ -455,4 +430,49 @@ class _ConnectSettingsSectionState
         '${local.minute.toString().padLeft(2, '0')}';
     return '$date $time';
   }
+}
+
+class _PairPinDialog extends StatefulWidget {
+  const _PairPinDialog({required this.peerName});
+
+  final String peerName;
+
+  @override
+  State<_PairPinDialog> createState() => _PairPinDialogState();
+}
+
+class _PairPinDialogState extends State<_PairPinDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Pair with ${widget.peerName}'),
+    content: TextField(
+      controller: _controller,
+      autofocus: true,
+      keyboardType: TextInputType.number,
+      maxLength: 6,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      decoration: const InputDecoration(
+        labelText: '6-digit PIN',
+        hintText: 'Shown on the other device',
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _controller.text),
+        child: const Text('Pair'),
+      ),
+    ],
+  );
 }
