@@ -27,6 +27,7 @@ test/*
 test/features/*
 !test/features/analyze/
 test/features/analyze/*
+!test/features/analyze/year_in_review_test.dart
 !test/features/analyze/data/
 !test/features/analyze/data/analytics_sync_format_test.dart
 !test/features/playback/
