@@ -6446,31 +6446,41 @@ const PlayEventSchema = CollectionSchema(
   properties: {
     r'album': PropertySchema(id: 0, name: r'album', type: IsarType.string),
     r'artist': PropertySchema(id: 1, name: r'artist', type: IsarType.string),
-    r'durationMs': PropertySchema(
+    r'deviceId': PropertySchema(
       id: 2,
+      name: r'deviceId',
+      type: IsarType.string,
+    ),
+    r'durationMs': PropertySchema(
+      id: 3,
       name: r'durationMs',
       type: IsarType.long,
     ),
-    r'genre': PropertySchema(id: 3, name: r'genre', type: IsarType.string),
+    r'genre': PropertySchema(id: 4, name: r'genre', type: IsarType.string),
     r'listenedMs': PropertySchema(
-      id: 4,
+      id: 5,
       name: r'listenedMs',
       type: IsarType.long,
     ),
     r'playedAt': PropertySchema(
-      id: 5,
+      id: 6,
       name: r'playedAt',
       type: IsarType.dateTime,
     ),
-    r'songId': PropertySchema(id: 6, name: r'songId', type: IsarType.long),
+    r'songId': PropertySchema(id: 7, name: r'songId', type: IsarType.long),
     r'songPath': PropertySchema(
-      id: 7,
+      id: 8,
       name: r'songPath',
       type: IsarType.string,
     ),
     r'songTitle': PropertySchema(
-      id: 8,
+      id: 9,
       name: r'songTitle',
+      type: IsarType.string,
+    ),
+    r'syncEventKey': PropertySchema(
+      id: 10,
+      name: r'syncEventKey',
       type: IsarType.string,
     ),
   },
@@ -6523,6 +6533,12 @@ int _playEventEstimateSize(
     }
   }
   {
+    final value = object.deviceId;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
+  {
     final value = object.genre;
     if (value != null) {
       bytesCount += 3 + value.length * 3;
@@ -6530,6 +6546,12 @@ int _playEventEstimateSize(
   }
   bytesCount += 3 + object.songPath.length * 3;
   bytesCount += 3 + object.songTitle.length * 3;
+  {
+    final value = object.syncEventKey;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   return bytesCount;
 }
 
@@ -6541,13 +6563,15 @@ void _playEventSerialize(
 ) {
   writer.writeString(offsets[0], object.album);
   writer.writeString(offsets[1], object.artist);
-  writer.writeLong(offsets[2], object.durationMs);
-  writer.writeString(offsets[3], object.genre);
-  writer.writeLong(offsets[4], object.listenedMs);
-  writer.writeDateTime(offsets[5], object.playedAt);
-  writer.writeLong(offsets[6], object.songId);
-  writer.writeString(offsets[7], object.songPath);
-  writer.writeString(offsets[8], object.songTitle);
+  writer.writeString(offsets[2], object.deviceId);
+  writer.writeLong(offsets[3], object.durationMs);
+  writer.writeString(offsets[4], object.genre);
+  writer.writeLong(offsets[5], object.listenedMs);
+  writer.writeDateTime(offsets[6], object.playedAt);
+  writer.writeLong(offsets[7], object.songId);
+  writer.writeString(offsets[8], object.songPath);
+  writer.writeString(offsets[9], object.songTitle);
+  writer.writeString(offsets[10], object.syncEventKey);
 }
 
 PlayEvent _playEventDeserialize(
@@ -6559,14 +6583,16 @@ PlayEvent _playEventDeserialize(
   final object = PlayEvent();
   object.album = reader.readStringOrNull(offsets[0]);
   object.artist = reader.readStringOrNull(offsets[1]);
-  object.durationMs = reader.readLongOrNull(offsets[2]);
-  object.genre = reader.readStringOrNull(offsets[3]);
+  object.deviceId = reader.readStringOrNull(offsets[2]);
+  object.durationMs = reader.readLongOrNull(offsets[3]);
+  object.genre = reader.readStringOrNull(offsets[4]);
   object.id = id;
-  object.listenedMs = reader.readLong(offsets[4]);
-  object.playedAt = reader.readDateTime(offsets[5]);
-  object.songId = reader.readLongOrNull(offsets[6]);
-  object.songPath = reader.readString(offsets[7]);
-  object.songTitle = reader.readString(offsets[8]);
+  object.listenedMs = reader.readLong(offsets[5]);
+  object.playedAt = reader.readDateTime(offsets[6]);
+  object.songId = reader.readLongOrNull(offsets[7]);
+  object.songPath = reader.readString(offsets[8]);
+  object.songTitle = reader.readString(offsets[9]);
+  object.syncEventKey = reader.readStringOrNull(offsets[10]);
   return object;
 }
 
@@ -6582,19 +6608,23 @@ P _playEventDeserializeProp<P>(
     case 1:
       return (reader.readStringOrNull(offset)) as P;
     case 2:
-      return (reader.readLongOrNull(offset)) as P;
-    case 3:
       return (reader.readStringOrNull(offset)) as P;
-    case 4:
-      return (reader.readLong(offset)) as P;
-    case 5:
-      return (reader.readDateTime(offset)) as P;
-    case 6:
+    case 3:
       return (reader.readLongOrNull(offset)) as P;
+    case 4:
+      return (reader.readStringOrNull(offset)) as P;
+    case 5:
+      return (reader.readLong(offset)) as P;
+    case 6:
+      return (reader.readDateTime(offset)) as P;
     case 7:
-      return (reader.readString(offset)) as P;
+      return (reader.readLongOrNull(offset)) as P;
     case 8:
       return (reader.readString(offset)) as P;
+    case 9:
+      return (reader.readString(offset)) as P;
+    case 10:
+      return (reader.readStringOrNull(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -7127,6 +7157,170 @@ extension PlayEventQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(property: r'artist', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> deviceIdIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'deviceId'),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition>
+  deviceIdIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'deviceId'),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> deviceIdEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'deviceId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> deviceIdGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'deviceId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> deviceIdLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'deviceId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> deviceIdBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'deviceId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> deviceIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'deviceId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> deviceIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'deviceId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> deviceIdContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'deviceId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> deviceIdMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'deviceId',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> deviceIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'deviceId', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition>
+  deviceIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'deviceId', value: ''),
       );
     });
   }
@@ -7911,6 +8105,168 @@ extension PlayEventQueryFilter
       );
     });
   }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition>
+  syncEventKeyIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'syncEventKey'),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition>
+  syncEventKeyIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'syncEventKey'),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> syncEventKeyEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'syncEventKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition>
+  syncEventKeyGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'syncEventKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition>
+  syncEventKeyLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'syncEventKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> syncEventKeyBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'syncEventKey',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition>
+  syncEventKeyStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'syncEventKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition>
+  syncEventKeyEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'syncEventKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition>
+  syncEventKeyContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'syncEventKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition> syncEventKeyMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'syncEventKey',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition>
+  syncEventKeyIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'syncEventKey', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterFilterCondition>
+  syncEventKeyIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'syncEventKey', value: ''),
+      );
+    });
+  }
 }
 
 extension PlayEventQueryObject
@@ -7941,6 +8297,18 @@ extension PlayEventQuerySortBy on QueryBuilder<PlayEvent, PlayEvent, QSortBy> {
   QueryBuilder<PlayEvent, PlayEvent, QAfterSortBy> sortByArtistDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'artist', Sort.desc);
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterSortBy> sortByDeviceId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'deviceId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterSortBy> sortByDeviceIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'deviceId', Sort.desc);
     });
   }
 
@@ -8027,6 +8395,18 @@ extension PlayEventQuerySortBy on QueryBuilder<PlayEvent, PlayEvent, QSortBy> {
       return query.addSortBy(r'songTitle', Sort.desc);
     });
   }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterSortBy> sortBySyncEventKey() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'syncEventKey', Sort.asc);
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterSortBy> sortBySyncEventKeyDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'syncEventKey', Sort.desc);
+    });
+  }
 }
 
 extension PlayEventQuerySortThenBy
@@ -8052,6 +8432,18 @@ extension PlayEventQuerySortThenBy
   QueryBuilder<PlayEvent, PlayEvent, QAfterSortBy> thenByArtistDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'artist', Sort.desc);
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterSortBy> thenByDeviceId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'deviceId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterSortBy> thenByDeviceIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'deviceId', Sort.desc);
     });
   }
 
@@ -8150,6 +8542,18 @@ extension PlayEventQuerySortThenBy
       return query.addSortBy(r'songTitle', Sort.desc);
     });
   }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterSortBy> thenBySyncEventKey() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'syncEventKey', Sort.asc);
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QAfterSortBy> thenBySyncEventKeyDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'syncEventKey', Sort.desc);
+    });
+  }
 }
 
 extension PlayEventQueryWhereDistinct
@@ -8167,6 +8571,14 @@ extension PlayEventQueryWhereDistinct
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'artist', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<PlayEvent, PlayEvent, QDistinct> distinctByDeviceId({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'deviceId', caseSensitive: caseSensitive);
     });
   }
 
@@ -8217,6 +8629,14 @@ extension PlayEventQueryWhereDistinct
       return query.addDistinctBy(r'songTitle', caseSensitive: caseSensitive);
     });
   }
+
+  QueryBuilder<PlayEvent, PlayEvent, QDistinct> distinctBySyncEventKey({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'syncEventKey', caseSensitive: caseSensitive);
+    });
+  }
 }
 
 extension PlayEventQueryProperty
@@ -8236,6 +8656,12 @@ extension PlayEventQueryProperty
   QueryBuilder<PlayEvent, String?, QQueryOperations> artistProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'artist');
+    });
+  }
+
+  QueryBuilder<PlayEvent, String?, QQueryOperations> deviceIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'deviceId');
     });
   }
 
@@ -8278,6 +8704,1280 @@ extension PlayEventQueryProperty
   QueryBuilder<PlayEvent, String, QQueryOperations> songTitleProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'songTitle');
+    });
+  }
+
+  QueryBuilder<PlayEvent, String?, QQueryOperations> syncEventKeyProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'syncEventKey');
+    });
+  }
+}
+
+// coverage:ignore-file
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
+
+extension GetAnalyticsSyncKeyCollection on Isar {
+  IsarCollection<AnalyticsSyncKey> get analyticsSyncKeys => this.collection();
+}
+
+const AnalyticsSyncKeySchema = CollectionSchema(
+  name: r'AnalyticsSyncKey',
+  id: 1558433835701653084,
+  properties: {
+    r'key': PropertySchema(id: 0, name: r'key', type: IsarType.string),
+  },
+
+  estimateSize: _analyticsSyncKeyEstimateSize,
+  serialize: _analyticsSyncKeySerialize,
+  deserialize: _analyticsSyncKeyDeserialize,
+  deserializeProp: _analyticsSyncKeyDeserializeProp,
+  idName: r'id',
+  indexes: {
+    r'key': IndexSchema(
+      id: -4906094122524121629,
+      name: r'key',
+      unique: true,
+      replace: false,
+      properties: [
+        IndexPropertySchema(
+          name: r'key',
+          type: IndexType.hash,
+          caseSensitive: true,
+        ),
+      ],
+    ),
+  },
+  links: {},
+  embeddedSchemas: {},
+
+  getId: _analyticsSyncKeyGetId,
+  getLinks: _analyticsSyncKeyGetLinks,
+  attach: _analyticsSyncKeyAttach,
+  version: '3.4.1',
+);
+
+int _analyticsSyncKeyEstimateSize(
+  AnalyticsSyncKey object,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  var bytesCount = offsets.last;
+  bytesCount += 3 + object.key.length * 3;
+  return bytesCount;
+}
+
+void _analyticsSyncKeySerialize(
+  AnalyticsSyncKey object,
+  IsarWriter writer,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  writer.writeString(offsets[0], object.key);
+}
+
+AnalyticsSyncKey _analyticsSyncKeyDeserialize(
+  Id id,
+  IsarReader reader,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  final object = AnalyticsSyncKey();
+  object.id = id;
+  object.key = reader.readString(offsets[0]);
+  return object;
+}
+
+P _analyticsSyncKeyDeserializeProp<P>(
+  IsarReader reader,
+  int propertyId,
+  int offset,
+  Map<Type, List<int>> allOffsets,
+) {
+  switch (propertyId) {
+    case 0:
+      return (reader.readString(offset)) as P;
+    default:
+      throw IsarError('Unknown property with id $propertyId');
+  }
+}
+
+Id _analyticsSyncKeyGetId(AnalyticsSyncKey object) {
+  return object.id;
+}
+
+List<IsarLinkBase<dynamic>> _analyticsSyncKeyGetLinks(AnalyticsSyncKey object) {
+  return [];
+}
+
+void _analyticsSyncKeyAttach(
+  IsarCollection<dynamic> col,
+  Id id,
+  AnalyticsSyncKey object,
+) {
+  object.id = id;
+}
+
+extension AnalyticsSyncKeyByIndex on IsarCollection<AnalyticsSyncKey> {
+  Future<AnalyticsSyncKey?> getByKey(String key) {
+    return getByIndex(r'key', [key]);
+  }
+
+  AnalyticsSyncKey? getByKeySync(String key) {
+    return getByIndexSync(r'key', [key]);
+  }
+
+  Future<bool> deleteByKey(String key) {
+    return deleteByIndex(r'key', [key]);
+  }
+
+  bool deleteByKeySync(String key) {
+    return deleteByIndexSync(r'key', [key]);
+  }
+
+  Future<List<AnalyticsSyncKey?>> getAllByKey(List<String> keyValues) {
+    final values = keyValues.map((e) => [e]).toList();
+    return getAllByIndex(r'key', values);
+  }
+
+  List<AnalyticsSyncKey?> getAllByKeySync(List<String> keyValues) {
+    final values = keyValues.map((e) => [e]).toList();
+    return getAllByIndexSync(r'key', values);
+  }
+
+  Future<int> deleteAllByKey(List<String> keyValues) {
+    final values = keyValues.map((e) => [e]).toList();
+    return deleteAllByIndex(r'key', values);
+  }
+
+  int deleteAllByKeySync(List<String> keyValues) {
+    final values = keyValues.map((e) => [e]).toList();
+    return deleteAllByIndexSync(r'key', values);
+  }
+
+  Future<Id> putByKey(AnalyticsSyncKey object) {
+    return putByIndex(r'key', object);
+  }
+
+  Id putByKeySync(AnalyticsSyncKey object, {bool saveLinks = true}) {
+    return putByIndexSync(r'key', object, saveLinks: saveLinks);
+  }
+
+  Future<List<Id>> putAllByKey(List<AnalyticsSyncKey> objects) {
+    return putAllByIndex(r'key', objects);
+  }
+
+  List<Id> putAllByKeySync(
+    List<AnalyticsSyncKey> objects, {
+    bool saveLinks = true,
+  }) {
+    return putAllByIndexSync(r'key', objects, saveLinks: saveLinks);
+  }
+}
+
+extension AnalyticsSyncKeyQueryWhereSort
+    on QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QWhere> {
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterWhere> anyId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(const IdWhereClause.any());
+    });
+  }
+}
+
+extension AnalyticsSyncKeyQueryWhere
+    on QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QWhereClause> {
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterWhereClause> idEqualTo(
+    Id id,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(IdWhereClause.between(lower: id, upper: id));
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterWhereClause>
+  idNotEqualTo(Id id) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: id, includeUpper: false),
+            )
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: id, includeLower: false),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: id, includeLower: false),
+            )
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: id, includeUpper: false),
+            );
+      }
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterWhereClause>
+  idGreaterThan(Id id, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.greaterThan(lower: id, includeLower: include),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterWhereClause>
+  idLessThan(Id id, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.lessThan(upper: id, includeUpper: include),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterWhereClause> idBetween(
+    Id lowerId,
+    Id upperId, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.between(
+          lower: lowerId,
+          includeLower: includeLower,
+          upper: upperId,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterWhereClause>
+  keyEqualTo(String key) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(indexName: r'key', value: [key]),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterWhereClause>
+  keyNotEqualTo(String key) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'key',
+                lower: [],
+                upper: [key],
+                includeUpper: false,
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'key',
+                lower: [key],
+                includeLower: false,
+                upper: [],
+              ),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'key',
+                lower: [key],
+                includeLower: false,
+                upper: [],
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'key',
+                lower: [],
+                upper: [key],
+                includeUpper: false,
+              ),
+            );
+      }
+    });
+  }
+}
+
+extension AnalyticsSyncKeyQueryFilter
+    on QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QFilterCondition> {
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  idEqualTo(Id value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'id', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  idGreaterThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  idLessThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  idBetween(
+    Id lower,
+    Id upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  keyEqualTo(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'key',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  keyGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'key',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  keyLessThan(String value, {bool include = false, bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'key',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  keyBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'key',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  keyStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'key',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  keyEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'key',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  keyContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'key',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  keyMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'key',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  keyIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'key', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterFilterCondition>
+  keyIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'key', value: ''),
+      );
+    });
+  }
+}
+
+extension AnalyticsSyncKeyQueryObject
+    on QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QFilterCondition> {}
+
+extension AnalyticsSyncKeyQueryLinks
+    on QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QFilterCondition> {}
+
+extension AnalyticsSyncKeyQuerySortBy
+    on QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QSortBy> {
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterSortBy> sortByKey() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'key', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterSortBy>
+  sortByKeyDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'key', Sort.desc);
+    });
+  }
+}
+
+extension AnalyticsSyncKeyQuerySortThenBy
+    on QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QSortThenBy> {
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterSortBy> thenById() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterSortBy>
+  thenByIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'id', Sort.desc);
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterSortBy> thenByKey() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'key', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QAfterSortBy>
+  thenByKeyDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'key', Sort.desc);
+    });
+  }
+}
+
+extension AnalyticsSyncKeyQueryWhereDistinct
+    on QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QDistinct> {
+  QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QDistinct> distinctByKey({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'key', caseSensitive: caseSensitive);
+    });
+  }
+}
+
+extension AnalyticsSyncKeyQueryProperty
+    on QueryBuilder<AnalyticsSyncKey, AnalyticsSyncKey, QQueryProperty> {
+  QueryBuilder<AnalyticsSyncKey, int, QQueryOperations> idProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'id');
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncKey, String, QQueryOperations> keyProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'key');
+    });
+  }
+}
+
+// coverage:ignore-file
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
+
+extension GetAnalyticsSyncCursorCollection on Isar {
+  IsarCollection<AnalyticsSyncCursor> get analyticsSyncCursors =>
+      this.collection();
+}
+
+const AnalyticsSyncCursorSchema = CollectionSchema(
+  name: r'AnalyticsSyncCursor',
+  id: 6082653453477931955,
+  properties: {
+    r'cursor': PropertySchema(id: 0, name: r'cursor', type: IsarType.long),
+    r'peerDeviceId': PropertySchema(
+      id: 1,
+      name: r'peerDeviceId',
+      type: IsarType.string,
+    ),
+  },
+
+  estimateSize: _analyticsSyncCursorEstimateSize,
+  serialize: _analyticsSyncCursorSerialize,
+  deserialize: _analyticsSyncCursorDeserialize,
+  deserializeProp: _analyticsSyncCursorDeserializeProp,
+  idName: r'id',
+  indexes: {
+    r'peerDeviceId': IndexSchema(
+      id: -6226856260251651803,
+      name: r'peerDeviceId',
+      unique: true,
+      replace: false,
+      properties: [
+        IndexPropertySchema(
+          name: r'peerDeviceId',
+          type: IndexType.hash,
+          caseSensitive: true,
+        ),
+      ],
+    ),
+  },
+  links: {},
+  embeddedSchemas: {},
+
+  getId: _analyticsSyncCursorGetId,
+  getLinks: _analyticsSyncCursorGetLinks,
+  attach: _analyticsSyncCursorAttach,
+  version: '3.4.1',
+);
+
+int _analyticsSyncCursorEstimateSize(
+  AnalyticsSyncCursor object,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  var bytesCount = offsets.last;
+  bytesCount += 3 + object.peerDeviceId.length * 3;
+  return bytesCount;
+}
+
+void _analyticsSyncCursorSerialize(
+  AnalyticsSyncCursor object,
+  IsarWriter writer,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  writer.writeLong(offsets[0], object.cursor);
+  writer.writeString(offsets[1], object.peerDeviceId);
+}
+
+AnalyticsSyncCursor _analyticsSyncCursorDeserialize(
+  Id id,
+  IsarReader reader,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  final object = AnalyticsSyncCursor();
+  object.cursor = reader.readLong(offsets[0]);
+  object.id = id;
+  object.peerDeviceId = reader.readString(offsets[1]);
+  return object;
+}
+
+P _analyticsSyncCursorDeserializeProp<P>(
+  IsarReader reader,
+  int propertyId,
+  int offset,
+  Map<Type, List<int>> allOffsets,
+) {
+  switch (propertyId) {
+    case 0:
+      return (reader.readLong(offset)) as P;
+    case 1:
+      return (reader.readString(offset)) as P;
+    default:
+      throw IsarError('Unknown property with id $propertyId');
+  }
+}
+
+Id _analyticsSyncCursorGetId(AnalyticsSyncCursor object) {
+  return object.id;
+}
+
+List<IsarLinkBase<dynamic>> _analyticsSyncCursorGetLinks(
+  AnalyticsSyncCursor object,
+) {
+  return [];
+}
+
+void _analyticsSyncCursorAttach(
+  IsarCollection<dynamic> col,
+  Id id,
+  AnalyticsSyncCursor object,
+) {
+  object.id = id;
+}
+
+extension AnalyticsSyncCursorByIndex on IsarCollection<AnalyticsSyncCursor> {
+  Future<AnalyticsSyncCursor?> getByPeerDeviceId(String peerDeviceId) {
+    return getByIndex(r'peerDeviceId', [peerDeviceId]);
+  }
+
+  AnalyticsSyncCursor? getByPeerDeviceIdSync(String peerDeviceId) {
+    return getByIndexSync(r'peerDeviceId', [peerDeviceId]);
+  }
+
+  Future<bool> deleteByPeerDeviceId(String peerDeviceId) {
+    return deleteByIndex(r'peerDeviceId', [peerDeviceId]);
+  }
+
+  bool deleteByPeerDeviceIdSync(String peerDeviceId) {
+    return deleteByIndexSync(r'peerDeviceId', [peerDeviceId]);
+  }
+
+  Future<List<AnalyticsSyncCursor?>> getAllByPeerDeviceId(
+    List<String> peerDeviceIdValues,
+  ) {
+    final values = peerDeviceIdValues.map((e) => [e]).toList();
+    return getAllByIndex(r'peerDeviceId', values);
+  }
+
+  List<AnalyticsSyncCursor?> getAllByPeerDeviceIdSync(
+    List<String> peerDeviceIdValues,
+  ) {
+    final values = peerDeviceIdValues.map((e) => [e]).toList();
+    return getAllByIndexSync(r'peerDeviceId', values);
+  }
+
+  Future<int> deleteAllByPeerDeviceId(List<String> peerDeviceIdValues) {
+    final values = peerDeviceIdValues.map((e) => [e]).toList();
+    return deleteAllByIndex(r'peerDeviceId', values);
+  }
+
+  int deleteAllByPeerDeviceIdSync(List<String> peerDeviceIdValues) {
+    final values = peerDeviceIdValues.map((e) => [e]).toList();
+    return deleteAllByIndexSync(r'peerDeviceId', values);
+  }
+
+  Future<Id> putByPeerDeviceId(AnalyticsSyncCursor object) {
+    return putByIndex(r'peerDeviceId', object);
+  }
+
+  Id putByPeerDeviceIdSync(
+    AnalyticsSyncCursor object, {
+    bool saveLinks = true,
+  }) {
+    return putByIndexSync(r'peerDeviceId', object, saveLinks: saveLinks);
+  }
+
+  Future<List<Id>> putAllByPeerDeviceId(List<AnalyticsSyncCursor> objects) {
+    return putAllByIndex(r'peerDeviceId', objects);
+  }
+
+  List<Id> putAllByPeerDeviceIdSync(
+    List<AnalyticsSyncCursor> objects, {
+    bool saveLinks = true,
+  }) {
+    return putAllByIndexSync(r'peerDeviceId', objects, saveLinks: saveLinks);
+  }
+}
+
+extension AnalyticsSyncCursorQueryWhereSort
+    on QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QWhere> {
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterWhere> anyId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(const IdWhereClause.any());
+    });
+  }
+}
+
+extension AnalyticsSyncCursorQueryWhere
+    on QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QWhereClause> {
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterWhereClause>
+  idEqualTo(Id id) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(IdWhereClause.between(lower: id, upper: id));
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterWhereClause>
+  idNotEqualTo(Id id) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: id, includeUpper: false),
+            )
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: id, includeLower: false),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: id, includeLower: false),
+            )
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: id, includeUpper: false),
+            );
+      }
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterWhereClause>
+  idGreaterThan(Id id, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.greaterThan(lower: id, includeLower: include),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterWhereClause>
+  idLessThan(Id id, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.lessThan(upper: id, includeUpper: include),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterWhereClause>
+  idBetween(
+    Id lowerId,
+    Id upperId, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.between(
+          lower: lowerId,
+          includeLower: includeLower,
+          upper: upperId,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterWhereClause>
+  peerDeviceIdEqualTo(String peerDeviceId) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(
+          indexName: r'peerDeviceId',
+          value: [peerDeviceId],
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterWhereClause>
+  peerDeviceIdNotEqualTo(String peerDeviceId) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'peerDeviceId',
+                lower: [],
+                upper: [peerDeviceId],
+                includeUpper: false,
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'peerDeviceId',
+                lower: [peerDeviceId],
+                includeLower: false,
+                upper: [],
+              ),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'peerDeviceId',
+                lower: [peerDeviceId],
+                includeLower: false,
+                upper: [],
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'peerDeviceId',
+                lower: [],
+                upper: [peerDeviceId],
+                includeUpper: false,
+              ),
+            );
+      }
+    });
+  }
+}
+
+extension AnalyticsSyncCursorQueryFilter
+    on
+        QueryBuilder<
+          AnalyticsSyncCursor,
+          AnalyticsSyncCursor,
+          QFilterCondition
+        > {
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  cursorEqualTo(int value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'cursor', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  cursorGreaterThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'cursor',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  cursorLessThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'cursor',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  cursorBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'cursor',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  idEqualTo(Id value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'id', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  idGreaterThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  idLessThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  idBetween(
+    Id lower,
+    Id upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  peerDeviceIdEqualTo(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'peerDeviceId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  peerDeviceIdGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'peerDeviceId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  peerDeviceIdLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'peerDeviceId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  peerDeviceIdBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'peerDeviceId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  peerDeviceIdStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'peerDeviceId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  peerDeviceIdEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'peerDeviceId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  peerDeviceIdContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'peerDeviceId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  peerDeviceIdMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'peerDeviceId',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  peerDeviceIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'peerDeviceId', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterFilterCondition>
+  peerDeviceIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'peerDeviceId', value: ''),
+      );
+    });
+  }
+}
+
+extension AnalyticsSyncCursorQueryObject
+    on
+        QueryBuilder<
+          AnalyticsSyncCursor,
+          AnalyticsSyncCursor,
+          QFilterCondition
+        > {}
+
+extension AnalyticsSyncCursorQueryLinks
+    on
+        QueryBuilder<
+          AnalyticsSyncCursor,
+          AnalyticsSyncCursor,
+          QFilterCondition
+        > {}
+
+extension AnalyticsSyncCursorQuerySortBy
+    on QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QSortBy> {
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterSortBy>
+  sortByCursor() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'cursor', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterSortBy>
+  sortByCursorDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'cursor', Sort.desc);
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterSortBy>
+  sortByPeerDeviceId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'peerDeviceId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterSortBy>
+  sortByPeerDeviceIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'peerDeviceId', Sort.desc);
+    });
+  }
+}
+
+extension AnalyticsSyncCursorQuerySortThenBy
+    on QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QSortThenBy> {
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterSortBy>
+  thenByCursor() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'cursor', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterSortBy>
+  thenByCursorDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'cursor', Sort.desc);
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterSortBy>
+  thenById() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterSortBy>
+  thenByIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'id', Sort.desc);
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterSortBy>
+  thenByPeerDeviceId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'peerDeviceId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QAfterSortBy>
+  thenByPeerDeviceIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'peerDeviceId', Sort.desc);
+    });
+  }
+}
+
+extension AnalyticsSyncCursorQueryWhereDistinct
+    on QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QDistinct> {
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QDistinct>
+  distinctByCursor() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'cursor');
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QDistinct>
+  distinctByPeerDeviceId({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'peerDeviceId', caseSensitive: caseSensitive);
+    });
+  }
+}
+
+extension AnalyticsSyncCursorQueryProperty
+    on QueryBuilder<AnalyticsSyncCursor, AnalyticsSyncCursor, QQueryProperty> {
+  QueryBuilder<AnalyticsSyncCursor, int, QQueryOperations> idProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'id');
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, int, QQueryOperations> cursorProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'cursor');
+    });
+  }
+
+  QueryBuilder<AnalyticsSyncCursor, String, QQueryOperations>
+  peerDeviceIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'peerDeviceId');
     });
   }
 }

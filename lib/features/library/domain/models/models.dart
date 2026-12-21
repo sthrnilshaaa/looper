@@ -125,6 +125,31 @@ class PlayEvent {
 
   @Index()
   late DateTime playedAt;
+
+  /// Origin and stable identity when this event is shared through analytics
+  /// sync. Kept separate from the local Isar id, which is not portable.
+  String? deviceId;
+  String? syncEventKey;
+}
+
+/// Durable sync-key tombstones keep re-imports idempotent even after old
+/// PlayEvent rows are pruned from the bounded listening-history collection.
+@collection
+class AnalyticsSyncKey {
+  Id id = Isar.autoIncrement;
+
+  @Index(unique: true)
+  late String key;
+}
+
+/// Last fully accepted event sequence from a Connect peer.
+@collection
+class AnalyticsSyncCursor {
+  Id id = Isar.autoIncrement;
+
+  @Index(unique: true)
+  late String peerDeviceId;
+  int cursor = 0;
 }
 
 @collection
