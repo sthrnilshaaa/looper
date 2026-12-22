@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:looper_player/features/analyze/data/analytics_sync_format.dart';
+import 'package:looper_player/features/library/domain/models/models.dart';
 
 void main() {
   group('AnalyticsSyncPayload', () {
@@ -97,6 +98,46 @@ void main() {
       expect(linuxTrack.canonicalKey, androidTrack.canonicalKey);
     });
 
+    test('genre round-trips through track export and import', () {
+      final source = PlayEvent()
+        ..songPath = '/music/song.flac'
+        ..songTitle = 'Song'
+        ..artist = 'Artist'
+        ..album = 'Album'
+        ..durationMs = 180000
+        ..genre = 'Jazz';
+      final syncEvent = AnalyticsSyncEvent(
+        key: 'device-a:1',
+        deviceId: 'device-a',
+        sequence: 1,
+        timestamp: DateTime.utc(2025),
+        durationPlayedMs: 42000,
+        track: AnalyticsTrack.fromPlayEvent(source),
+      );
+
+      final decoded = AnalyticsSyncEvent.fromJson(syncEvent.toJson());
+      final imported = PlayEvent()
+        ..songPath = ''
+        ..songTitle = '';
+      decoded.track.applyToPlayEvent(imported);
+
+      expect(decoded.track.toJson()['genre'], 'Jazz');
+      expect(imported.genre, 'Jazz');
+      expect(imported.durationMs, 180000);
+    });
+
+    test('genre missing or null remains compatible with older peers', () {
+      final missingGenre = AnalyticsTrack.fromJson({'title': 'Legacy'});
+      final nullGenre = AnalyticsTrack.fromJson({
+        'title': 'Legacy',
+        'genre': null,
+      });
+
+      expect(missingGenre.genre, isNull);
+      expect(nullGenre.genre, isNull);
+      expect(missingGenre.toJson()['genre'], isNull);
+    });
+
     test('re-syncing duplicate payload is idempotent after pruning', () {
       final first = AnalyticsSyncPayload(
         deviceId: 'device-a',
@@ -160,6 +201,39 @@ void main() {
       expect(decoded.nextCursor, 5);
       expect(decoded.hasMore, isTrue);
       expect(decoded.events.single.sequence, 5);
+    });
+
+    test('delta export holds its cursor before the active event', () {
+      final events = [(id: 1, sequence: 1), (id: 2, sequence: 2)];
+
+      final activePage = prepareAnalyticsDeltaExportPage(
+        candidates: events,
+        cursor: 0,
+        highWater: 2,
+        pageSize: 64,
+        activeEventId: 2,
+        eventId: (event) => event.id,
+        sequence: (event) => event.sequence,
+      );
+
+      expect(activePage.events, [events.first]);
+      expect(activePage.nextCursor, 1);
+      expect(activePage.hasMore, isFalse);
+
+      final completedPage = prepareAnalyticsDeltaExportPage(
+        candidates: events.where(
+          (event) => event.sequence > activePage.nextCursor,
+        ),
+        cursor: activePage.nextCursor,
+        highWater: 2,
+        pageSize: 64,
+        activeEventId: null,
+        eventId: (event) => event.id,
+        sequence: (event) => event.sequence,
+      );
+
+      expect(completedPage.events, [events.last]);
+      expect(completedPage.nextCursor, 2);
     });
 
     test(

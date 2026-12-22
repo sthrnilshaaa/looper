@@ -13,6 +13,15 @@ class AnalyticsSyncService {
 
   static const _pageSize = 64;
   static final Map<String, int> _outstandingRequests = {};
+  static int? _activePlayEventId;
+
+  static void setActivePlayEventId(int? eventId) {
+    _activePlayEventId = eventId;
+  }
+
+  static void clearActivePlayEventId(int? eventId) {
+    if (_activePlayEventId == eventId) _activePlayEventId = null;
+  }
 
   /// Starts or resumes the outbound delta exchange with one authenticated
   /// peer. Repeated lifecycle/manual triggers at the same cursor are coalesced.
@@ -91,19 +100,21 @@ class AnalyticsSyncService {
         .sortBySyncSequence()
         .limit(_pageSize + 1)
         .findAll();
-    final hasMore = candidates.length > _pageSize;
-    final page = candidates.take(_pageSize).toList(growable: false);
-    final pageCursor = page.isEmpty ? cursor : page.last.syncSequence!;
-    // Advance over tombstones for local events which have since aged out of
-    // PlayEvent. The indexed event range proves there are no live rows skipped.
-    final nextCursor = hasMore
-        ? pageCursor
-        : (highWater > pageCursor ? highWater : pageCursor);
+    final exportPage = prepareAnalyticsDeltaExportPage(
+      candidates: candidates,
+      cursor: cursor,
+      highWater: highWater,
+      pageSize: _pageSize,
+      activeEventId: _activePlayEventId,
+      eventId: (event) => event.id,
+      sequence: (event) => event.syncSequence!,
+    );
+    final page = exportPage.events;
     final delta = AnalyticsSyncDelta(
       deviceId: localDeviceId,
       afterCursor: cursor,
-      nextCursor: nextCursor,
-      hasMore: hasMore,
+      nextCursor: exportPage.nextCursor,
+      hasMore: exportPage.hasMore,
       events: page
           .map(
             (event) => AnalyticsSyncEvent(
@@ -112,12 +123,7 @@ class AnalyticsSyncService {
               sequence: event.syncSequence!,
               timestamp: event.playedAt,
               durationPlayedMs: event.listenedMs < 0 ? 0 : event.listenedMs,
-              track: AnalyticsTrack(
-                title: event.songTitle,
-                artist: event.artist,
-                album: event.album,
-                durationMs: event.durationMs,
-              ),
+              track: AnalyticsTrack.fromPlayEvent(event),
             ),
           )
           .toList(growable: false),
@@ -125,7 +131,8 @@ class AnalyticsSyncService {
     await send(delta.toMessage());
     await LoggerHelper.write(
       'Analytics sync delta sent to $peerDeviceId: '
-      '${page.length} events, $cursor→$nextCursor, more=$hasMore.',
+      '${page.length} events, $cursor→${exportPage.nextCursor}, '
+      'more=${exportPage.hasMore}.',
     );
   }
 
@@ -189,20 +196,16 @@ class AnalyticsSyncService {
             ? songLookup[canonicalKey]
             : await _findSongByMetadata(isar, event.track);
         songLookup[canonicalKey] = song;
-        importedEvents.add(
-          PlayEvent()
-            ..songId = song?.id
-            ..songPath = song?.path ?? ''
-            ..songTitle = event.track.title
-            ..artist = event.track.artist
-            ..album = event.track.album
-            ..durationMs = event.track.durationMs
-            ..listenedMs = event.durationPlayedMs
-            ..playedAt = event.timestamp
-            ..deviceId = event.deviceId
-            ..syncSequence = event.sequence
-            ..syncEventKey = event.key,
-        );
+        final imported = PlayEvent()
+          ..songId = song?.id
+          ..songPath = song?.path ?? ''
+          ..listenedMs = event.durationPlayedMs
+          ..playedAt = event.timestamp
+          ..deviceId = event.deviceId
+          ..syncSequence = event.sequence
+          ..syncEventKey = event.key;
+        event.track.applyToPlayEvent(imported);
+        importedEvents.add(imported);
         importedKeys.add(
           AnalyticsSyncKey()
             ..key = event.key

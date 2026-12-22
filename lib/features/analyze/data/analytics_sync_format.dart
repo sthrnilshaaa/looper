@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:looper_player/features/library/domain/models/models.dart';
+
 /// Canonical metadata shared with other devices. File paths are deliberately
 /// not part of this model or its matching key.
 class AnalyticsTrack {
@@ -8,23 +10,44 @@ class AnalyticsTrack {
     required this.artist,
     required this.album,
     required this.durationMs,
+    this.genre,
   });
 
   final String title;
   final String? artist;
   final String? album;
   final int? durationMs;
+  final String? genre;
+
+  factory AnalyticsTrack.fromPlayEvent(PlayEvent event) => AnalyticsTrack(
+    title: event.songTitle,
+    artist: event.artist,
+    album: event.album,
+    durationMs: event.durationMs,
+    genre: event.genre,
+  );
+
+  void applyToPlayEvent(PlayEvent event) {
+    event
+      ..songTitle = title
+      ..artist = artist
+      ..album = album
+      ..durationMs = durationMs
+      ..genre = genre;
+  }
 
   factory AnalyticsTrack.fromJson(Map<String, dynamic> json) {
     final title = json['title'];
     final artist = json['artist'];
     final album = json['album'];
     final durationMs = json['durationMs'];
+    final genre = json['genre'];
     if (title is! String || title.trim().isEmpty) {
       throw const FormatException('Analytics track is missing its title.');
     }
     if ((artist != null && artist is! String) ||
         (album != null && album is! String) ||
+        (genre != null && genre is! String) ||
         (durationMs != null && durationMs is! int)) {
       throw const FormatException('Invalid analytics track metadata.');
     }
@@ -33,6 +56,7 @@ class AnalyticsTrack {
       artist: artist as String?,
       album: album as String?,
       durationMs: durationMs as int?,
+      genre: genre as String?,
     );
   }
 
@@ -41,6 +65,7 @@ class AnalyticsTrack {
     'artist': artist,
     'album': album,
     'durationMs': durationMs,
+    'genre': genre,
   };
 
   /// Metadata identity mirrors Looper's existing trim + case-insensitive
@@ -51,6 +76,54 @@ class AnalyticsTrack {
     _normalize(artist ?? ''),
     _normalize(album ?? ''),
   ]);
+}
+
+class AnalyticsDeltaExportPage<T> {
+  const AnalyticsDeltaExportPage({
+    required this.events,
+    required this.nextCursor,
+    required this.hasMore,
+  });
+
+  final List<T> events;
+  final int nextCursor;
+  final bool hasMore;
+}
+
+/// Selects one cursor page without skipping a still-active local play event.
+AnalyticsDeltaExportPage<T> prepareAnalyticsDeltaExportPage<T>({
+  required Iterable<T> candidates,
+  required int cursor,
+  required int highWater,
+  required int pageSize,
+  required int? activeEventId,
+  required int Function(T event) eventId,
+  required int Function(T event) sequence,
+}) {
+  final available = candidates.toList(growable: false);
+  final activeIndex = activeEventId == null
+      ? -1
+      : available.indexWhere((event) => eventId(event) == activeEventId);
+  if (activeIndex >= 0 && activeIndex < pageSize) {
+    final page = available.take(activeIndex).toList(growable: false);
+    return AnalyticsDeltaExportPage(
+      events: page,
+      nextCursor: page.isEmpty ? cursor : sequence(page.last),
+      // Stop here rather than immediately requesting the same active event.
+      hasMore: false,
+    );
+  }
+
+  final hasMore = available.length > pageSize;
+  final page = available.take(pageSize).toList(growable: false);
+  final pageCursor = page.isEmpty ? cursor : sequence(page.last);
+  return AnalyticsDeltaExportPage(
+    events: page,
+    nextCursor: hasMore
+        ? pageCursor
+        : (highWater > pageCursor ? highWater : pageCursor),
+    hasMore: hasMore,
+  );
 }
 
 class AnalyticsSyncEvent {
