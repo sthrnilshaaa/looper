@@ -278,6 +278,7 @@ void main(List<String> args) async {
       }),
       limit: const Duration(seconds: 15),
     );
+    await timed('connect', ConnectRuntime.instance.restoreIfEnabled());
   }
   final beforeRunApp = startup.elapsedMilliseconds;
   OrientationPolicy.init();

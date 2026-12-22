@@ -57,6 +57,7 @@ class _ConnectSettingsSectionState
   bool _loading = true;
   bool _busy = false;
   bool _scanning = false;
+  bool _wasRunning = false;
 
   @override
   void initState() {
@@ -64,6 +65,29 @@ class _ConnectSettingsSectionState
     unawaited(ConnectLanCache.instance.init());
     _runtime.addListener(_onRuntimeChanged);
     unawaited(_initialize());
+  }
+
+  void _onRuntimeChanged() {
+    if (!mounted) return;
+    final version = _runtime.trustedDevicesVersion;
+    if (version != _lastTrustedVersion) {
+      _lastTrustedVersion = version;
+      unawaited(_reloadTrustedDevices());
+    }
+    final enabledRequested = _runtime.isEnabledRequested;
+    if (_enabled != enabledRequested) {
+      setState(() => _enabled = enabledRequested);
+    }
+    final running = _runtime.isEnabled;
+    if (running != _wasRunning) {
+      _wasRunning = running;
+      if (running && enabledRequested) {
+        if (!_loading) unawaited(_startDiscovery());
+      } else {
+        unawaited(_stopDiscovery());
+        _nearby.clear();
+      }
+    }
   }
 
   @override
@@ -75,25 +99,6 @@ class _ConnectSettingsSectionState
     super.dispose();
   }
 
-  void _onRuntimeChanged() {
-    if (!mounted) return;
-    final version = _runtime.trustedDevicesVersion;
-    if (version != _lastTrustedVersion) {
-      _lastTrustedVersion = version;
-      unawaited(_reloadTrustedDevices());
-    }
-    if (_enabled != _runtime.isEnabled && !_loading && !_busy) {
-      _enabled = _runtime.isEnabled;
-      if (_enabled) {
-        unawaited(_startDiscovery());
-      } else {
-        unawaited(_stopDiscovery());
-        _nearby.clear();
-      }
-      setState(() {});
-    }
-  }
-
   Future<void> _initialize() async {
     try {
       final identity = await _runtime.identity.load();
@@ -102,12 +107,12 @@ class _ConnectSettingsSectionState
       if (!mounted) return;
       setState(() {
         _identity = identity;
-        _enabled = _runtime.isEnabled;
+        _enabled = _runtime.isEnabledRequested;
         _lastTrustedVersion = _runtime.trustedDevicesVersion;
         _loading = false;
       });
       await _reloadTrustedDevices();
-      if (_enabled) {
+      if (_enabled && _runtime.isEnabled) {
         await _runtime.refreshAvailableTargets();
         unawaited(_startDiscovery());
       }
@@ -141,7 +146,10 @@ class _ConnectSettingsSectionState
       if (mounted) setState(() => _enabled = enabled);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = 'Connect could not be changed: $error');
+        setState(() {
+          _enabled = _runtime.isEnabledRequested;
+          _error = 'Connect could not be changed: $error';
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);

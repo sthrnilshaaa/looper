@@ -59,6 +59,7 @@ class ConnectDeviceTarget {
   final int meshHops;
 
   bool get isRelayed => isConnected && meshHops > 0;
+
   /// Was linked and has been gone too long to be a short drop. [peer] is kept
   /// for dialling, but an address once seen doesn't mean it is still there.
   final bool isAway;
@@ -197,9 +198,13 @@ class ConnectRuntime extends ChangeNotifier {
   Timer? _peerDiscoveryTimer;
   Timer? _meshGossipTimer;
   StreamSubscription<ConnectPeer>? _peerEventsSubscription;
+  Timer? _startRetryTimer;
   Future<List<ConnectPeer>>? _peerScan;
   bool _scanningForPeers = false;
   bool _userSelectedLocal = false;
+  bool _enabledRequested = false;
+  bool _startComplete = false;
+  int _startRetryAttempts = 0;
   int _connectionEpoch = 0;
 
   /// Incremented whenever paired devices change (pair, unpair, auth) so UI
@@ -683,6 +688,7 @@ class ConnectRuntime extends ChangeNotifier {
   onRemotePositionSync;
 
   bool get isEnabled => pairing.isRunning;
+  bool get isEnabledRequested => _enabledRequested;
   bool get isControllingRemote => activeDevice != null;
 
   /// Commands to the device being followed or controlled can arrive.
@@ -1818,14 +1824,38 @@ class ConnectRuntime extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> start() async {
+  Future<void> start({bool promptForPermission = true}) async {
+    _enabledRequested = true;
+    notifyListeners();
+    _startRetryTimer?.cancel();
+    _startRetryTimer = null;
+
+    try {
+      await LocalJsonStore.write(_enabledKey, true, throwOnError: true);
+      LoggerHelper.write('Connect enable requested; saved $_enabledKey=true.');
+      if (_startComplete) return;
+      await _startServices(promptForPermission: promptForPermission);
+    } catch (error, stack) {
+      lastError = 'Waiting to start Looper Connect: $error';
+      LoggerHelper.write(
+        'Connect startup failed; the saved enabled preference is retained and '
+        'startup will be retried.',
+        error,
+        stack,
+      );
+      _scheduleStartRetry();
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<void> _startServices({bool promptForPermission = false}) async {
+    if (!_enabledRequested || _startComplete) return;
     await _loadSettings();
-    if (isEnabled) return;
-    // Before any socket opens: without it Android 17 fails them all.
-    if (!await discovery.localNetworkAllowed(prompt: true)) {
+    if (!await discovery.localNetworkAllowed(prompt: promptForPermission)) {
       throw const ConnectLocalNetworkDenied();
     }
-    if (isEnabled) return; // Another start finished while the dialog was up.
+    final startEpoch = _connectionEpoch;
     final deviceIdentity = await identity.load();
     unawaited(ConnectLanCache.instance.init());
     await profiles.load();
@@ -1834,29 +1864,71 @@ class ConnectRuntime extends ChangeNotifier {
     group.localId = deviceIdentity.deviceId;
     await requests.load();
     unawaited(room.load());
+    if (!_enabledRequested || startEpoch != _connectionEpoch) return;
     final port = await pairing.start();
+    if (!_enabledRequested || startEpoch != _connectionEpoch) {
+      await pairing.stop();
+      return;
+    }
     try {
       await discovery.startAdvertising(identity: deviceIdentity, port: port);
-      await LocalJsonStore.write(_enabledKey, true);
-      _userSelectedLocal = false;
-      _connectionEpoch++;
-      _peerEventsSubscription?.cancel();
-      _peerEventsSubscription = discovery.peers.listen(
-        (peer) => unawaited(_onPeerDiscovered(peer)),
-      );
-      _startPeerDiscovery();
-      if (meshEnabled) _startMeshGossip();
-      _startHeartbeat();
-      lastError = null;
-      unawaited(refreshAvailableTargets());
-      notifyListeners();
     } catch (_) {
       await pairing.stop();
       rethrow;
     }
+    if (!_enabledRequested || startEpoch != _connectionEpoch) {
+      await discovery.stop();
+      await pairing.stop();
+      return;
+    }
+    _startComplete = true;
+    _startRetryAttempts = 0;
+    _userSelectedLocal = false;
+    _connectionEpoch++;
+    await _peerEventsSubscription?.cancel();
+    _peerEventsSubscription = discovery.peers.listen(
+      (peer) => unawaited(_onPeerDiscovered(peer)),
+    );
+    _startPeerDiscovery();
+    if (meshEnabled) _startMeshGossip();
+    _startHeartbeat();
+    lastError = null;
+    unawaited(refreshAvailableTargets());
+    LoggerHelper.write('Connect started successfully on port $port.');
+    notifyListeners();
+  }
+
+  void _scheduleStartRetry() {
+    if (!_enabledRequested || _startRetryTimer?.isActive == true) return;
+    final shift = _startRetryAttempts.clamp(0, 5).toInt();
+    final seconds = math.min(60, 2 << shift).toInt();
+    _startRetryAttempts++;
+    _startRetryTimer = Timer(Duration(seconds: seconds), () async {
+      _startRetryTimer = null;
+      if (!_enabledRequested || _startComplete) return;
+      try {
+        await LocalJsonStore.write(_enabledKey, true, throwOnError: true);
+        await _startServices();
+      } catch (error, stack) {
+        lastError = 'Waiting to start Looper Connect: $error';
+        LoggerHelper.write(
+          'Connect automatic startup retry failed; enabled remains saved.',
+          error,
+          stack,
+        );
+        notifyListeners();
+        _scheduleStartRetry();
+      }
+    });
   }
 
   Future<void> stop() async {
+    _enabledRequested = false;
+    _startComplete = false;
+    _startRetryAttempts = 0;
+    _startRetryTimer?.cancel();
+    _startRetryTimer = null;
+    LoggerHelper.write('Connect disabled by user; stopping services.');
     _connectionEpoch++;
     _peerDiscoveryTimer?.cancel();
     _peerDiscoveryTimer = null;
@@ -1867,45 +1939,65 @@ class ConnectRuntime extends ChangeNotifier {
     _stopMeshGossip();
     await _peerEventsSubscription?.cancel();
     _peerEventsSubscription = null;
-    await selectLocal();
-    await discovery.stop();
-    await _disconnectAllPeerSessions();
-    await pairing.stop();
-    await LocalJsonStore.write(_enabledKey, false);
-    _mesh.clear();
-    _latestPeers.clear();
-    _unreached.clear();
-    _away.clear();
-    _legacyControllers.clear();
-    _syncedDirections.clear();
-    _syncedHostByPeer.clear();
-    _directionUpdatedAtByPeer.clear();
-    _availableTargets = const [];
-    _presence.clear();
-    _goneTimer?.cancel();
-    _roomPeers.clear();
-    _typingPeers.clear();
-    _seenPeers.clear();
-    _invitePeers.clear();
-    requests.clear();
-    group.clear();
-    room.clearActivity();
-    notifyListeners();
+
+    try {
+      await selectLocal();
+      await discovery.stop();
+      await _disconnectAllPeerSessions();
+      await pairing.stop();
+    } finally {
+      try {
+        await LocalJsonStore.write(_enabledKey, false, throwOnError: true);
+        LoggerHelper.write('Connect stopped; saved $_enabledKey=false.');
+      } finally {
+        _mesh.clear();
+        _latestPeers.clear();
+        _unreached.clear();
+        _away.clear();
+        _legacyControllers.clear();
+        _syncedDirections.clear();
+        _syncedHostByPeer.clear();
+        _directionUpdatedAtByPeer.clear();
+        _availableTargets = const [];
+        _presence.clear();
+        _goneTimer?.cancel();
+        _roomPeers.clear();
+        _typingPeers.clear();
+        _seenPeers.clear();
+        _invitePeers.clear();
+        requests.clear();
+        group.clear();
+        room.clearActivity();
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> restoreIfEnabled() async {
-    // On unless the user switched it off (nothing stored yet means on).
-    if (await LocalJsonStore.read(_enabledKey) == false) return;
     try {
-      // Runs on its own after launch, so never prompt here. The saved choice
-      // stays, and Connect comes back once access is allowed.
-      if (!await discovery.localNetworkAllowed(prompt: false)) return;
-      await start();
-    } catch (error) {
-      // Keep the user's choice: turning Connect off here made one start
-      // without a network look like every link had been deleted.
-      LoggerHelper.write('Connect could not start; retrying', error);
-      Timer(const Duration(seconds: 30), () => unawaited(restoreIfEnabled()));
+      final savedValue = await LocalJsonStore.read(
+        _enabledKey,
+        throwOnError: true,
+      );
+      LoggerHelper.write(
+        'Connect restore checked $_enabledKey: ${savedValue != false}.',
+      );
+      if (savedValue == false) {
+        _enabledRequested = false;
+        return;
+      }
+      _enabledRequested = true;
+      notifyListeners();
+      await start(promptForPermission: false);
+    } catch (error, stack) {
+      lastError = 'Waiting to start Looper Connect: $error';
+      LoggerHelper.write(
+        'Connect restore/start failed; $_enabledKey is not being cleared.',
+        error,
+        stack,
+      );
+      _scheduleStartRetry();
+      notifyListeners();
     }
   }
 
@@ -2281,6 +2373,7 @@ class ConnectRuntime extends ChangeNotifier {
     socket.add(
       jsonEncode({'type': 'request_snapshot', 'originDeviceId': localDeviceId}),
     );
+
     unawaited(refreshAvailableTargets());
     notifyListeners();
     return session;
@@ -2867,6 +2960,7 @@ class ConnectRuntime extends ChangeNotifier {
       }
       return;
     }
+
     if (type == 'request_snapshot') {
       final snapshot = localSnapshotBuilder?.call();
       if (snapshot != null) {
