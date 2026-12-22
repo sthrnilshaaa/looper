@@ -9,6 +9,7 @@ import 'package:isar_community/isar.dart';
 import 'package:looper_player/core/services/storage/db_service.dart';
 import 'package:looper_player/core/services/storage/local_json_store.dart';
 import 'package:looper_player/core/utils/logger_helper.dart';
+import 'package:looper_player/features/analyze/data/analytics_sync_service.dart';
 
 import 'connect_discovery_service.dart';
 import 'connect_pairing_service.dart';
@@ -49,6 +50,11 @@ class ConnectRuntime extends ChangeNotifier {
   ConnectRuntime._() {
     pairing.onAuthenticatedMessage = _handleAuthenticatedMessage;
     pairing.onAuthenticatedSession = _sendInitialAuthenticatedState;
+    pairing.onAuthenticatedDisconnected = (deviceId) {
+      if (_peerSessions[deviceId]?.socket.isOpen != true) {
+        AnalyticsSyncService.peerDisconnected(deviceId);
+      }
+    };
   }
 
   static final ConnectRuntime instance = ConnectRuntime._();
@@ -100,6 +106,25 @@ class ConnectRuntime extends ChangeNotifier {
   String? get activeDeviceId => activeDevice?.deviceId;
   String get activeDeviceName => activeDevice?.deviceName ?? 'This Device';
   List<ConnectDeviceTarget> get availableTargets => _availableTargets;
+
+  /// Requests cursor-based analytics deltas from every live authenticated peer.
+  Future<int> syncAnalyticsWithPeers() async {
+    if (!isEnabled) {
+      throw StateError('Looper Connect is not enabled.');
+    }
+    final peers = <String>{
+      ...pairing.authenticatedDeviceIds,
+      for (final entry in _peerSessions.entries)
+        if (entry.value.socket.isOpen) entry.key,
+    };
+    if (peers.isEmpty) {
+      throw StateError('No paired Looper Connect devices are connected.');
+    }
+    for (final deviceId in peers) {
+      await _requestAnalyticsSync(deviceId, force: true);
+    }
+    return peers.length;
+  }
 
   void attachPlayback({
     required Future<void> Function(
@@ -167,6 +192,12 @@ class ConnectRuntime extends ChangeNotifier {
     _connectionEpoch++;
     _peerDiscoveryTimer?.cancel();
     _peerDiscoveryTimer = null;
+    for (final deviceId in {
+      ...pairing.authenticatedDeviceIds,
+      ..._peerSessions.keys,
+    }) {
+      AnalyticsSyncService.peerDisconnected(deviceId);
+    }
     await selectLocal();
     await discovery.stop();
     await _disconnectAllPeerSessions();
@@ -327,6 +358,18 @@ class ConnectRuntime extends ChangeNotifier {
       _reconnectAttempts.remove(device.deviceId);
       _retryAfter.remove(device.deviceId);
       _sendInitialStateToSession(session, localIdentity.deviceId);
+      unawaited(
+        _requestAnalyticsSync(device.deviceId, session: session).catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          return LoggerHelper.write(
+            'Connect analytics sync request failed for ${device.deviceName}.',
+            error,
+            stack,
+          );
+        }),
+      );
       socket.add(
         jsonEncode({
           'type': 'request_snapshot',
@@ -378,18 +421,46 @@ class ConnectRuntime extends ChangeNotifier {
     bool forceMedia = true,
   }) async {
     final snapshot = localSnapshotBuilder?.call();
-    if (snapshot == null) return;
-    final localIdentity = await identity.load();
-    await pairing.sendToAuthenticatedDevice(deviceId, {
-      ...snapshot,
-      'type': 'state_snapshot',
-      'originDeviceId': localIdentity.deviceId,
-      'sequence': ++_outgoingSequence,
-    });
-    final trackKey = _trackKeyFromSnapshot(snapshot);
-    if (trackKey != null) {
-      _sendTrackMediaInBackground(deviceId, trackKey, force: forceMedia);
+    if (snapshot != null) {
+      final localIdentity = await identity.load();
+      await pairing.sendToAuthenticatedDevice(deviceId, {
+        ...snapshot,
+        'type': 'state_snapshot',
+        'originDeviceId': localIdentity.deviceId,
+        'sequence': ++_outgoingSequence,
+      });
+      final trackKey = _trackKeyFromSnapshot(snapshot);
+      if (trackKey != null) {
+        _sendTrackMediaInBackground(deviceId, trackKey, force: forceMedia);
+      }
     }
+    await _requestAnalyticsSync(deviceId);
+  }
+
+  Future<void> _requestAnalyticsSync(
+    String deviceId, {
+    _ConnectPeerSession? session,
+    bool force = false,
+  }) async {
+    final localDeviceId = (await identity.load()).deviceId;
+    await AnalyticsSyncService.requestPeerDelta(
+      localDeviceId,
+      peerDeviceId: deviceId,
+      force: force,
+      send: (message) async {
+        if (session?.socket.isOpen == true) {
+          session!.socket.add(jsonEncode(message));
+          return;
+        }
+        final sent = await pairing.trySendToAuthenticatedDevice(
+          deviceId,
+          message,
+        );
+        if (!sent) {
+          throw StateError('The Looper Connect peer disconnected.');
+        }
+      },
+    );
   }
 
   Future<void> _resendInitialStateToAuthenticatedPeers() async {
@@ -591,6 +662,20 @@ class ConnectRuntime extends ChangeNotifier {
     final message = _decodeMessage(rawMessage);
     if (message == null) return;
     final type = message['type'];
+    if (type == 'analytics_sync_request' || type == 'analytics_sync_delta') {
+      await AnalyticsSyncService.handlePeerMessage(
+        localDeviceId: (await identity.load()).deviceId,
+        peerDeviceId: session.device.deviceId,
+        message: message,
+        send: (reply) async {
+          if (!session.socket.isOpen) {
+            throw StateError('The Looper Connect peer disconnected.');
+          }
+          session.socket.add(jsonEncode(reply));
+        },
+      );
+      return;
+    }
     if (type == 'request_snapshot') {
       final snapshot = localSnapshotBuilder?.call();
       if (snapshot != null) {
@@ -782,6 +867,7 @@ class ConnectRuntime extends ChangeNotifier {
     Object? error,
   }) async {
     if (!identical(_peerSessions[session.device.deviceId], session)) return;
+    AnalyticsSyncService.peerDisconnected(session.device.deviceId);
     _peerSessions.remove(session.device.deviceId);
     _sentMediaTrackByPeer.remove(session.device.deviceId);
     _requestedMedia.remove(session.device.deviceId);
@@ -807,6 +893,7 @@ class ConnectRuntime extends ChangeNotifier {
     final sessions = _peerSessions.values.toList();
     _peerSessions.clear();
     for (final session in sessions) {
+      AnalyticsSyncService.peerDisconnected(session.device.deviceId);
       await session.subscription?.cancel();
       await session.socket.close();
     }
@@ -1129,6 +1216,23 @@ class ConnectRuntime extends ChangeNotifier {
     Map<String, dynamic> message,
   ) async {
     final type = message['type'];
+    if (type == 'analytics_sync_request' || type == 'analytics_sync_delta') {
+      await AnalyticsSyncService.handlePeerMessage(
+        localDeviceId: (await identity.load()).deviceId,
+        peerDeviceId: sourceDeviceId,
+        message: message,
+        send: (reply) async {
+          final sent = await pairing.trySendToAuthenticatedDevice(
+            sourceDeviceId,
+            reply,
+          );
+          if (!sent) {
+            throw StateError('The Looper Connect peer disconnected.');
+          }
+        },
+      );
+      return;
+    }
     if (type == 'request_snapshot') {
       final snapshot = localSnapshotBuilder?.call();
       if (snapshot != null) {

@@ -13,6 +13,7 @@ import 'package:image/image.dart' as img;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:looper_player/features/connect/connect_playback_protocol.dart';
 import 'package:looper_player/features/connect/connect_runtime.dart';
+import 'package:looper_player/features/analyze/data/analytics_sync_service.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:looper_player/ui/widgets/common/optimized_image.dart'
     show artFile;
@@ -657,7 +658,12 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
           .read(lyricsProvider.notifier)
           .clearRemoteLyrics(song: state.currentSong);
       _pauseListenSegment();
-      unawaited(_flushListenedTime());
+      final activeEventId = _activePlayEventId;
+      unawaited(
+        _flushListenedTime().whenComplete(
+          () => AnalyticsSyncService.clearActivePlayEventId(activeEventId),
+        ),
+      );
       unawaited(
         _savePerSongProgress(state.currentSong, state.position, state.duration),
       );
@@ -2345,6 +2351,15 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       director.completeHandoverImmediately();
       return;
     }
+    if (state.repeatMode != RepeatMode.one) {
+      _pauseListenSegment();
+      final activeEventId = _activePlayEventId;
+      unawaited(
+        _flushListenedTime().whenComplete(
+          () => AnalyticsSyncService.clearActivePlayEventId(activeEventId),
+        ),
+      );
+    }
     // Keep the completed item selected, but make relaunch start at its
     // beginning if there is no following item to become the saved session.
     unawaited(_savePlaybackSession(positionMs: 0));
@@ -2650,10 +2665,12 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         }
         songToUpdate.playCount++;
         _activePlayEventId = await _logPlayEvent(songToUpdate);
+        AnalyticsSyncService.setActivePlayEventId(_activePlayEventId);
       } else {
         // Loaded but not actually starting playback (e.g. a paused restore)
         // - nothing "played" yet, so no play-event row to top up.
         _activePlayEventId = null;
+        AnalyticsSyncService.setActivePlayEventId(null);
       }
       // Real listening time now attributes to this song regardless of
       // `play`, so a later manual resume of a paused restore still counts
@@ -3026,7 +3043,12 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     _silenceTimer?.cancel();
     _songCompletionTimer?.cancel();
     _pauseListenSegment();
-    unawaited(_flushListenedTime());
+    final activeEventId = _activePlayEventId;
+    unawaited(
+      _flushListenedTime().whenComplete(
+        () => AnalyticsSyncService.clearActivePlayEventId(activeEventId),
+      ),
+    );
     final settings = ref.read(settingsProvider);
     if (settings.fadePlayPauseStop && settings.playPauseStopFadeLength > 0) {
       final finished = await _fader.fadeTo(
@@ -4485,7 +4507,12 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     // instant can still lose the last few seconds - unavoidable without a
     // native-side write.
     _pauseListenSegment();
-    unawaited(_flushListenedTime());
+    final activeEventId = _activePlayEventId;
+    unawaited(
+      _flushListenedTime().whenComplete(
+        () => AnalyticsSyncService.clearActivePlayEventId(activeEventId),
+      ),
+    );
     unawaited(_savePlaybackSession(capturePlayerPosition: true, flush: true));
     unawaited(_sessionCoordinator.dispose());
     WidgetsBinding.instance.removeObserver(this);
