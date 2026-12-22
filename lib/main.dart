@@ -230,6 +230,7 @@ void main(List<String> args) async {
         return AppSettings();
       }),
     );
+    await timed('connect', ConnectRuntime.instance.restoreIfEnabled());
   }
   final beforeRunApp = startup.elapsedMilliseconds;
   OrientationPolicy.init();

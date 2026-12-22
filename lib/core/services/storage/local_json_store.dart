@@ -11,7 +11,8 @@ import 'package:path_provider/path_provider.dart';
 /// only costs a small convenience, never library data.
 ///
 /// Mirrors the existing LyricsCache pattern: one file per key under the
-/// app's documents directory, best-effort read/write.
+/// app's documents directory (or Linux app support if XDG Documents is
+/// unavailable), best-effort read/write by default.
 class LocalJsonStore {
   static Directory? _dir;
   static final Map<String, dynamic> _memoryCache = {};
@@ -20,6 +21,22 @@ class LocalJsonStore {
 
   static Future<Directory> _getDir() async {
     if (_dir != null) return _dir!;
+    if (Platform.isLinux) {
+      try {
+        final documents = await getApplicationDocumentsDirectory();
+        final dir = Directory(p.join(documents.path, 'local_prefs'));
+        await dir.create(recursive: true);
+        return _dir = dir;
+      } catch (_) {
+        // path_provider_linux depends on `xdg-user-dir` for Documents and
+        // returns no directory when that utility is unavailable. Use the
+        // persistent XDG data directory instead of silently losing writes.
+        final support = await getApplicationSupportDirectory();
+        final dir = Directory(p.join(support.path, 'local_prefs'));
+        await dir.create(recursive: true);
+        return _dir = dir;
+      }
+    }
     final appDir = await getApplicationDocumentsDirectory();
     final dir = Directory(p.join(appDir.path, 'local_prefs'));
     if (!await dir.exists()) {
@@ -51,7 +68,7 @@ class LocalJsonStore {
 
   /// Reads the JSON value stored under [key], or null if it's missing or
   /// unreadable. Checks in-memory cache first.
-  static Future<dynamic> read(String key) async {
+  static Future<dynamic> read(String key, {bool throwOnError = false}) async {
     if (_memoryCache.containsKey(key)) {
       return _memoryCache[key];
     }
@@ -63,12 +80,17 @@ class LocalJsonStore {
       _memoryCache[key] = val;
       return val;
     } catch (e) {
+      if (throwOnError) rethrow;
       return null;
     }
   }
 
   /// Writes [value] (anything `jsonEncode` supports) under [key].
-  static Future<void> write(String key, dynamic value) async {
+  static Future<void> write(
+    String key,
+    dynamic value, {
+    bool throwOnError = false,
+  }) async {
     _memoryCache[key] = value;
     final previous = _writeChains[key] ?? Future<void>.value();
     final write = previous.catchError((Object _) {}).then((_) async {
@@ -93,6 +115,7 @@ class LocalJsonStore {
             await temporary.delete();
           }
         } catch (_) {}
+        if (throwOnError) rethrow;
         // Best-effort, like LyricsCache - losing a convenience snapshot
         // should not interrupt playback.
       }

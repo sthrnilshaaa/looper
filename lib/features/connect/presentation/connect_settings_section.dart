@@ -38,15 +38,31 @@ class _ConnectSettingsSectionState
   bool _loading = true;
   bool _busy = false;
   bool _scanning = false;
+  bool _wasRunning = false;
 
   @override
   void initState() {
     super.initState();
+    _runtime.addListener(_onRuntimeChanged);
     unawaited(_initialize());
+  }
+
+  void _onRuntimeChanged() {
+    if (!mounted) return;
+    if (_enabled != _runtime.isEnabledRequested) {
+      setState(() => _enabled = _runtime.isEnabledRequested);
+    }
+    final running = _runtime.isEnabled;
+    if (running && !_wasRunning && _runtime.isEnabledRequested) {
+      unawaited(_refreshQr());
+      _startPinTicker();
+    }
+    _wasRunning = running;
   }
 
   @override
   void dispose() {
+    _runtime.removeListener(_onRuntimeChanged);
     _scanTimer?.cancel();
     _pinTimer?.cancel();
     unawaited(_peerSubscription?.cancel());
@@ -60,7 +76,7 @@ class _ConnectSettingsSectionState
       if (!mounted) return;
       setState(() {
         _identity = identity;
-        _enabled = _runtime.isEnabled;
+        _enabled = _runtime.isEnabledRequested;
         _loading = false;
       });
       await _reloadTrustedDevices();
@@ -99,7 +115,10 @@ class _ConnectSettingsSectionState
       if (mounted) setState(() => _enabled = enabled);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = 'Connect could not be changed: $error');
+        setState(() {
+          _enabled = _runtime.isEnabledRequested;
+          _error = 'Connect could not be changed: $error';
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -287,7 +306,9 @@ class _ConnectSettingsSectionState
           title: const Text('Enable Looper Connect'),
           subtitle: Text(
             _enabled
-                ? 'Advertising this device on your local network.'
+                ? (_runtime.lastError?.startsWith('Waiting to start') == true
+                      ? 'Enabled; waiting to start network advertising.'
+                      : 'Advertising this device on your local network.')
                 : 'Pair with trusted devices on your local network.',
           ),
           value: _enabled,
