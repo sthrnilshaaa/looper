@@ -683,6 +683,7 @@
   "yearReviewAlbums": "Albums",
   "yearReviewTimeMachine": "Time Machine",
   "yearReviewPreviousHistoryError": "Could not load the previous year’s listening history.",
+  "yearReviewIncompleteHistory": "Older history may be incomplete because only the latest 20,000 listening events are retained.",
   "yearReviewPriorYearUnavailable": "Available after another year of listening",
   "yearReviewDeltaVs": "{delta} vs {year}",
   "@yearReviewDeltaVs": {"placeholders": {"delta": {"type": "String"}, "year": {"type": "int"}}},

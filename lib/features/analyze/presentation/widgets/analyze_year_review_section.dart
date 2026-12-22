@@ -16,11 +16,14 @@ class AnalyzeYearReviewSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final year = ref.watch(analyzeSelectedYearProvider);
-    final currentEvents = ref.watch(yearPlayEventsProvider(year));
-    final previousEvents = ref.watch(yearPlayEventsProvider(year - 1));
+    final reviewAsync = ref.watch(yearInReviewProvider(year));
+    final previousAsync = ref.watch(yearInReviewProvider(year - 1));
+    final earliestAsync = ref.watch(earliestPlayEventDateProvider);
     final accent = Theme.of(context).colorScheme.primary;
 
-    if (currentEvents.isLoading || previousEvents.isLoading) {
+    if (reviewAsync.isLoading ||
+        previousAsync.isLoading ||
+        earliestAsync.isLoading) {
       return const AnalyzeCard(
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: 18),
@@ -29,7 +32,7 @@ class AnalyzeYearReviewSection extends ConsumerWidget {
       );
     }
 
-    if (currentEvents.hasError) {
+    if (reviewAsync.hasError) {
       return AnalyzeCard(
         child: Text(
           l10n.yearReviewLoadError(year),
@@ -38,15 +41,15 @@ class AnalyzeYearReviewSection extends ConsumerWidget {
       );
     }
 
-    final review = YearInReview.fromEvents(
-      year: year,
-      events: currentEvents.requireValue,
-    );
-    final previous = YearInReview.fromEvents(
-      year: year - 1,
-      events: previousEvents.asData?.value ?? const [],
-    );
-    final comparison = YearInReviewComparison.between(review, previous);
+    final review = reviewAsync.requireValue;
+    final earliestEvent = earliestAsync.asData?.value;
+    final historyIncomplete =
+        earliestAsync.hasError ||
+        (earliestEvent != null && earliestEvent.isAfter(DateTime(year - 1)));
+    final previous = previousAsync.asData?.value;
+    final comparison = previous == null || historyIncomplete
+        ? null
+        : YearInReviewComparison.between(review, previous);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -57,6 +60,7 @@ class AnalyzeYearReviewSection extends ConsumerWidget {
           trailing: _YearSelector(
             year: year,
             maxYear: DateTime.now().year,
+            earliestYear: earliestEvent?.year,
             onChanged: ref.read(analyzeSelectedYearProvider.notifier).select,
           ),
         ),
@@ -151,8 +155,10 @@ class AnalyzeYearReviewSection extends ConsumerWidget {
               ],
               const SizedBox(height: 18),
               _TimeMachine(
+                year: year,
                 comparison: comparison,
-                previousLoadError: previousEvents.hasError,
+                previousLoadError: previousAsync.hasError,
+                historyIncomplete: historyIncomplete,
               ),
             ],
           ),
@@ -166,11 +172,13 @@ class _YearSelector extends StatelessWidget {
   const _YearSelector({
     required this.year,
     required this.maxYear,
+    required this.earliestYear,
     required this.onChanged,
   });
 
   final int year;
   final int maxYear;
+  final int? earliestYear;
   final ValueChanged<int> onChanged;
 
   @override
@@ -182,7 +190,9 @@ class _YearSelector extends StatelessWidget {
         IconButton(
           tooltip: l10n.yearReviewPreviousYear,
           visualDensity: VisualDensity.compact,
-          onPressed: () => onChanged(year - 1),
+          onPressed: earliestYear != null && year > earliestYear!
+              ? () => onChanged(year - 1)
+              : null,
           icon: const Icon(Icons.chevron_left, color: Colors.white70),
         ),
         Text(
@@ -726,16 +736,21 @@ class _ReceiptRows extends StatelessWidget {
 
 class _TimeMachine extends StatelessWidget {
   const _TimeMachine({
+    required this.year,
     required this.comparison,
     required this.previousLoadError,
+    required this.historyIncomplete,
   });
 
-  final YearInReviewComparison comparison;
+  final int year;
+  final YearInReviewComparison? comparison;
   final bool previousLoadError;
+  final bool historyIncomplete;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final comparison = this.comparison;
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
@@ -761,7 +776,7 @@ class _TimeMachine extends StatelessWidget {
                 ),
               ),
               Text(
-                '${comparison.previousYear} → ${comparison.year}',
+                '${year - 1} → $year',
                 style: AppFonts.jostStyle(
                   color: Colors.white.withValues(alpha: 0.42),
                   fontSize: 10,
@@ -772,7 +787,9 @@ class _TimeMachine extends StatelessWidget {
           const SizedBox(height: 7),
           if (previousLoadError)
             _TimeMachineMessage(text: l10n.yearReviewPreviousHistoryError)
-          else if (!comparison.hasPreviousYearData)
+          else if (historyIncomplete)
+            _TimeMachineMessage(text: l10n.yearReviewIncompleteHistory)
+          else if (comparison == null || !comparison.hasPreviousYearData)
             _TimeMachineMessage(text: l10n.yearReviewPriorYearUnavailable)
           else ...[
             Text(
