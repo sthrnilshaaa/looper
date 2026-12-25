@@ -12,6 +12,18 @@ class DesktopConnectOpen extends Notifier<bool> {
   void close() => state = false;
 }
 
+/// Whether the Connect pane shows the chat instead of the devices.
+final desktopConnectChatProvider = NotifierProvider<DesktopConnectChat, bool>(
+  DesktopConnectChat.new,
+);
+
+class DesktopConnectChat extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void show(bool chat) => state = chat;
+}
+
 /// Width of the Connect pane, as last dragged.
 final desktopConnectWidthProvider =
     NotifierProvider<DesktopConnectWidth, double>(DesktopConnectWidth.new);

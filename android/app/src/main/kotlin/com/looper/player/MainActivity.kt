@@ -229,6 +229,25 @@ class MainActivity : FlutterActivity() {
                         call.argument<String>("playHere")
                     )
                 )
+                "showChatMessage" -> {
+                    ConnectChatNotification.show(
+                        applicationContext,
+                        call.argument<String>("channel") ?: "Looper Connect",
+                        call.argument<String>("fromId") ?: "",
+                        call.argument<String>("from") ?: "Looper",
+                        call.argument<String>("text") ?: "",
+                        call.argument<String>("photo")
+                    )
+                    result.success(null)
+                }
+                "playChatSound" -> {
+                    ConnectChatNotification.playSound(applicationContext)
+                    result.success(null)
+                }
+                "hideChatMessages" -> {
+                    ConnectChatNotification.hide(applicationContext)
+                    result.success(null)
+                }
                 "hideConnectStatus" -> {
                     ConnectService.hide(applicationContext)
                     result.success(null)

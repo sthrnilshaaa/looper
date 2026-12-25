@@ -1,5 +1,3 @@
-import 'package:looper_player/core/utils/ui_utils.dart';
-import 'desktop_connect_state.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -13,7 +11,9 @@ import 'package:looper_player/core/theme/app_icons.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/utils/motion.dart';
+import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/features/playback/data/device_audio_info.dart';
+import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'package:looper_player/features/settings/presentation/widgets/settings_widgets.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -21,8 +21,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../connect_discovery_service.dart';
 import '../connect_profile.dart';
 import '../connect_runtime.dart';
-import 'connect_ui.dart';
+import 'connect_chat_sheet.dart';
 import 'connect_pill.dart';
+import 'connect_playing_meter.dart';
+import 'connect_sheets.dart';
+import 'connect_ui.dart';
+import 'desktop_connect_state.dart';
 
 /// Rebuilds [builder] when a Connect session starts, ends or changes device.
 /// `label` names the Connect button for screen readers and tooltips.
@@ -39,7 +43,7 @@ class ConnectStatusBuilder extends StatelessWidget {
       listenable: runtime,
       builder: (context, _) => builder(
         context,
-        runtime.hasActiveSession,
+        runtime.hasLiveSession,
         'Looper Connect · '
         '${runtime.isControllingRemote ? runtime.activeDeviceName : 'Devices'}',
       ),
@@ -68,7 +72,7 @@ class ConnectDevicePickerButton extends StatelessWidget {
       listenable: runtime,
       builder: (context, _) {
         final remote = runtime.isControllingRemote;
-        final active = runtime.hasActiveSession;
+        final active = runtime.hasLiveSession;
         final label = remote ? runtime.activeDeviceName : 'Devices';
         final iconColor = active
             ? (color ?? Theme.of(context).colorScheme.primary)
@@ -254,50 +258,61 @@ class _ConnectDevicePickerSheetState
     }
   }
 
-  Future<void> _chooseTarget(
-    ConnectDeviceTarget target,
-    ConnectDirection direction, {
-    bool close = true,
-  }) async {
+  /// Runs [action] for a device, with a spinner in its row. True when it
+  /// worked.
+  Future<bool> _forDevice(String id, Future<void> Function() action) async {
     setState(() {
       _connecting = true;
-      _busyId = target.device.deviceId;
+      _busyId = id;
       _error = null;
     });
     try {
-      final leader = _runtime.activeDevice?.deviceId;
-      final id = target.device.deviceId;
-      if (direction == ConnectDirection.bothWays &&
-          leader != null &&
-          leader != id) {
-        // Following another device: both join a group led from here.
-        await _runtime.addToZone(target);
-      } else {
-        await _runtime.connect(target, direction);
-      }
-      ConnectPill.showMode(direction, target.device);
-      if (close) _close();
+      await action();
+      return true;
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
+      return false;
     } finally {
       if (mounted) setState(() => _connecting = false);
     }
   }
 
-  /// "Both" pressed again takes one device out of a group of several.
-  Future<void> _leaveGroup(ConnectDeviceTarget target) async {
-    setState(() {
-      _connecting = true;
-      _busyId = target.device.deviceId;
-      _error = null;
-    });
-    try {
-      await _runtime.removeFromZone(target.device.deviceId);
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
-    } finally {
-      if (mounted) setState(() => _connecting = false);
-    }
+  Future<void> _chooseMode(
+    ConnectDeviceTarget target,
+    ConnectDirection direction,
+  ) async {
+    final ok = await _forDevice(
+      target.device.deviceId,
+      () => direction == ConnectDirection.bothWays
+          ? _runtime.joinTogether(target)
+          : _runtime.connect(target, direction),
+    );
+    if (!ok) return;
+    ConnectPill.showMode(direction, target.device);
+    _close();
+  }
+
+  /// The music starts once the other device's user accepts.
+  void _invite(ConnectDeviceTarget target) => unawaited(
+    _forDevice(target.device.deviceId, () => _runtime.invite(target)),
+  );
+
+  Future<void> _disconnect(ConnectDeviceTarget target) async {
+    final device = target.device;
+    final l10n = context.l10n;
+    final ok = await showConnectConfirmSheet(
+      context,
+      title: l10n.connectDisconnectTitle(
+        connectPeerTitle(device.deviceId, device.deviceName),
+      ),
+      subtitle: l10n.connectDisconnectHint,
+      action: l10n.connectDisconnect,
+    );
+    if (!ok || !mounted) return;
+    await _forDevice(
+      device.deviceId,
+      () => _runtime.removeFromZone(device.deviceId),
+    );
   }
 
   /// Closes this sheet, unless it is already closing: a second pop would
@@ -310,6 +325,16 @@ class _ConnectDevicePickerSheetState
     }
     if (ModalRoute.of(context)?.isCurrent != true) return;
     Navigator.of(context, rootNavigator: true).pop();
+  }
+
+  void _openChat() {
+    if (mounted && widget.inDesktopPane) {
+      ref.read(desktopConnectChatProvider.notifier).show(true);
+      return;
+    }
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    final navigator = Navigator.of(context, rootNavigator: true)..pop();
+    unawaited(showConnectChatSheet(navigator.context));
   }
 
   /// Settings open in the main screen, so the player and anything over it
@@ -344,30 +369,11 @@ class _ConnectDevicePickerSheetState
   );
 
   Widget _card(Widget child) => Material(
-    color: widget.inDesktopPane ? AppColors.white6 : ConnectColors.card,
-    borderRadius: BorderRadius.circular(
-      widget.inDesktopPane ? AppRadius.xxl : 15,
-    ),
+    color: ConnectColors.card,
+    borderRadius: BorderRadius.circular(15),
     clipBehavior: Clip.antiAlias,
     child: child,
   );
-
-  /// A tap on an online device uses it right away: it joins when devices are
-  /// playing together, else the music goes there. The sheet stays open, as the
-  /// row now shows the other modes.
-  void _selectTarget(ConnectDeviceTarget target) {
-    final together =
-        _runtime.zoneMembers.isNotEmpty ||
-        _runtime.direction == ConnectDirection.bothWays ||
-        _runtime.listenTogether;
-    unawaited(
-      _chooseTarget(
-        target,
-        together ? ConnectDirection.bothWays : ConnectDirection.toThere,
-        close: false,
-      ),
-    );
-  }
 
   /// This phone, and the buds or speaker it plays through when there are any.
   Widget _thisDeviceCard(BuildContext context) {
@@ -376,10 +382,7 @@ class _ConnectDevicePickerSheetState
     final playsHere = _runtime.direction != ConnectDirection.toThere;
     final output = _output;
     final external = output != null && output.kind != OutputDeviceKind.speaker;
-    final name =
-        connectLooperName(ConnectProfiles.instance.local?.name) ??
-        _runtime.identity.identity?.name ??
-        '';
+    final name = connectLocalTitle(_runtime.identity.identity?.name);
     final outputName = output?.name?.trim() ?? '';
     String subtitle(String name, bool playing) => [
       if (name.isNotEmpty) name,
@@ -421,54 +424,58 @@ class _ConnectDevicePickerSheetState
 
   Widget _devicesCard(BuildContext context, List<ConnectDeviceTarget> targets) {
     bool inUse(ConnectDeviceTarget t) =>
-        t.isAvailable && _runtime.directionFor(t.device.deviceId) != null;
+        t.isAvailable &&
+        _runtime.directionFor(t.device.deviceId) != null &&
+        !_runtime.requests.isRejoining(t.device.deviceId);
     // In use, then online, then offline; first paired first within each.
     final sorted = [
       ...targets.where(inUse),
       ...targets.where((t) => t.isAvailable && !inUse(t)),
       ...targets.where((t) => !t.isAvailable),
     ];
-    final only = sorted.where((t) => t.isAvailable).toList();
-    // Nothing in use and one device to pick: its modes are open already.
-    final openId = only.length == 1 && !_runtime.hasActiveSession
-        ? only.single.device.deviceId
-        : null;
-    final group = _runtime.zoneMembers.length > 1;
     final rows = <Widget>[];
     var afterModes = false;
     for (final (index, target) in sorted.indexed) {
       final id = target.device.deviceId;
-      final mode = _runtime.directionFor(id);
-      final showModes = target.isAvailable && (mode != null || openId == id);
+      final active = inUse(target);
+      final rejoining = _runtime.requests.isRejoining(id);
       if (index > 0) rows.add(_divider);
       rows.add(
         _DeviceRow(
           target: target,
-          mode: mode,
+          mode: rejoining ? null : _runtime.directionFor(id),
           busy: _connecting && _busyId == id,
           top: index == 0
               ? AppSpacing.s17
               : afterModes
-              ? AppSpacing.s13
+              ? AppSpacing.s14
               : AppSpacing.s19,
-          onTap: target.isAvailable && mode == null && !_connecting
-              ? () => _selectTarget(target)
-              : null,
-          modes: !showModes
+          inviting: rejoining || _runtime.requests.isInviting(id),
+          onInvite: _connecting ? null : () => _invite(target),
+          onCancelInvite: () => rejoining
+              ? unawaited(_forDevice(id, () => _runtime.removeFromZone(id)))
+              : _runtime.requests.cancelInvite(id),
+          // Only a device in use has modes to pick, and can be let go.
+          modes: !active
               ? null
-              : ConnectDirectionButtons(
-                  enabled: !_connecting,
-                  current: mode,
-                  onChoose: (direction) =>
-                      group &&
-                          mode == ConnectDirection.bothWays &&
-                          direction == mode
-                      ? _leaveGroup(target)
-                      : _chooseTarget(target, direction),
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: ConnectDirectionButtons(
+                        enabled: !_connecting,
+                        current: _runtime.directionFor(id),
+                        onChoose: (mode) =>
+                            unawaited(_chooseMode(target, mode)),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.s10),
+                    _moreButton(context, target),
+                  ],
                 ),
         ),
       );
-      afterModes = showModes;
+      afterModes = active;
     }
     final list = Column(mainAxisSize: MainAxisSize.min, children: rows);
     final collapsed = sorted.length > 3 && !_seeAll;
@@ -502,6 +509,34 @@ class _ConnectDevicePickerSheetState
     );
   }
 
+  Widget _moreButton(BuildContext context, ConnectDeviceTarget target) =>
+      Tooltip(
+        message: context.l10n.connectDisconnect,
+        child: Material(
+          color: ConnectColors.track,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: _connecting
+                ? null
+                : () {
+                    AppHaptics.selection();
+                    unawaited(_disconnect(target));
+                  },
+            child: SizedBox.square(
+              dimension: 38,
+              child: Center(
+                child: SvgPicture.asset(
+                  AppIcons.connectMore,
+                  width: 24,
+                  height: 24,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
   Widget _seeAllButton(BuildContext context) => Material(
     color: ConnectColors.card,
     shape: const StadiumBorder(side: BorderSide(color: ConnectColors.outline)),
@@ -525,48 +560,132 @@ class _ConnectDevicePickerSheetState
     ),
   );
 
-  Widget _footer(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: _FooterButton(
-          compact: widget.inDesktopPane,
-          onTap: _connecting ? null : _openSettings,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SvgPicture.asset(AppIcons.connectSettings, width: 24, height: 24),
-              const SizedBox(width: AppSpacing.s6),
-              Flexible(
-                child: Text(
-                  context.l10n.connectSettingsButton,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: connectText(size: 16),
-                ),
+  bool get _searching => _discovering || _connecting;
+
+  /// The heading of the device list, with "search again" at its end. That
+  /// steps aside while an invite is out.
+  Widget _devicesHeading(BuildContext context) => SizedBox(
+    height: 46,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: AppSpacing.s2,
+              bottom: AppSpacing.s8,
+            ),
+            child: Text(
+              context.l10n.connectDevicesHeading,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: connectText(
+                weight: 500,
+                tracking: -1,
+                color: ConnectColors.secondary,
+                height: 18 / 14,
               ),
-            ],
+            ),
           ),
         ),
-      ),
-      const SizedBox(width: AppSpacing.s15),
+        if (!_runtime.requests.hasSentInvite)
+          Tooltip(
+            message: context.l10n.connectSearchAgain,
+            child: InkResponse(
+              onTap: _searching ? null : _discover,
+              radius: 24,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(18, 19, 2, 3),
+                child: _BusyIcon(busy: _searching),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _roundButton(String label, VoidCallback? onTap, Widget icon) =>
       SizedBox(
         width: 65,
         child: Tooltip(
-          message: context.l10n.connectSearchAgain,
-          child: _FooterButton(
-            compact: widget.inDesktopPane,
-            onTap: _discovering || _connecting ? null : _discover,
-            child: Center(child: _BusyIcon(busy: _discovering || _connecting)),
+          message: label,
+          child: ConnectFooterButton(
+            onTap: onTap,
+            child: Center(child: icon),
           ),
         ),
+      );
+
+  /// Settings, chat and "search again"; the last goes with a device in use.
+  Widget _footer(BuildContext context) {
+    final l10n = context.l10n;
+    final settings = SvgPicture.asset(
+      AppIcons.connectSettings,
+      width: 24,
+      height: 24,
+    );
+    final openSettings = _connecting ? null : _openSettings;
+    final chat = _roundButton(
+      l10n.connectChat,
+      _openChat,
+      Badge(
+        isLabelVisible: _runtime.room.unread > 0,
+        backgroundColor: ConnectColors.online,
+        smallSize: 9,
+        child: SvgPicture.asset(AppIcons.connectChat, width: 24, height: 24),
       ),
-    ],
-  );
+    );
+    if (_runtime.hasLiveSession) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          _roundButton(l10n.connectSettingsButton, openSettings, settings),
+          chat,
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: ConnectFooterButton(
+            onTap: openSettings,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                settings,
+                const SizedBox(width: AppSpacing.s6),
+                Flexible(
+                  child: Text(
+                    l10n.connectSettingsButton,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: connectText(size: 16),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.s10),
+        chat,
+        const SizedBox(width: AppSpacing.s10),
+        _roundButton(
+          l10n.connectSearchAgain,
+          _searching ? null : _discover,
+          _BusyIcon(busy: _searching),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([_runtime, ConnectProfiles.instance]),
+      listenable: Listenable.merge([
+        _runtime,
+        _runtime.room,
+        ConnectProfiles.instance,
+      ]),
       builder: (context, _) {
         final targets = _runtime.availableTargets;
         final notices = [
@@ -582,8 +701,8 @@ class _ConnectDevicePickerSheetState
           else if (targets.isEmpty && !_discovering)
             const ConnectNotice(
               text:
-                  'No paired devices found on this Wi-Fi. Pair one, or '
-                  'invite someone far away, in Looper Connect settings.',
+                  'No paired devices found on this Wi-Fi. Pair one in Looper '
+                  'Connect settings.',
             ),
           if (_error != null) ConnectNotice(text: _error!, error: true),
         ];
@@ -600,22 +719,7 @@ class _ConnectDevicePickerSheetState
                     const SizedBox(height: AppSpacing.s2),
                     _thisDeviceCard(context),
                     if (targets.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          start: AppSpacing.s2,
-                          top: AppSpacing.s20,
-                          bottom: AppSpacing.s8,
-                        ),
-                        child: Text(
-                          context.l10n.connectDevicesHeading,
-                          style: connectText(
-                            weight: 500,
-                            tracking: -1,
-                            color: ConnectColors.secondary,
-                            height: 18 / 14,
-                          ),
-                        ),
-                      ),
+                      _devicesHeading(context),
                       _devicesCard(context, targets),
                     ],
                     for (final notice in notices) ...[
@@ -644,11 +748,13 @@ class _ConnectDevicePickerSheetState
         final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
         return AppBottomSheetContainer(
           overrideUseBlur: false,
+          color: ConnectColors.sheet,
           handleColor: ConnectColors.handle,
           padding: EdgeInsets.fromLTRB(
             19,
             AppSpacing.s15,
             18,
+            // 27 below the buttons, the system bar included.
             (27 - bottomInset).clamp(AppSpacing.s8, 27).toDouble(),
           ),
           child: ConstrainedBox(
@@ -661,51 +767,6 @@ class _ConnectDevicePickerSheetState
       },
     );
   }
-}
-
-/// Title over a grey line, as in every row of the sheet.
-class _RowText extends StatelessWidget {
-  const _RowText({
-    required this.title,
-    required this.subtitle,
-    this.online = false,
-  });
-
-  final String title;
-  final String subtitle;
-
-  /// Linked right now, not merely seen nearby: a green dot after the text.
-  final bool online;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: connectTitleStyle.copyWith(height: 18 / 16),
-      ),
-      if (subtitle.isNotEmpty)
-        Text.rich(
-          TextSpan(
-            text: subtitle,
-            children: [
-              if (online)
-                const TextSpan(
-                  text: ' •',
-                  style: TextStyle(color: ConnectColors.online),
-                ),
-            ],
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: connectSubtitleStyle.copyWith(height: 20 / 14),
-        ),
-    ],
-  );
 }
 
 class _OutputRow extends StatelessWidget {
@@ -752,7 +813,7 @@ class _OutputRow extends StatelessWidget {
                 SvgPicture.asset(icon, width: 28, height: 28),
               const SizedBox(width: AppSpacing.s21),
               Expanded(
-                child: _RowText(title: title, subtitle: subtitle),
+                child: ConnectRowText(title: title, subtitle: subtitle),
               ),
               const SizedBox(width: AppSpacing.s10),
               if (busy)
@@ -793,16 +854,67 @@ class _DeviceRow extends StatelessWidget {
     required this.mode,
     required this.busy,
     required this.top,
-    required this.onTap,
+    required this.inviting,
+    required this.onInvite,
+    required this.onCancelInvite,
     required this.modes,
   });
 
   final ConnectDeviceTarget target;
   final ConnectDirection? mode;
   final bool busy;
+
   final double top;
-  final VoidCallback? onTap;
+
+  /// Asked to listen together, and no answer yet.
+  final bool inviting;
+  final VoidCallback? onInvite;
+  final VoidCallback onCancelInvite;
   final Widget? modes;
+
+  /// The end of the row: what the device is doing, or "Connect".
+  Widget _state(BuildContext context) {
+    if (busy) return const _RowSpinner();
+    if (!target.isAvailable) {
+      return SvgPicture.asset(AppIcons.connectOfflineLocal, width: 24);
+    }
+    if (mode != null) {
+      // Devices in use share one song, so its state is theirs too.
+      return Consumer(
+        builder: (context, ref, _) => ConnectPlayingMeter(
+          playing: ref.watch(playbackProvider.select((s) => s.isPlaying)),
+        ),
+      );
+    }
+    final l10n = context.l10n;
+    final device = target.device;
+    if (inviting) {
+      return Tooltip(
+        message: l10n.cancel,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.full),
+          onTap: onCancelInvite,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s8),
+            child: Text(
+              l10n.connectInviting(
+                connectUserName(device.deviceId, device.deviceName),
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: connectText(color: ConnectColors.secondary),
+            ),
+          ),
+        ),
+      );
+    }
+    return ConnectPillButton(
+      label: l10n.connectConnect,
+      icon: AppIcons.connectWaves,
+      height: 36,
+      onTap: onInvite,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -821,50 +933,46 @@ class _DeviceRow extends StatelessWidget {
             null =>
               target.isConnected ? l10n.connectOnline : l10n.connectNearby,
           };
-    final row = Padding(
-      padding: EdgeInsetsDirectional.only(
-        start: AppSpacing.s24,
-        end: 25,
-        top: top,
-        bottom: modes != null ? AppSpacing.s16 : AppSpacing.s20,
-      ),
-      child: Row(
-        children: [
-          ConnectFace(
-            deviceId: device.deviceId,
-            fallbackIcon: connectPlatformIcon(device.platform),
-          ),
-          const SizedBox(width: AppSpacing.s17),
-          Expanded(
-            child: _RowText(
-              title: connectPeerTitle(device.deviceId, device.deviceName),
-              subtitle: subtitle,
-              online: target.isConnected && mode == null,
+    final canInvite = available && mode == null && !busy && !inviting;
+    // By the row, not the window: the desktop pane is only a part of it.
+    final row = LayoutBuilder(
+      builder: (context, box) => Padding(
+        padding: EdgeInsetsDirectional.only(
+          start: AppSpacing.s24,
+          end: canInvite ? AppSpacing.s20 : 25,
+          top: top,
+          bottom: modes != null ? 15 : AppSpacing.s19,
+        ),
+        child: Row(
+          children: [
+            ConnectFace(
+              deviceId: device.deviceId,
+              fallbackIcon: connectPlatformIcon(device.platform),
             ),
-          ),
-          const SizedBox(width: AppSpacing.s10),
-          if (busy)
-            const _RowSpinner()
-          else
-            SvgPicture.asset(
-              connectStateIcon(available: available, inUse: mode != null),
-              width: 24,
+            const SizedBox(width: AppSpacing.s17),
+            Expanded(
+              child: ConnectRowText(
+                title: connectPeerTitle(device.deviceId, device.deviceName),
+                subtitle: subtitle,
+                online: target.isConnected && mode == null,
+              ),
             ),
-        ],
+            const SizedBox(width: AppSpacing.s10),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                // Leaves room for the name, however long the invite text is.
+                maxWidth: box.maxWidth * 0.45,
+              ),
+              child: _state(context),
+            ),
+          ],
+        ),
       ),
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        InkWell(
-          onTap: onTap == null
-              ? null
-              : () {
-                  AppHaptics.selection();
-                  onTap!();
-                },
-          child: available ? row : Opacity(opacity: 0.26, child: row),
-        ),
+        available ? row : Opacity(opacity: 0.26, child: row),
         if (modes != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 0, 20, AppSpacing.s14),
@@ -873,36 +981,6 @@ class _DeviceRow extends StatelessWidget {
       ],
     );
   }
-}
-
-class _FooterButton extends StatelessWidget {
-  const _FooterButton({
-    required this.onTap,
-    required this.child,
-    this.compact = false,
-  });
-
-  /// The desktop pane's size and fill.
-  final bool compact;
-
-  final VoidCallback? onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: compact ? AppColors.white6 : ConnectColors.card,
-    borderRadius: BorderRadius.circular(32.5),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap == null
-          ? null
-          : () {
-              AppHaptics.light();
-              onTap!();
-            },
-      child: SizedBox(height: compact ? 48 : 65, child: child),
-    ),
-  );
 }
 
 /// The refresh icon; turns while searching or connecting, or only dims when

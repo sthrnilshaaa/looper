@@ -74,9 +74,8 @@ class _SheetFrame extends StatelessWidget {
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: AppBottomSheetContainer(
+  Widget build(BuildContext context) {
+    final sheet = AppBottomSheetContainer(
       child: Theme(
         data: settingsTheme(Theme.of(context)),
         child: Column(
@@ -113,8 +112,17 @@ class _SheetFrame extends StatelessWidget {
           ],
         ),
       ),
-    ),
-  );
+    );
+    // In a Builder, so the keyboard's frames don't rebuild the sheet.
+    return Builder(
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: sheet,
+      ),
+    );
+  }
 }
 
 class _InputSheet extends StatefulWidget {

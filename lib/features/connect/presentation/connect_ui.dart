@@ -25,10 +25,12 @@ import '../connect_runtime.dart';
 /// Shared pieces of the Looper Connect screens, in the settings design:
 /// neutral white-on-grey cards, DM Sans, Lucide icons.
 
-/// Colors of the Connect sheet and pill (Figma "iPhone 17 - 688").
+/// Colors of the Connect sheets and pill (Figma "Frame 68022" and "68066").
 abstract final class ConnectColors {
   static const handle = Color(0xCCFFFFFF);
-  static const card = AppColors.sheetCard;
+  static const sheet = Color(0xFF0F0F0F);
+  static const card = Color(0xFF1B1B1C);
+  static const quiet = Color(0xFF1A1A1A);
   static const track = Color(0xFF262626);
   static const outline = Color(0xFF363636);
   static const ring = Color(0xFF464646);
@@ -74,14 +76,6 @@ String connectModeLabel(ConnectDirection mode) => switch (mode) {
   ConnectDirection.toHere => currentL10n().connectCurrent,
   ConnectDirection.bothWays => currentL10n().connectBoth,
 };
-
-/// The icon on the right of a device: in use, online, or offline.
-String connectStateIcon({required bool available, required bool inUse}) =>
-    !available
-    ? AppIcons.connectOfflineLocal
-    : inUse
-    ? AppIcons.connectInUse
-    : AppIcons.connectOnline;
 
 /// A person's picture with the design's thin ring; this phone's own when
 /// [deviceId] is null.
@@ -232,10 +226,17 @@ class ConnectPeerAvatar extends StatelessWidget {
 }
 
 /// The name to show for a paired device: "Nilshaa's looper" when its owner
-/// set an Account name, else the device name.
+/// set an Account name, else "Pixel 9's looper".
 String connectPeerTitle(String deviceId, String deviceName) =>
     connectLooperName(ConnectProfiles.instance.peer(deviceId)?.name) ??
+    connectLooperName(deviceName) ??
     deviceName;
+
+/// The name of this device, the way the others see it.
+String connectLocalTitle(String? deviceName) =>
+    connectLooperName(ConnectProfiles.instance.local?.name) ??
+    connectLooperName(deviceName) ??
+    '';
 
 /// The person behind a paired device: their Account name, else the device's.
 String connectUserName(String deviceId, String fallback) {
@@ -393,7 +394,6 @@ class ConnectButton extends StatelessWidget {
     this.primary = true,
     this.busy = false,
     this.height = 50,
-    this.horizontalPadding = AppSpacing.s20,
   });
 
   final String label;
@@ -402,7 +402,6 @@ class ConnectButton extends StatelessWidget {
   final bool primary;
   final bool busy;
   final double height;
-  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -424,7 +423,7 @@ class ConnectButton extends StatelessWidget {
           child: SizedBox(
             height: height,
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
@@ -464,6 +463,143 @@ class ConnectButton extends StatelessWidget {
   }
 }
 
+/// The tall round buttons along the bottom of the Connect sheets.
+class ConnectFooterButton extends StatelessWidget {
+  const ConnectFooterButton({
+    super.key,
+    required this.onTap,
+    required this.child,
+    this.color = ConnectColors.card,
+  });
+
+  final VoidCallback? onTap;
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: color,
+    borderRadius: BorderRadius.circular(32.5),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap == null
+          ? null
+          : () {
+              AppHaptics.light();
+              onTap!();
+            },
+      child: SizedBox(height: 65, child: child),
+    ),
+  );
+}
+
+/// Title over a grey line, as in every row of the Connect sheets.
+class ConnectRowText extends StatelessWidget {
+  const ConnectRowText({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    this.online = false,
+    this.subtitleLines = 1,
+  });
+
+  final String title;
+  final String subtitle;
+  final int subtitleLines;
+
+  /// Linked right now, not merely seen nearby: a green dot after the text.
+  final bool online;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: connectTitleStyle.copyWith(height: 18 / 16),
+      ),
+      if (subtitle.isNotEmpty)
+        Text.rich(
+          TextSpan(
+            text: subtitle,
+            children: [
+              if (online)
+                const TextSpan(
+                  text: ' •',
+                  style: TextStyle(color: ConnectColors.online),
+                ),
+            ],
+          ),
+          maxLines: subtitleLines,
+          overflow: TextOverflow.ellipsis,
+          style: connectSubtitleStyle.copyWith(height: 20 / 14),
+        ),
+    ],
+  );
+}
+
+/// The dark pill buttons: "Connect" with its waves, and "Not now".
+class ConnectPillButton extends StatelessWidget {
+  const ConnectPillButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.color = ConnectColors.track,
+    this.textColor = Colors.white,
+    this.height = 52,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final String? icon;
+  final Color color;
+  final Color textColor;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: color,
+    borderRadius: BorderRadius.circular(height / 2),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap == null
+          ? null
+          : () {
+              AppHaptics.light();
+              onTap!();
+            },
+      child: SizedBox(
+        height: height,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 19, end: 17.5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: connectText(color: textColor),
+                ),
+              ),
+              if (icon != null) ...[
+                const SizedBox(width: AppSpacing.s6),
+                SvgPicture.asset(icon!, width: 24, height: 24),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Small round icon button in the card's look.
 class ConnectIconButton extends StatelessWidget {
   const ConnectIconButton({
@@ -471,11 +607,15 @@ class ConnectIconButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onPressed,
+    this.busy = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
+
+  /// Shows a spinner in place of the icon.
+  final bool busy;
 
   @override
   Widget build(BuildContext context) => Tooltip(
@@ -496,7 +636,17 @@ class ConnectIconButton extends StatelessWidget {
           child: SizedBox(
             width: 38,
             height: 38,
-            child: Icon(icon, size: 18, color: Colors.white),
+            child: busy
+                ? const Center(
+                    child: SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    ),
+                  )
+                : Icon(icon, size: 18, color: Colors.white),
           ),
         ),
       ),
@@ -751,7 +901,7 @@ List<ConnectDirectionOption> connectDirectionOptions(String deviceName) => [
   ),
 ];
 
-/// The 3-mode sync selector: Forward, Current, Both.
+/// The 3-mode sync selector: Forward, Both, Current.
 class ConnectDirectionButtons extends StatelessWidget {
   const ConnectDirectionButtons({
     super.key,
@@ -772,43 +922,30 @@ class ConnectDirectionButtons extends StatelessWidget {
 
   Widget _segment(ConnectDirection mode) {
     final selected = current == mode;
-    final style = connectText(
-      color: selected ? Colors.black : ConnectColors.secondary,
-    );
     return Tooltip(
-      message: enabled ? _tooltip(mode) : 'Not on this Wi-Fi',
+      message: _tooltip(mode),
       child: Semantics(
         button: true,
         selected: selected,
-        child: Material(
-          color: selected ? Colors.white : Colors.transparent,
+        child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.full),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: enabled
-                ? () {
-                    AppHaptics.selection();
-                    onChoose(mode);
-                  }
-                : null,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s6),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ExcludeSemantics(
-                        child: Text(
-                          connectModeArrow(mode),
-                          textDirection: TextDirection.ltr,
-                          style: style,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.s3),
-                      Text(connectModeLabel(mode), maxLines: 1, style: style),
-                    ],
+          onTap: enabled
+              ? () {
+                  AppHaptics.selection();
+                  onChoose(mode);
+                }
+              : null,
+          child: SizedBox(
+            height: 38,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9.5),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  connectModeLabel(mode),
+                  maxLines: 1,
+                  style: connectText(
+                    color: selected ? Colors.white : ConnectColors.secondary,
                   ),
                 ),
               ),
@@ -819,37 +956,36 @@ class ConnectDirectionButtons extends StatelessWidget {
     );
   }
 
+  /// As wide as its labels; smaller when a language needs more than there is.
   @override
   Widget build(BuildContext context) => Opacity(
     opacity: enabled ? 1 : 0.38,
-    child: Container(
-      height: 38,
-      decoration: BoxDecoration(
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Material(
         color: ConnectColors.track,
         borderRadius: BorderRadius.circular(AppRadius.full),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Says what the row is for: where the sound comes out.
-          const Padding(
-            padding: EdgeInsetsDirectional.only(
-              start: AppSpacing.s14,
-              end: AppSpacing.s6,
-            ),
-            child: Icon(
-              LucideIcons.volume2,
-              size: 18,
-              color: ConnectColors.secondary,
-            ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: AppSpacing.s12,
+            end: AppSpacing.s6,
           ),
-          for (final mode in const [
-            ConnectDirection.toThere,
-            ConnectDirection.toHere,
-            ConnectDirection.bothWays,
-          ])
-            Expanded(child: _segment(mode)),
-        ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SvgPicture.asset(AppIcons.connectPeople, width: 24, height: 24),
+              const SizedBox(width: 1),
+              for (final mode in const [
+                ConnectDirection.toThere,
+                ConnectDirection.bothWays,
+                ConnectDirection.toHere,
+              ])
+                _segment(mode),
+            ],
+          ),
+        ),
       ),
     ),
   );

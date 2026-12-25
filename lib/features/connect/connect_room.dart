@@ -64,6 +64,55 @@ class ConnectActivity {
   final Duration? position;
 }
 
+/// The message another one answers. A copy, not only its id: whoever joined
+/// later never got the original.
+class ConnectChatQuote {
+  const ConnectChatQuote({
+    required this.id,
+    required this.fromId,
+    required this.fromName,
+    required this.text,
+  });
+
+  final String id;
+  final String fromId;
+  final String fromName;
+  final String text;
+
+  static const _maxLength = 200;
+
+  static ConnectChatQuote of(ConnectChatMessage m) => ConnectChatQuote(
+    id: m.id,
+    fromId: m.fromId,
+    fromName: m.fromName,
+    text: ConnectRoom._cut(m.text, _maxLength),
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'from': fromId,
+    'name': fromName,
+    'text': text,
+  };
+
+  /// Also from the network, so nothing in [json] is trusted.
+  static ConnectChatQuote? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final id = json['id'], from = json['from'], text = json['text'];
+    if (id is! String || id.length > 200) return null;
+    if (from is! String || from.length > 200) return null;
+    if (text is! String || text.trim().isEmpty) return null;
+    return ConnectChatQuote(
+      id: id,
+      fromId: from,
+      fromName: ConnectRoom._name(json['name']),
+      text: ConnectRoom._cut(text.trim(), _maxLength),
+    );
+  }
+}
+
+typedef ConnectTyper = ({String id, String name});
+
 class ConnectChatMessage {
   ConnectChatMessage({
     required this.id,
@@ -73,6 +122,7 @@ class ConnectChatMessage {
     required this.at,
     required this.isMine,
     this.toId,
+    this.replyTo,
     Set<String>? waitingFor,
   }) : waitingFor = waitingFor ?? {};
 
@@ -86,7 +136,11 @@ class ConnectChatMessage {
   /// The one device it was sent to; null for everyone linked.
   final String? toId;
 
-  /// Devices that haven't confirmed they have it (own messages only).
+  /// What it answers, if anything.
+  final ConnectChatQuote? replyTo;
+
+  /// Devices this one still has to hand it to: for an own message everyone
+  /// who hasn't confirmed it, for another's those it is passed on to.
   final Set<String> waitingFor;
   bool get isDelivered => waitingFor.isEmpty;
 
@@ -98,6 +152,7 @@ class ConnectChatMessage {
     'at': at.millisecondsSinceEpoch,
     'mine': isMine,
     'to': toId,
+    if (replyTo != null) 'reply': replyTo!.toJson(),
     'waiting': waitingFor.toList(),
   };
 
@@ -112,6 +167,7 @@ class ConnectChatMessage {
         at: DateTime.fromMillisecondsSinceEpoch(map['at'] as int),
         isMine: map['mine'] == true,
         toId: map['to'] as String?,
+        replyTo: ConnectChatQuote.fromJson(map['reply']),
         waitingFor: {...(map['waiting'] as List).cast<String>()},
       );
     } catch (_) {
@@ -120,13 +176,15 @@ class ConnectChatMessage {
   }
 }
 
-/// Chat and "who did what" between connected devices. No UI here: listen to
+/// Chat and "who did what" between connected devices. The screen is
+/// `connect_chat_sheet.dart`; listen to
 /// this for [messages], [unread] and [activity], or to [onMessage] and
 /// [onActivity] for one at a time.
 ///
 /// The device whose player leads decides what happened and tells the others,
 /// so every device has the same list, and an action that failed is never
-/// announced. Chat goes straight to each linked device.
+/// announced. Chat goes to each linked device, which passes it on to its own:
+/// two phones linked only to the same third one still share one group chat.
 class ConnectRoom extends ChangeNotifier {
   ConnectRoom({
     required this.send,
@@ -135,7 +193,8 @@ class ConnectRoom extends ChangeNotifier {
     required this.linked,
     required this.nameOf,
     required this.localName,
-  });
+    Set<String> Function()? typingPeers,
+  }) : typingPeers = typingPeers ?? linked;
 
   final void Function(String deviceId, Map<String, Object?> message) send;
 
@@ -147,6 +206,10 @@ class ConnectRoom extends ChangeNotifier {
 
   /// Linked devices whose build knows these messages.
   final Set<String> Function() linked;
+
+  /// Linked devices whose build knows `chat_typing`; the others would answer
+  /// it with an error.
+  final Set<String> Function() typingPeers;
 
   /// The name to show for a device, or [fallback] when it isn't paired here.
   final String Function(String deviceId, String fallback) nameOf;
@@ -170,11 +233,15 @@ class ConnectRoom extends ChangeNotifier {
 
   int _unread = 0;
   int get unread => _unread;
+
+  /// The chat is open: new messages are read, and need no pill over them.
+  bool isOnScreen = false;
   Future<void>? _loading;
   Future<void> _saving = Future.value();
   int _counter = 0;
 
-  String _newId() => '$localId:${DateTime.now().microsecondsSinceEpoch}'
+  String _newId() =>
+      '$localId:${DateTime.now().microsecondsSinceEpoch}'
       ':${_counter++}';
 
   /// Brings back earlier messages; safe to call again.
@@ -200,6 +267,7 @@ class ConnectRoom extends ChangeNotifier {
   Future<ConnectChatMessage?> sendMessage(
     String text, {
     String? toDeviceId,
+    ConnectChatMessage? replyTo,
   }) async {
     await load();
     final clean = _cut(text.trim(), maxTextLength);
@@ -216,8 +284,11 @@ class ConnectRoom extends ChangeNotifier {
       at: DateTime.now(),
       isMine: true,
       toId: toDeviceId,
+      replyTo: replyTo == null ? null : ConnectChatQuote.of(replyTo),
       waitingFor: to,
     );
+    // It arriving ends "typing" on the other side by itself.
+    _typingSentAt = null;
     _addMessage(message);
     // Never the text itself: logs get exported and shared.
     ActivityLog.log(
@@ -235,6 +306,9 @@ class ConnectRoom extends ChangeNotifier {
     'name': m.fromName,
     'text': m.text,
     if (m.toId != null) 'private': true,
+    if (m.replyTo != null) 'reply': m.replyTo!.toJson(),
+    // Passed on for somebody else.
+    if (!m.isMine) 'from': m.fromId,
   };
 
   void _addMessage(ConnectChatMessage message) {
@@ -251,7 +325,7 @@ class ConnectRoom extends ChangeNotifier {
   Future<void> resendTo(String deviceId) async {
     await load();
     for (final m in _messages.toList()) {
-      if (m.isMine && m.waitingFor.contains(deviceId)) {
+      if (m.waitingFor.contains(deviceId)) {
         send(deviceId, _wire(m));
       }
     }
@@ -290,13 +364,13 @@ class ConnectRoom extends ChangeNotifier {
       case 'chat_ack':
         await load();
         for (final m in _messages) {
-          if (m.isMine &&
-              m.id == message['id'] &&
-              m.waitingFor.remove(fromId)) {
+          if (m.id == message['id'] && m.waitingFor.remove(fromId)) {
             _save();
             notifyListeners();
           }
         }
+      case 'chat_typing':
+        _receiveTyping(fromId, message);
       case 'room_activity':
         _receiveActivity(fromId, message);
       default:
@@ -311,22 +385,115 @@ class ConnectRoom extends ChangeNotifier {
     if (id is! String || id.length > 200 || raw is! String) return;
     final text = _cut(raw.trim(), maxTextLength);
     if (text.isEmpty) return;
+    final origin = message['from'];
+    final author = origin is String && origin.length <= 200 ? origin : fromId;
+    final private = message['private'] == true;
     await load();
     send(fromId, {'type': 'chat_ack', 'id': id});
-    if (_messages.any((m) => m.id == id && m.fromId == fromId)) return;
+    // The same message can come straight and passed on by another device.
+    if (author == localId || _messages.any((m) => m.id == id)) return;
     final received = ConnectChatMessage(
       id: id,
-      fromId: fromId,
-      fromName: nameOf(fromId, _name(message['name'])),
+      fromId: author,
+      fromName: nameOf(author, _name(message['name'])),
       text: text,
       at: DateTime.now(),
       isMine: false,
-      toId: message['private'] == true ? localId : null,
+      toId: private ? localId : null,
+      replyTo: ConnectChatQuote.fromJson(message['reply']),
+      waitingFor: private ? null : (linked()..removeAll({fromId, author})),
     );
-    _unread++;
+    _setTyping(author, null);
+    if (!isOnScreen) _unread++;
     ActivityLog.log('[chat] received, ${text.runes.length} letters');
     _addMessage(received);
+    for (final other in received.waitingFor.toList()) {
+      send(other, _wire(received));
+    }
     onMessage?.call(received);
+  }
+
+  // ---- Typing --------------------------------------------------------------
+
+  static const _typingEvery = Duration(seconds: 3);
+
+  /// Longer than two of the above, so one lost message doesn't end it.
+  static const _typingLasts = Duration(seconds: 7);
+
+  /// Who is writing right now. Apart from the room's own listeners: it
+  /// changes often, and must not rebuild the messages.
+  final typing = ValueNotifier<List<ConnectTyper>>(const []);
+  final Map<String, Timer> _typingTimers = {};
+
+  /// The newest `n` of each writer. Devices linked in a circle would pass the
+  /// same one round for ever without it.
+  final Map<String, int> _typingSeen = {};
+  DateTime? _typingSentAt;
+  int _typingStamp = 0;
+
+  /// The user is writing ([on]) or emptied the field. Call it on every key;
+  /// the others are told every few seconds at most.
+  void setTyping(bool on) {
+    final now = DateTime.now();
+    final last = _typingSentAt;
+    if (on
+        ? last != null && now.difference(last) < _typingEvery
+        : last == null) {
+      return;
+    }
+    _typingSentAt = on ? now : null;
+    final ms = now.millisecondsSinceEpoch;
+    _typingStamp = ms > _typingStamp ? ms : _typingStamp + 1;
+    for (final id in typingPeers()) {
+      send(id, {
+        'type': 'chat_typing',
+        'on': on,
+        'n': _typingStamp,
+        'name': localName(),
+      });
+    }
+  }
+
+  void _receiveTyping(String fromId, Map<String, dynamic> message) {
+    final origin = message['from'];
+    final author = origin is String && origin.length <= 200 ? origin : fromId;
+    final n = message['n'];
+    if (author == localId || n is! int) return;
+    if (n <= (_typingSeen[author] ?? 0)) return;
+    _typingSeen
+      ..remove(author) // To the end: the longest silent one goes first.
+      ..[author] = n;
+    // Far more than a group can have.
+    if (_typingSeen.length > 64) _typingSeen.remove(_typingSeen.keys.first);
+    final on = message['on'] == true;
+    final name = nameOf(author, _name(message['name']));
+    _setTyping(author, on ? name : null);
+    for (final id in typingPeers()) {
+      if (id == fromId || id == author) continue;
+      send(id, {
+        'type': 'chat_typing',
+        'on': on,
+        'n': n,
+        'name': name,
+        'from': author,
+      });
+    }
+  }
+
+  void _setTyping(String id, String? name) {
+    _typingTimers.remove(id)?.cancel();
+    if (name != null) {
+      // Whoever goes offline in the middle of a word stops typing too.
+      _typingTimers[id] = Timer(_typingLasts, () => _setTyping(id, null));
+    }
+    final before = typing.value;
+    final known = before.any((t) => t.id == id);
+    if (known == (name != null)) return;
+    typing.value = [
+      for (final t in before)
+        if (t.id != id) t,
+      if (name != null) (id: id, name: name),
+    ];
   }
 
   static String _name(Object? raw) =>
@@ -481,8 +648,8 @@ class ConnectRoom extends ChangeNotifier {
       'cycle_repeat' => ConnectActivityKind.repeat,
       'set_volume' => ConnectActivityKind.volume,
       'add_to_queue' => ConnectActivityKind.queued,
-      'remove_from_queue' || 'reorder_queue' =>
-        ConnectActivityKind.queueChanged,
+      'remove_from_queue' ||
+      'reorder_queue' => ConnectActivityKind.queueChanged,
       'play_queue' when _isEmptyQueue(command) => ConnectActivityKind.cleared,
       _ => null,
     };
@@ -606,6 +773,10 @@ class ConnectRoom extends ChangeNotifier {
     }
     _settling.clear();
     _activity.clear();
+    for (final id in _typingTimers.keys.toList()) {
+      _setTyping(id, null);
+    }
+    _typingSentAt = null;
     notifyListeners();
   }
 }

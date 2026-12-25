@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/core/providers/providers.dart';
+import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/utils/activity_log.dart';
 import 'package:looper_player/core/utils/l10n.dart';
@@ -22,7 +23,7 @@ import 'connect_ui.dart';
 ///
 /// One at a time: a new message changes the pill on screen in place, so a run
 /// of them (pause, seek, next) is one calm pill, not several flying in.
-/// Touches pass through it.
+/// Touches pass through it, unless a tap on it opens something.
 abstract final class ConnectPill {
   static OverlayEntry? _entry;
   static ValueNotifier<ConnectPillContent>? _content;
@@ -44,6 +45,7 @@ abstract final class ConnectPill {
     bool isMinor = false,
     bool isPrivate = false,
     bool withFace = false,
+    VoidCallback? onTap,
   }) {
     // An overlay can't be changed while a frame is being built.
     if (SchedulerBinding.instance.schedulerPhase ==
@@ -59,6 +61,7 @@ abstract final class ConnectPill {
           isMinor: isMinor,
           isPrivate: isPrivate,
           withFace: withFace,
+          onTap: onTap,
         ),
       );
       return;
@@ -86,6 +89,7 @@ abstract final class ConnectPill {
       deviceId: deviceId,
       isMinor: isMinor,
       withFace: withFace,
+      onTap: onTap,
     );
     _present(content);
   }
@@ -165,6 +169,7 @@ class ConnectPillContent {
     this.isError = false,
     this.deviceId,
     this.isMinor = false,
+    this.onTap,
   });
 
   final String message;
@@ -181,6 +186,7 @@ class ConnectPillContent {
   final bool isError;
   final String? deviceId;
   final bool isMinor;
+  final VoidCallback? onTap;
 
   /// Longer texts stay longer: 2.6 s at first, up to 6 s.
   Duration get hold => Duration(
@@ -236,10 +242,21 @@ class _ConnectPillViewState extends State<ConnectPillView>
     _controller.forward();
     _hold?.cancel();
     _hold = Timer(widget.content.value.hold, () {
-      _controller.reverse().whenComplete(() {
-        if (mounted) widget.onDone();
-      });
+      _leave();
     });
+  }
+
+  void _leave() {
+    _hold?.cancel();
+    _controller.reverse().whenComplete(() {
+      if (mounted) widget.onDone();
+    });
+  }
+
+  void _tap(VoidCallback onTap) {
+    AppHaptics.light();
+    _leave();
+    onTap();
   }
 
   @override
@@ -355,7 +372,7 @@ class _ConnectPillViewState extends State<ConnectPillView>
       ],
     );
 
-    final pill = Material(
+    final box = Material(
       type: MaterialType.transparency,
       child: AnimatedContainer(
         duration: AppDurations.medium2,
@@ -406,7 +423,15 @@ class _ConnectPillViewState extends State<ConnectPillView>
       ),
     );
 
+    final onTap = content.onTap;
+    final pill = onTap == null
+        ? box
+        : Semantics(
+            button: true,
+            child: GestureDetector(onTap: () => _tap(onTap), child: box),
+          );
     return IgnorePointer(
+      ignoring: onTap == null,
       child: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,

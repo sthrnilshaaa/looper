@@ -41,7 +41,10 @@ class AppIcons {
   static const String connectSelected = '${_base}connect_selected.svg';
   static const String connectUnselected = '${_base}connect_unselected.svg';
   static const String connectInUse = '${_base}connect_in_use.svg';
-  static const String connectOnline = '${_base}connect_online.svg';
+  static const String connectWaves = '${_base}connect_waves.svg';
+  static const String connectPeople = '${_base}connect_people.svg';
+  static const String connectMore = '${_base}connect_more.svg';
+  static const String connectChat = '${_base}connect_chat.svg';
   static const String connectOfflineLocal = '${_base}connect_offline_local.svg';
   static const String connectSettings = '${_base}connect_settings.svg';
   static const String connectRefresh = '${_base}connect_refresh.svg';

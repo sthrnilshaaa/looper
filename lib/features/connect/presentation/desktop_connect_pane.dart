@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/utils/l10n.dart';
@@ -11,8 +9,8 @@ import 'package:looper_player/ui/desktop/shell/desktop_panel.dart';
 import 'package:looper_player/ui/desktop/shell/desktop_transitions.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../connect_room.dart';
 import '../connect_runtime.dart';
+import 'connect_chat_sheet.dart';
 import 'connect_device_picker.dart';
 import 'connect_ui.dart';
 import 'desktop_connect_state.dart';
@@ -218,80 +216,76 @@ class _ResizeHandleState extends State<_ResizeHandle> {
   }
 }
 
-class _ConnectPane extends StatefulWidget {
+class _ConnectPane extends ConsumerWidget {
   const _ConnectPane({required this.onClose});
 
   final VoidCallback onClose;
 
   @override
-  State<_ConnectPane> createState() => _ConnectPaneState();
-}
-
-class _ConnectPaneState extends State<_ConnectPane> {
-  bool _chat = false;
-
-  void _show({required bool chat}) {
-    if (_chat == chat) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _chat = chat);
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = ref.watch(desktopConnectChatProvider);
     final l10n = context.l10n;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            AppSpacing.s24,
-            AppSpacing.s14,
-            AppSpacing.s14,
-            AppSpacing.s10,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Looper Connect',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: connectText(size: 20, weight: 600, tracking: -3),
-                ),
-              ),
-              IconButton(
-                onPressed: widget.onClose,
-                icon: const Icon(LucideIcons.x, size: 18),
-                color: Colors.white70,
-                tooltip: l10n.close,
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
-          child: _PaneTabs(
-            labels: [l10n.desktopPlaybackDevices, l10n.connectChat],
-            selected: _chat ? 1 : 0,
-            onSelect: (index) => _show(chat: index == 1),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.s8),
-        Expanded(
-          child: DesktopPageSwitcher(
-            child: _chat
-                ? _ConnectChat(
-                    key: const ValueKey('chat'),
-                    room: ConnectRuntime.instance.room,
-                  )
-                : const Align(
-                    key: ValueKey('devices'),
-                    alignment: Alignment.topCenter,
-                    child: ConnectDevicePicker(inDesktopPane: true),
+    return ColoredBox(
+      // The chat and device cards are drawn for this grey.
+      color: ConnectColors.sheet,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              AppSpacing.s24,
+              AppSpacing.s14,
+              AppSpacing.s14,
+              AppSpacing.s10,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Looper Connect',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: connectText(size: 20, weight: 600, tracking: -3),
                   ),
+                ),
+                IconButton(
+                  onPressed: onClose,
+                  icon: const Icon(LucideIcons.x, size: 18),
+                  color: Colors.white70,
+                  tooltip: l10n.close,
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
+            child: _PaneTabs(
+              labels: [l10n.desktopPlaybackDevices, l10n.connectChat],
+              selected: chat ? 1 : 0,
+              onSelect: (index) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                ref.read(desktopConnectChatProvider.notifier).show(index == 1);
+              },
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s8),
+          Expanded(
+            child: DesktopPageSwitcher(
+              child: chat
+                  ? ConnectChatSheet(
+                      key: const ValueKey('chat'),
+                      room: ConnectRuntime.instance.room,
+                      inDesktopPane: true,
+                    )
+                  : const Align(
+                      key: ValueKey('devices'),
+                      alignment: Alignment.topCenter,
+                      child: ConnectDevicePicker(inDesktopPane: true),
+                    ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -377,319 +371,6 @@ class _PaneTabs extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ConnectChat extends StatefulWidget {
-  const _ConnectChat({super.key, required this.room});
-
-  final ConnectRoom room;
-
-  @override
-  State<_ConnectChat> createState() => _ConnectChatState();
-}
-
-class _ConnectChatState extends State<_ConnectChat> {
-  final _text = TextEditingController();
-  final _scroll = ScrollController();
-  bool _sending = false;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.room.addListener(_markRead);
-    unawaited(widget.room.load());
-    _markRead();
-  }
-
-  void _markRead() {
-    if (widget.room.unread != 0) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.room.markRead();
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.room.removeListener(_markRead);
-    _text.dispose();
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    final text = _text.text;
-    if (_sending || text.trim().isEmpty || widget.room.linked().isEmpty) return;
-    setState(() => _sending = true);
-    try {
-      final sent = await widget.room.sendMessage(text);
-      if (!mounted || sent == null) return;
-      if (_text.text == text) _text.clear();
-      if (_scroll.hasClients) _scroll.jumpTo(0);
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        widget.room,
-        ConnectRuntime.instance,
-        _text,
-      ]),
-      builder: (context, _) {
-        final messages = widget.room.messages;
-        final linked = widget.room.linked().isNotEmpty;
-        final ready = !_sending && linked && _text.text.trim().isNotEmpty;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: messages.isEmpty
-                  ? _ChatEmpty(text: l10n.connectChatEmpty)
-                  : ListView.builder(
-                      controller: _scroll,
-                      reverse: true,
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.s16,
-                        AppSpacing.s4,
-                        AppSpacing.s16,
-                        AppSpacing.s4,
-                      ),
-                      itemCount: messages.length,
-                      itemBuilder: (context, index) {
-                        final at = messages.length - index - 1;
-                        final message = messages[at];
-                        return _ChatMessage(
-                          message: message,
-                          startsGroup:
-                              at == 0 || !_sameGroup(messages[at - 1], message),
-                          endsGroup:
-                              index == 0 ||
-                              !_sameGroup(message, messages[at + 1]),
-                        );
-                      },
-                    ),
-            ),
-            _composer(context, linked: linked, ready: ready),
-          ],
-        );
-      },
-    );
-  }
-
-  /// One pill holding the text field and its send button.
-  Widget _composer(
-    BuildContext context, {
-    required bool linked,
-    required bool ready,
-  }) {
-    final l10n = context.l10n;
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.s12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.white8,
-          borderRadius: BorderRadius.circular(AppRadius.xxxl),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _text,
-                minLines: 1,
-                maxLines: 4,
-                textInputAction: TextInputAction.send,
-                onEditingComplete: _send,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(ConnectRoom.maxTextLength),
-                ],
-                cursorColor: colors.primary,
-                style: connectText(size: 15, height: 20 / 15),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: linked
-                      ? l10n.connectChatHint
-                      : l10n.connectChatNobody,
-                  hintStyle: connectText(size: 15, color: Colors.white54),
-                  hintMaxLines: 1,
-                  contentPadding: const EdgeInsetsDirectional.fromSTEB(
-                    AppSpacing.s20,
-                    AppSpacing.s14,
-                    AppSpacing.s8,
-                    AppSpacing.s14,
-                  ),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.s4),
-              child: IconButton(
-                tooltip: l10n.connectChatSend,
-                style: IconButton.styleFrom(
-                  fixedSize: const Size.square(40),
-                  minimumSize: const Size.square(40),
-                  padding: EdgeInsets.zero,
-                  backgroundColor: colors.primary,
-                  foregroundColor: colors.onPrimary,
-                  disabledBackgroundColor: Colors.transparent,
-                  disabledForegroundColor: Colors.white38,
-                ),
-                onPressed: ready ? _send : null,
-                icon: const Icon(LucideIcons.sendHorizontal, size: 18),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Messages by one person, close together, read as one block.
-bool _sameGroup(ConnectChatMessage a, ConnectChatMessage b) =>
-    a.isMine == b.isMine &&
-    a.fromName == b.fromName &&
-    b.at.difference(a.at).inMinutes < 5;
-
-class _ChatEmpty extends StatelessWidget {
-  const _ChatEmpty({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.s32),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            LucideIcons.messageCircle,
-            size: 36,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-          const SizedBox(height: AppSpacing.s14),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: connectText(color: Colors.white60, height: 1.4),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _ChatMessage extends StatelessWidget {
-  const _ChatMessage({
-    required this.message,
-    required this.startsGroup,
-    required this.endsGroup,
-  });
-
-  final ConnectChatMessage message;
-  final bool startsGroup;
-  final bool endsGroup;
-
-  @override
-  Widget build(BuildContext context) {
-    final mine = message.isMine;
-    final accent = Theme.of(context).colorScheme.primary;
-    final metaStyle = connectText(size: 12, color: Colors.white54);
-    final time = MaterialLocalizations.of(
-      context,
-    ).formatTimeOfDay(TimeOfDay.fromDateTime(message.at));
-    const round = Radius.circular(AppRadius.xxl);
-    const tight = Radius.circular(AppRadius.sm);
-    return Padding(
-      padding: EdgeInsets.only(top: startsGroup ? AppSpacing.s14 : 3),
-      child: FractionallySizedBox(
-        widthFactor: 0.86,
-        alignment: mine
-            ? AlignmentDirectional.centerEnd
-            : AlignmentDirectional.centerStart,
-        child: Column(
-          crossAxisAlignment: mine
-              ? CrossAxisAlignment.end
-              : CrossAxisAlignment.start,
-          children: [
-            // The side already says which messages are yours.
-            if (startsGroup && !mine)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.s14,
-                  0,
-                  AppSpacing.s14,
-                  AppSpacing.s5,
-                ),
-                child: Text(
-                  message.fromName,
-                  style: metaStyle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: mine ? accent.withValues(alpha: 0.24) : AppColors.white8,
-                // The corners between bubbles of one block are tight.
-                borderRadius: BorderRadiusDirectional.only(
-                  topStart: mine || startsGroup ? round : tight,
-                  bottomStart: mine || endsGroup ? round : tight,
-                  topEnd: !mine || startsGroup ? round : tight,
-                  bottomEnd: !mine || endsGroup ? round : tight,
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.s14,
-                  vertical: AppSpacing.s9,
-                ),
-                child: SelectableText(
-                  message.text,
-                  style: connectText(size: 15, height: 1.35),
-                ),
-              ),
-            ),
-            if (endsGroup)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.s14,
-                  AppSpacing.s5,
-                  AppSpacing.s14,
-                  0,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(time, style: metaStyle),
-                    if (mine) ...[
-                      const SizedBox(width: AppSpacing.s4),
-                      Icon(
-                        message.isDelivered
-                            ? LucideIcons.checkCheck
-                            : LucideIcons.clock,
-                        size: 12,
-                        color: Colors.white54,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }

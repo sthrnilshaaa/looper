@@ -5,7 +5,7 @@ import 'package:looper_player/features/settings/presentation/providers/settings_
 
 /// Corner radius of every pane of the desktop window: the page, the player,
 /// Looper Connect, the sidebar and the music bar.
-const double kDesktopPanelRadius = AppRadius.x4l;
+const double kDesktopPanelRadius = AppRadius.xxxl;
 
 /// Space between two panes, and between a pane and the window's edge.
 const double kDesktopPanelGap = AppSpacing.s8;

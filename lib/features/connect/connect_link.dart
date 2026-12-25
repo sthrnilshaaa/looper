@@ -10,13 +10,17 @@ import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/utils/logger_helper.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'connect_chat_notification.dart';
 import 'connect_lan_cache.dart';
 import 'connect_music_code.dart';
 import 'connect_peer.dart';
+import 'connect_requests.dart';
+import 'presentation/connect_chat_sheet.dart';
 import 'presentation/connect_pair_screen.dart';
 import 'connect_runtime.dart';
 import 'presentation/connect_pill.dart';
 import 'presentation/connect_play_here.dart';
+import 'presentation/connect_request_sheet.dart';
 import 'presentation/connect_ui.dart';
 
 /// What a pairing QR carries: enough to reach the device and prove it is the
@@ -187,7 +191,39 @@ class ConnectLinkHandler with WidgetsBindingObserver {
       return lifecycle == null || lifecycle == AppLifecycleState.resumed;
     }
 
+    ConnectRequestPrompt.start(navigator);
     ConnectRuntime.instance
+      ..requests.onError = ((error) {
+        if (visible()) _showNotice('$error');
+      })
+      ..requests.onAnswer = ((deviceId, answer) {
+        if (!visible()) return;
+        final runtime = ConnectRuntime.instance;
+        final device = runtime.availableTargets
+            .where((t) => t.device.deviceId == deviceId)
+            .firstOrNull
+            ?.device;
+        if (device == null) return;
+        final name = connectUserName(deviceId, device.deviceName);
+        switch (answer) {
+          case ConnectInviteAnswer.accepted:
+            final mode = runtime.directionFor(deviceId);
+            if (mode != null) ConnectPill.showMode(mode, device);
+          case ConnectInviteAnswer.declined:
+            ConnectPill.show(
+              currentL10n().connectInviteDeclined,
+              title: name,
+              icon: LucideIcons.x,
+              deviceId: deviceId,
+            );
+          case ConnectInviteAnswer.noAnswer:
+            ConnectPill.show(
+              currentL10n().connectNoAnswer(name),
+              icon: LucideIcons.x,
+              deviceId: deviceId,
+            );
+        }
+      })
       ..onDeviceOnline = (target) {
         if (!visible()) return;
         final device = target.device;
@@ -205,6 +241,8 @@ class ConnectLinkHandler with WidgetsBindingObserver {
       }
       ..room.onActivity = (activity) {
         if (activity.isMine || !activity.kind.inPlayer || !visible()) return;
+        // Already in the list the user is looking at.
+        if (ConnectRuntime.instance.room.isOnScreen) return;
         ConnectPill.show(
           connectActivityAction(activity),
           title: switch (activity.byId) {
@@ -219,13 +257,19 @@ class ConnectLinkHandler with WidgetsBindingObserver {
         );
       }
       ..room.onMessage = (message) {
-        if (!visible()) return;
+        if (!visible()) {
+          unawaited(ConnectChatNotification.show(message));
+          return;
+        }
+        if (ConnectRuntime.instance.room.isOnScreen) return;
+        unawaited(ConnectChatNotification.playSound());
         ConnectPill.show(
           message.text,
           title: message.fromName,
           icon: LucideIcons.messageCircle,
           deviceId: message.fromId,
           isPrivate: true,
+          onTap: _openChat,
         );
       };
     if (!Platform.isAndroid) return;
@@ -267,7 +311,20 @@ class ConnectLinkHandler with WidgetsBindingObserver {
     ConnectPill.show(message, isError: true);
   }
 
+  static void _openChat() => WidgetsBinding.instance
+    ..addPostFrameCallback((_) {
+      final context = _navigator?.currentContext;
+      if (context == null || ConnectRuntime.instance.room.isOnScreen) return;
+      unawaited(showConnectChatSheet(context));
+    })
+    ..ensureVisualUpdate();
+
   static void open(String link) {
+    // A tap on a chat notification.
+    if (Uri.tryParse(link)?.path == '/chat' && link.startsWith('looper:')) {
+      _openChat();
+      return;
+    }
     final invite = ConnectInvite.tryParse(link);
     if (invite == null) {
       LoggerHelper.write('Connect link ignored: not a pairing link');

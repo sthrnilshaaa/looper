@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 import 'package:flutter/material.dart';
@@ -8,11 +9,13 @@ import 'package:looper_player/core/services/storage/db_service.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/utils/l10n.dart';
+import 'package:looper_player/core/utils/motion.dart';
 import 'package:looper_player/features/settings/presentation/widgets/settings_widgets.dart';
 import 'package:looper_player/features/settings/presentation/widgets/style_sheet_controls.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../connect_chat_notification.dart';
 import '../connect_discovery_service.dart';
 import '../connect_peer.dart';
 import '../connect_profile.dart';
@@ -97,6 +100,7 @@ class _ConnectSettingsSectionState
     try {
       final identity = await _runtime.identity.load();
       await _runtime.loadSettings();
+      await ConnectChatNotification.load();
       if (!mounted) return;
       setState(() {
         _identity = identity;
@@ -381,7 +385,7 @@ class _ConnectSettingsSectionState
                     title: const Text('Looper Connect'),
                     subtitle: Text(
                       _enabled
-                          ? 'On. ${_identity?.name ?? 'This device'} is visible '
+                          ? 'On. ${_identity == null ? 'This device' : connectLocalTitle(_identity!.name)} is visible '
                                 'to paired devices on this Wi-Fi.'
                           : 'Play, control and listen together with your other '
                                 'devices on the same Wi-Fi.',
@@ -403,6 +407,31 @@ class _ConnectSettingsSectionState
                           ? null
                           : (value) =>
                                 unawaited(_runtime.setListenTogether(value)),
+                    ),
+                  ],
+                  if (_enabled && Platform.isAndroid) ...[
+                    const _Hairline(),
+                    ValueListenableBuilder(
+                      valueListenable: ConnectChatNotification.enabled,
+                      builder: (context, on, _) => SettingsSwitchTile(
+                        title: Text(context.l10n.connectChatNotify),
+                        subtitle: Text(context.l10n.connectChatNotifyHint),
+                        value: on,
+                        onChanged: (value) => unawaited(
+                          ConnectChatNotification.setEnabled(value),
+                        ),
+                      ),
+                    ),
+                    const _Hairline(),
+                    ValueListenableBuilder(
+                      valueListenable: ConnectChatNotification.sound,
+                      builder: (context, on, _) => SettingsSwitchTile(
+                        title: Text(context.l10n.connectChatSound),
+                        subtitle: Text(context.l10n.connectChatSoundHint),
+                        value: on,
+                        onChanged: (value) =>
+                            unawaited(ConnectChatNotification.setSound(value)),
+                      ),
                     ),
                   ],
                   if (onWifi) ...[
@@ -517,6 +546,8 @@ class _ConnectSettingsSectionState
               const SizedBox(height: AppSpacing.s10),
               _trustedCard(),
             ],
+            const SizedBox(height: AppSpacing.s10),
+            const ConnectAbout(),
           ],
         );
       },
@@ -644,7 +675,7 @@ class _ConnectSettingsSectionState
             leading: ConnectDeviceBadge(
               icon: connectPlatformIcon(peer.platform),
             ),
-            title: Text(peer.name),
+            title: Text(connectPeerTitle(peer.deviceId, peer.name)),
             subtitle: Text('${peer.platform} · ${peer.host}'),
             trailing: ConnectButton(
               label: 'Pair',
@@ -727,26 +758,39 @@ class _ConnectSettingsSectionState
                         status,
                       ].join(' · '),
                     ),
-                    trailing: ConnectIconButton(
-                      icon: LucideIcons.unlink,
-                      tooltip: 'Unpair',
-                      onPressed: () => _confirmUnpair(device),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!connected) ...[
+                          ConnectReconnectButton(device: device),
+                          const SizedBox(width: AppSpacing.s8),
+                        ],
+                        ConnectIconButton(
+                          icon: LucideIcons.unlink,
+                          tooltip: 'Unpair',
+                          onPressed: () => _confirmUnpair(device),
+                        ),
+                      ],
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.s16,
-                      0,
-                      AppSpacing.s16,
-                      AppSpacing.s12,
+                  if (!connected) ConnectReconnectFailed(device: device),
+                  // The modes are for a device in use; the row opens the
+                  // sheet to connect one.
+                  if (active && available)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.s16,
+                        0,
+                        AppSpacing.s16,
+                        AppSpacing.s12,
+                      ),
+                      child: ConnectDirectionButtons(
+                        enabled: !_busy,
+                        current: syncedDir,
+                        onChoose: (direction) =>
+                            unawaited(_connectWithDirection(target, direction)),
+                      ),
                     ),
-                    child: ConnectDirectionButtons(
-                      enabled: available && !_busy,
-                      current: syncedDir,
-                      onChoose: (direction) =>
-                          unawaited(_connectWithDirection(target, direction)),
-                    ),
-                  ),
                 ],
               );
             },
@@ -775,6 +819,78 @@ class _ConnectSettingsSectionState
         '${local.hour.toString().padLeft(2, '0')}:'
         '${local.minute.toString().padLeft(2, '0')}';
     return '$date $time';
+  }
+}
+
+/// Unfolds what Looper Connect does and what it can't do.
+class ConnectAbout extends StatelessWidget {
+  const ConnectAbout({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final time = Motion.reducedOf(context)
+        ? Duration.zero
+        : AppDurations.medium2;
+    List<Widget> part(String title, String lines) => [
+      Text(title, style: kSettingsRowTitle),
+      for (final line in lines.split('\n'))
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.s8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('•', style: kSettingsRowSubtitle),
+              const SizedBox(width: AppSpacing.s8),
+              Expanded(child: Text(line, style: kSettingsRowSubtitle)),
+            ],
+          ),
+        ),
+    ];
+    return SettingsCardBox(
+      child: ExpansionTile(
+        leading: const Icon(LucideIcons.info),
+        title: Text('Looper Connect', style: kSettingsRowTitle),
+        subtitle: Text(l10n.connectAboutHint, style: kSettingsRowSubtitle),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        iconColor: Colors.white,
+        collapsedIconColor: Colors.white,
+        expansionAnimationStyle: AnimationStyle(duration: time),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          AppSpacing.s20,
+          AppSpacing.s4,
+          AppSpacing.s20,
+          AppSpacing.s20,
+        ),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        // The last row of the screen: it would unfold out of sight.
+        onExpansionChanged: (open) {
+          if (!open) return;
+          // Only once it is fully open: a scroll ends at the height of then.
+          Future<void>.delayed(time + AppDurations.short2, () {
+            if (!context.mounted) return;
+            Scrollable.ensureVisible(
+              context,
+              duration: time,
+              curve: AppCurves.standard,
+            );
+          });
+        },
+        children: [
+          ...part(
+            l10n.connectAboutHowTitle,
+            l10n.connectAboutHow(
+              l10n.connectForward,
+              l10n.connectCurrent,
+              l10n.connectBoth,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s20),
+          ...part(l10n.connectAboutLimitsTitle, l10n.connectAboutLimits),
+        ],
+      ),
+    );
   }
 }
 
@@ -828,4 +944,71 @@ class _PinExpiryState extends State<_PinExpiry> {
 
   @override
   Widget build(BuildContext context) => SettingsValuePill(label: _text);
+}
+
+/// On an offline device's row: look for it now.
+class ConnectReconnectButton extends StatelessWidget {
+  const ConnectReconnectButton({super.key, required this.device});
+
+  final TrustedDevice device;
+
+  @override
+  Widget build(BuildContext context) {
+    final runtime = ConnectRuntime.instance;
+    final l10n = context.l10n;
+    return ListenableBuilder(
+      listenable: runtime,
+      builder: (context, _) {
+        final trying = runtime.isReaching(device.deviceId);
+        return ConnectIconButton(
+          icon: LucideIcons.refreshCw,
+          tooltip: trying ? l10n.connectReconnecting : l10n.connectReconnect,
+          busy: trying,
+          onPressed: trying
+              ? null
+              : () => unawaited(runtime.reachDevice(device)),
+        );
+      },
+    );
+  }
+}
+
+/// Under an offline device, once reconnecting failed: why. The pairing
+/// itself is never lost by going offline.
+class ConnectReconnectFailed extends StatelessWidget {
+  const ConnectReconnectFailed({super.key, required this.device});
+
+  final TrustedDevice device;
+
+  @override
+  Widget build(BuildContext context) {
+    final runtime = ConnectRuntime.instance;
+    final l10n = context.l10n;
+    return ListenableBuilder(
+      listenable: runtime,
+      builder: (context, _) {
+        if (!runtime.isUnreached(device.deviceId)) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.s16,
+            0,
+            AppSpacing.s16,
+            AppSpacing.s16,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ConnectNotice(
+                text: l10n.connectReconnectFailed(
+                  connectPeerTitle(device.deviceId, device.deviceName),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
