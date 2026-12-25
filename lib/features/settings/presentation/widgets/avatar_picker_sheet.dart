@@ -130,7 +130,7 @@ class _AvatarOption extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.xxl),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.04),
+          color: AppColors.sheetCard,
           borderRadius: BorderRadius.circular(AppRadius.xxl),
           border: Border.all(
             color: isSelected

@@ -1,12 +1,16 @@
 package com.looper.player
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioMixerAttributes
+import android.media.MediaRouter2
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 
 /**
@@ -42,6 +46,40 @@ object AudioOutputInfo {
             .minByOrNull { priority(it.second) }
         if (active != null) info["device"] = describe(am, active.first, active.second)
         return info
+    }
+
+    /**
+     * Android's own output switcher. Only Android 14+ says whether it opened;
+     * where there is none, Bluetooth settings do the same job.
+     */
+    fun showPicker(activity: Activity) {
+        val opened = try {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+                    MediaRouter2.getInstance(activity).showSystemOutputSwitcher()
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                    activity.sendBroadcast(
+                        Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG")
+                            .setPackage("com.android.systemui")
+                            .putExtra("package_name", activity.packageName)
+                    )
+                    true
+                }
+                else -> {
+                    activity.startActivity(
+                        Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra(
+                            "com.android.settings.panel.extra.PACKAGE_NAME",
+                            activity.packageName,
+                        )
+                    )
+                    true
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("AudioOutputInfo", "Output switcher failed", e)
+            false
+        }
+        if (!opened) activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
     }
 
     private fun describe(am: AudioManager, d: AudioDeviceInfo, kind: String): Map<String, Any?> {

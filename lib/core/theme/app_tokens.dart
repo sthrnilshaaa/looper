@@ -119,6 +119,10 @@ abstract final class AppCurves {
 /// Colors used in more than one place. Greys are named by their hex
 /// lightness (grey1E = #1E1E1E); white/black overlays by alpha percent.
 abstract final class AppColors {
+  // Bottom sheets: every sheet's fill and the cards on it.
+  static const Color sheet = grey0D;
+  static const Color sheetCard = Color(0xFF181819);
+
   // Accents
   static const Color lime = Color(0xFFC0E200);
   static const Color sand = Color(0xFFF1D9AE);

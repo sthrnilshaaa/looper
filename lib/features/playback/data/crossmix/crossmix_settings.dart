@@ -8,9 +8,12 @@ class CrossmixSettingsNotifier extends Notifier<CrossmixSettings> {
   /// Synchronous fallback for components without Ref.
   static CrossmixSettings current = const CrossmixSettings();
 
+  /// Completes once the saved values are in.
+  Future<void> loaded = Future<void>.value();
+
   @override
   CrossmixSettings build() {
-    _load();
+    loaded = _load();
     return current;
   }
 

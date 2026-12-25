@@ -44,6 +44,19 @@ class SeekMoment {
   /// Opacity of what's still to come.
   double dim = 0.26;
 
+  /// Full style & effect toggles from settings.
+  ProgressBarStyle style = ProgressBarStyle.defaults;
+
+  bool get fxOn => style.effectsOn && !still;
+  bool get beatOn => fxOn && style.beatFx;
+  bool get dragOn => fxOn && style.dragFx;
+  bool get ambOn => fxOn && style.ambientFx;
+  double get stroke => style.strokeScale;
+  double get amp => style.ampScale;
+  double get freq => style.freqScale;
+  double get speedScale => style.speedScale;
+  double get stepSpeed => math.max(0.25, speedScale);
+
   static const Color ink = Colors.white;
   static const Color hole = Color(0xFF161616);
 }
@@ -118,6 +131,24 @@ void _pill(Canvas c, double x, double y, double w, double h, Paint p) {
   );
 }
 
+/// Draws a Classic pill/round thumb override when the user picks one instead
+/// of the bar's native playhead. Returns true when handled.
+bool _drawThumbOverride(Canvas c, double x, double y, SeekMoment m) {
+  final ProgressThumbStyle t = m.style.thumbStyle;
+  if (t == ProgressThumbStyle.native || t == ProgressThumbStyle.none) {
+    return false;
+  }
+  final double h =
+      m.style.thumbHeight * (m.dragging && m.style.growThumbOnDrag ? 1.28 : 1);
+  if (t == ProgressThumbStyle.pill) {
+    final double w = m.style.thumbWidth;
+    _pill(c, x - w / 2, y - h / 2, w, h, _fill(SeekMoment.ink));
+  } else {
+    c.drawCircle(Offset(x, y), h / 2, _fill(SeekMoment.ink));
+  }
+  return true;
+}
+
 /// [y] over every [every] dp from [a] to [b].
 Path _curve(double a, double b, double every, double Function(double x) y) {
   final Path path = Path()..moveTo(a, y(a));
@@ -134,10 +165,15 @@ class _Marble extends SeekArt {
 
   @override
   void step(double dt, SeekMoment m) {
+    final double hdt = dt * m.stepSpeed;
     _roll += (m.f - (_last ?? m.f)) * 340 / 5.5;
     _last = m.f;
-    if (m.hit > 0 && _y < 1.5) _vy = 52 + m.hit * 30;
-    _steps(dt, 0.006, (h) {
+    if (!m.fxOn) {
+      _y = _vy = _dent = _dv = _squash = 0;
+      return;
+    }
+    if (m.hit > 0 && m.beatOn && _y < 1.5) _vy = (52 + m.hit * 30) * m.amp;
+    _steps(hdt, 0.006, (h) {
       _vy -= 520 * h;
       _y += _vy * h;
       if (_y < 0) {
@@ -151,7 +187,7 @@ class _Marble extends SeekArt {
       _dv += (-620 * _dent - 17 * _dv) * h;
       _dent += _dv * h;
     });
-    _squash *= 1 - _ease(dt, 0.07);
+    _squash *= 1 - _ease(hdt, 0.07);
   }
 
   @override
@@ -159,21 +195,26 @@ class _Marble extends SeekArt {
     final double x = _at(m.f, w);
     double ground(double at) =>
         9 -
-        m.ground.hill((at - _pad) / (w - _pad * 2)) * 13 +
-        _dent * 0.5 * _bell((at - x) / 20);
+        m.ground.hill((at - _pad) / (w - _pad * 2)) *
+            (13 * math.min(1.15, m.amp)) +
+        (m.beatOn ? _dent * 0.5 * _bell((at - x) / 20) : 0);
     c.drawPath(
       _curve(x, w - _pad, 2, ground),
-      _line(SeekMoment.ink, 2.4, m.dim),
+      _line(SeekMoment.ink, 2.4 * m.stroke, m.dim),
     );
-    c.drawPath(_curve(_pad, x, 2, ground), _line(m.color, 3.2));
-    const double r = 5.6;
+    c.drawPath(_curve(_pad, x, 2, ground), _line(m.color, 3.2 * m.stroke));
+    if (_drawThumbOverride(c, x, ground(x), m) ||
+        m.style.thumbStyle == ProgressThumbStyle.none) {
+      return;
+    }
+    final double r = 5.6 * (m.style.thumbHeight / 18).clamp(0.7, 1.35);
     c.save();
     c.translate(x, ground(x) - 1.4 - _y);
     c.scale(1 + _squash, 1 - _squash);
     c.translate(0, -r);
     c.drawCircle(Offset.zero, r, _fill(SeekMoment.ink));
     c.rotate(_roll);
-    c.drawCircle(const Offset(0, -2.5), 1.35, _fill(SeekMoment.hole));
+    c.drawCircle(Offset(0, -r * 0.45), r * 0.24, _fill(SeekMoment.hole));
     c.restore();
   }
 }
@@ -207,12 +248,13 @@ class _Constellation extends SeekArt {
 
   @override
   void step(double dt, SeekMoment m) {
+    final double hdt = dt * m.stepSpeed;
     final double before = _wave;
-    _wave += dt * 30;
-    if (m.hit > 0) _wave = 0;
+    _wave += hdt * 30;
+    if (m.hit > 0 && m.beatOn) _wave = 0;
     final int k = _reached(m.f);
     final int last = _last ?? k;
-    if (!m.still) {
+    if (m.fxOn) {
       for (int i = math.max(last + 1, k - 5); i <= k; i++) {
         _rings.add((star: i, age: 0));
         _glow[i] = 1;
@@ -220,14 +262,18 @@ class _Constellation extends SeekArt {
     }
     _last = k;
     for (int i = 0; i < _rings.length; i++) {
-      _rings[i] = (star: _rings[i].star, age: _rings[i].age + dt / 0.7);
+      _rings[i] = (star: _rings[i].star, age: _rings[i].age + hdt / 0.7);
     }
     _rings.removeWhere((r) => r.age >= 1 || r.star > k);
-    final double strength = 0.55 + m.bass * 0.45;
+    final double strength = (0.55 + m.bass * 0.45) * m.amp;
     for (int i = 0; i < _n; i++) {
-      _glow[i] *= 1 - _ease(dt, 0.28);
+      _glow[i] = m.fxOn ? _glow[i] * (1 - _ease(hdt, 0.28)) : 0;
       final int d = k - i;
-      if (m.playing && d >= 0 && d >= before && d < _wave) {
+      if (m.beatOn &&
+          (m.playing || m.style.freezeWhenPaused) &&
+          d >= 0 &&
+          d >= before &&
+          d < _wave) {
         _glow[i] = math.max(_glow[i], strength * math.exp(-d / 9));
       }
     }
@@ -263,7 +309,7 @@ class _Constellation extends SeekArt {
       joined.lineTo(stars[i].dx, stars[i].dy);
     }
     joined.lineTo(head.dx, head.dy);
-    c.drawPath(joined, _line(m.color, 1.7, 0.9));
+    c.drawPath(joined, _line(m.color, 1.7 * m.stroke, 0.9));
 
     // Small side stars, joined a moment after their own star.
     for (int i = 2; i < _n - 1; i += 4) {
@@ -277,7 +323,7 @@ class _Constellation extends SeekArt {
         c.drawLine(
           from,
           Offset.lerp(from, to, g)!,
-          _line(m.color, 1.2, 0.55 * g),
+          _line(m.color, 1.2 * m.stroke, 0.55 * g),
         );
       }
       c.drawCircle(
@@ -298,7 +344,7 @@ class _Constellation extends SeekArt {
       }
       final Paint p = _fill(g < 0.35 ? m.color : SeekMoment.ink);
       c.drawCircle(stars[i], 2 + g * 0.5, p);
-      if (g > 0.04) _spark(c, stars[i], 2.4 + g * 5.6, 0, p);
+      if (g > 0.04 && m.beatOn) _spark(c, stars[i], 2.4 + g * 5.6, 0, p);
     }
     for (final r in _rings) {
       c.drawCircle(
@@ -307,8 +353,19 @@ class _Constellation extends SeekArt {
         _line(SeekMoment.ink, 1.2, (1 - r.age) * 0.8),
       );
     }
+    if (_drawThumbOverride(c, head.dx, head.dy, m) ||
+        m.style.thumbStyle == ProgressThumbStyle.none) {
+      return;
+    }
     final Paint white = _fill(SeekMoment.ink);
-    _spark(c, head, 7.5 + m.bass * 1.5, math.sin(m.time * 0.9) * 0.35, white);
+    _spark(
+      c,
+      head,
+      (7.5 + (m.beatOn ? m.bass * 1.5 * m.amp : 0)) *
+          (m.style.thumbHeight / 18).clamp(0.65, 1.25),
+      m.ambOn ? math.sin(m.time * 0.9 * m.speedScale) * 0.35 : 0,
+      white,
+    );
     c.drawCircle(head, 2.7, white);
   }
 }
@@ -323,18 +380,23 @@ class _Tide extends SeekArt {
   @override
   void step(double dt, SeekMoment m) {
     final int head = (m.f * _n).floor().clamp(2, _n - 1);
-    if (m.hit > 0) {
+    if (!m.fxOn) {
+      _y.fillRange(0, _n, 0);
+      _v.fillRange(0, _n, 0);
+      return;
+    }
+    if (m.hit > 0 && m.beatOn) {
       for (int i = 0; i < 9 && head - i >= 0; i++) {
-        _v[head - i] -= (58 + m.hit * 50) * _bell((i - 3) / 2.4);
+        _v[head - i] -= (58 + m.hit * 50) * m.amp * _bell((i - 3) / 2.4);
       }
     }
-    if (!m.still) {
+    if (m.dragOn) {
       final double push = (m.speed * 260).clamp(-340.0, 340.0);
       for (int i = math.max(0, head - 14); i <= head; i++) {
-        _v[i] -= push * dt * (1 - (head - i) / 14) * 3;
+        _v[i] -= push * dt * (1 - (head - i) / 14) * 3 * m.amp;
       }
     }
-    _steps(dt, 0.004, (h) {
+    _steps(dt * m.stepSpeed, 0.004, (h) {
       for (int i = 0; i <= head; i++) {
         final double l = _y[math.max(0, i - 1)];
         final double r = _y[math.min(head, i + 1)];
@@ -352,15 +414,16 @@ class _Tide extends SeekArt {
 
   @override
   void paint(Canvas c, double w, SeekMoment m) {
-    const double r = 10;
+    final double r = (10 * (0.72 + 0.28 * m.stroke)).clamp(6.0, 12.0);
     final double x = _mix(8, w - 2, m.f);
     double top(double at) {
       final double p = (at / w).clamp(0.0, 1.0) * (_n - 1);
       final int i = p.floor();
-      return -2.5 + _mix(_y[i], _y[math.min(_n - 1, i + 1)], p - i);
+      return -r * 0.25 +
+          (m.fxOn ? _mix(_y[i], _y[math.min(_n - 1, i + 1)], p - i) : 0);
     }
 
-    _pill(c, 0, -r, w, r * 2, _fill(SeekMoment.ink, m.dim * 0.5));
+    _pill(c, 0, -r, w, r * 2, _fill(SeekMoment.ink, m.dim * 0.55));
     final double edge = math.max(0, x - 7);
     final double t = top(math.max(0, edge - 1));
     final Path water = _curve(0, edge, 2, (at) => at >= edge ? t : top(at))
@@ -371,11 +434,12 @@ class _Tide extends SeekArt {
     c.clipRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTRB(2, -r + 2, w - 2, r - 2),
-        const Radius.circular(r - 2),
+        Radius.circular(r - 2),
       ),
     );
     c.drawPath(water, _fill(m.color));
     c.restore();
+    _drawThumbOverride(c, x, 0, m);
   }
 }
 
@@ -387,8 +451,9 @@ class _Chapters extends SeekArt {
 
   @override
   void step(double dt, SeekMoment m) {
-    if (m.hit > 0) _pulse = m.hit;
-    _pulse *= 1 - _ease(dt, 0.11);
+    final double hdt = dt * m.stepSpeed;
+    if (m.hit > 0 && m.beatOn) _pulse = m.hit;
+    _pulse = m.beatOn ? _pulse * (1 - _ease(hdt, 0.11)) : 0;
     final List<double> parts = m.ground.parts;
     for (int i = 0; i < parts.length - 1; i++) {
       final double from = parts[i], to = parts[i + 1];
@@ -396,14 +461,16 @@ class _Chapters extends SeekArt {
       final double soon = m.f < from
           ? _smooth(1 - (from - m.f) * m.length / 5)
           : 0;
-      final double want = open ? 24 : 5 + soon * 8;
+      final double want = open
+          ? (24 * (0.7 + 0.3 * m.stroke)).clamp(14.0, 26.0)
+          : 5 + (m.fxOn ? soon * 8 : 0);
       final row = _rows[from];
       double height = row?.height ?? 5, speed = row?.speed ?? 0;
-      if (m.still) {
+      if (!m.fxOn) {
         height = want;
         speed = 0;
       } else {
-        _steps(dt, 0.006, (h) {
+        _steps(hdt, 0.006, (h) {
           speed += ((want - height) * 300 - speed * 19) * h;
           height += speed * h;
         });
@@ -416,11 +483,16 @@ class _Chapters extends SeekArt {
   @override
   void paint(Canvas c, double w, SeekMoment m) {
     final List<double> parts = m.ground.parts;
+    final double gap =
+        1.5 +
+        (m.style.thumbStyle == ProgressThumbStyle.native
+            ? 0
+            : math.min(2.0, m.style.thumbGap * 0.2));
     for (int i = 0; i < parts.length - 1; i++) {
       final row = _rows[parts[i]];
       if (row == null) continue;
-      final double l = parts[i] * w + (i > 0 ? 1.5 : 0);
-      final double r = parts[i + 1] * w - (i < parts.length - 2 ? 1.5 : 0);
+      final double l = parts[i] * w + (i > 0 ? gap : 0);
+      final double r = parts[i + 1] * w - (i < parts.length - 2 ? gap : 0);
       final double h = math.max(4, row.height);
       final double k = ((h - 13) / 11).clamp(0.0, 1.0);
       final double x = (m.f * w).clamp(l, r);
@@ -438,7 +510,7 @@ class _Chapters extends SeekArt {
             (3 + m.ground.soft(at / w, 0.002) * 8.5) *
             h /
             24 *
-            (1 + _pulse * 0.1 * _bell((at - x) / 26));
+            (1 + (m.beatOn ? _pulse * 0.1 * m.amp * _bell((at - x) / 26) : 0));
         Path shape(double a, double b) {
           final Path path = _curve(a, b, 1.5, (at) => -amp(at));
           for (double at = b; at > a; at -= 1.5) {
@@ -455,7 +527,7 @@ class _Chapters extends SeekArt {
       if (k < 1 && x > l) {
         c.drawRect(Rect.fromLTRB(l, -h / 2, x, h / 2), _fill(m.color, 1 - k));
       }
-      if (k > 0) {
+      if (k > 0 && m.style.thumbStyle == ProgressThumbStyle.native) {
         _pill(
           c,
           (x - 1.25).clamp(l, math.max(l, r - 2.5)),
@@ -467,6 +539,7 @@ class _Chapters extends SeekArt {
       }
       c.restore();
     }
+    _drawThumbOverride(c, m.f * w, 0, m);
   }
 }
 
@@ -494,11 +567,11 @@ class _Skyline extends SeekArt {
 
   @override
   void step(double dt, SeekMoment m) {
-    if (m.hit > 0) {
+    if (m.hit > 0 && m.beatOn) {
       _flash = 1;
       _seed = (_seed + 1) % 997;
     }
-    _flash *= 1 - _ease(dt, 0.16);
+    _flash = m.beatOn ? _flash * (1 - _ease(dt * m.stepSpeed, 0.16)) : 0;
   }
 
   @override
@@ -512,7 +585,8 @@ class _Skyline extends SeekArt {
       final b = _houses[i];
       final double u = (b.x + b.w / 2) / w;
       final double tall =
-          7 + m.ground.soft(u, 0.012) * 13 * (0.7 + _hash(i + 9) * 0.3);
+          (7 + m.ground.soft(u, 0.012) * 13 * (0.7 + _hash(i + 9) * 0.3)) *
+          math.min(1.08, 0.55 + 0.45 * m.amp);
       final double y = _street - tall, l = b.x + 0.6, wide = b.w - 1.2;
       final double r = l + wide;
       if (b.top == 1) {
@@ -559,8 +633,10 @@ class _Skyline extends SeekArt {
             continue;
           }
           // Each window changes its mind every 5 to 14 seconds.
-          final int turn = (m.time / (5 + _hash(id) * 9) + _hash(id + 3))
-              .floor();
+          final int turn = m.ambOn
+              ? (m.time * m.speedScale / (5 + _hash(id) * 9) + _hash(id + 3))
+                    .floor()
+              : 0;
           final bool home = _hash(id * 1.7 + turn * 13) > 0.3;
           if (_flash > 0.05 && _hash(id + _seed * 17) < 0.22) {
             (home ? popHigh : popLow).add(o);
@@ -591,7 +667,10 @@ class _Skyline extends SeekArt {
     c.save();
     c.clipRect(Rect.fromLTRB(-1, -24, x, 16));
     c.drawPath(city, _fill(m.color, 0.1));
-    c.drawPath(city, _line(m.color, 0.9, 0.8)..strokeCap = StrokeCap.butt);
+    c.drawPath(
+      city,
+      _line(m.color, 0.9 * m.stroke, 0.8)..strokeCap = StrokeCap.butt,
+    );
     c.restore();
     for (final o in masts) {
       _pill(c, o.dx - 0.5, o.dy - 4.5, 1, 5, _fill(SeekMoment.ink, m.dim));
@@ -604,12 +683,16 @@ class _Skyline extends SeekArt {
         _fill(SeekMoment.ink, 0.35 + _flash * 0.65),
       );
     }
-    windows(dark, SeekMoment.ink, 0.1);
+    windows(dark, SeekMoment.ink, m.dim * 0.45);
     windows(off, m.color, 0.16);
     windows(lit, m.color, 0.95);
     final double size = 2.1 + _flash * 0.7;
     windows(popLow, SeekMoment.ink, math.max(0.2, _flash), size);
     windows(popHigh, SeekMoment.ink, 0.9, size);
+    if (_drawThumbOverride(c, x, 0, m) ||
+        m.style.thumbStyle == ProgressThumbStyle.none) {
+      return;
+    }
     _pill(c, x - 1.25, -13, 2.5, 24.5, _fill(SeekMoment.ink));
   }
 }
@@ -621,13 +704,24 @@ class _Zip extends SeekArt {
 
   @override
   void step(double dt, SeekMoment m) {
-    _gape = _mix(_gape, m.playing && !m.still ? m.bass : 0, _ease(dt, 0.07));
-    if (m.hit > 0) {
-      _side = -_side;
-      _speed += _side * (3.5 + m.hit * 3);
+    final double hdt = dt * m.stepSpeed;
+    if (!m.fxOn) {
+      _angle = _speed = _gape = 0;
+      return;
     }
-    final double pull = m.still ? 0 : (m.speed * 2.6).clamp(-1.25, 1.25);
-    _steps(dt, 0.006, (h) {
+    _gape = _mix(
+      _gape,
+      m.ambOn && (m.playing || m.style.freezeWhenPaused) ? m.bass * m.amp : 0,
+      _ease(hdt, 0.07),
+    );
+    if (m.hit > 0 && m.beatOn) {
+      _side = -_side;
+      _speed += _side * (3.5 + m.hit * 3) * m.amp;
+    }
+    final double pull = m.dragOn
+        ? (m.speed * 2.6 * m.amp).clamp(-1.25, 1.25)
+        : 0;
+    _steps(hdt, 0.006, (h) {
       _speed += ((pull - _angle) * 190 - _speed * 5.5) * h;
       _angle = (_angle + _speed * h).clamp(-1.4, 1.4);
     });
@@ -651,21 +745,31 @@ class _Zip extends SeekArt {
                   far *
                   (5.2 +
                       _gape * 2.2 +
-                      math.sin(m.time * 5 - d * 0.09) * _gape * 1.1));
+                      (m.ambOn
+                          ? math.sin(
+                                  m.time * 5 * m.speedScale - d * 0.09 * m.freq,
+                                ) *
+                                _gape *
+                                1.1
+                          : 0)));
       c.save();
       c.translate(at, y);
       c.rotate(-up * open * (1 - open) * 1.3);
       _pill(
         c,
-        -1.35,
+        -1.35 * m.stroke,
         -3.6,
-        2.7,
+        2.7 * m.stroke,
         7.2,
         d < 0
             ? _fill(m.color)
             : _fill(SeekMoment.ink, _mix(0.5, m.dim + 0.04, _smooth(d / 40))),
       );
       c.restore();
+    }
+    if (_drawThumbOverride(c, x, 0, m) ||
+        m.style.thumbStyle == ProgressThumbStyle.none) {
+      return;
     }
     c.drawPath(
       Path()
@@ -703,7 +807,7 @@ class _Slinky extends SeekArt {
   void step(double dt, SeekMoment m) {
     final double moved = (m.f - (_last ?? m.f)) * 340;
     _last = m.f;
-    if (m.still) {
+    if (!m.fxOn) {
       _y.fillRange(0, _n, 0);
       _v.fillRange(0, _n, 0);
       return;
@@ -711,13 +815,16 @@ class _Slinky extends SeekArt {
     for (int i = 1; i < _n - 1; i++) {
       final double u = i / (_n - 1);
       // The coils lag behind the hand.
-      _y[i] -= moved * u * 0.55 * _smooth(u * 1.4);
-      if (m.hit > 0) {
+      if (m.dragOn) _y[i] -= moved * u * 0.55 * _smooth(u * 1.4);
+      if (m.hit > 0 && m.beatOn) {
         _v[i] -=
-            (150 + m.hit * 130) * _bell((_n - 5 - i) / 2.6) * _smooth(m.f * 5);
+            (150 + m.hit * 130) *
+            m.amp *
+            _bell((_n - 5 - i) / 2.6) *
+            _smooth(m.f * 5);
       }
     }
-    _steps(dt, 0.004, (h) {
+    _steps(dt * m.stepSpeed, 0.004, (h) {
       for (int i = 1; i < _n - 1; i++) {
         _a[i] =
             (_y[i - 1] + _y[i + 1] - 2 * _y[i]) * 1500 -
@@ -733,7 +840,11 @@ class _Slinky extends SeekArt {
 
   @override
   void paint(Canvas c, double w, SeekMoment m) {
-    const double left = 5, r = 9.5, wide = 3.4;
+    const double left = 5, wide = 3.4;
+    final double r = (9.5 * math.min(1.12, 0.55 + 0.45 * m.amp)).clamp(
+      5.0,
+      10.5,
+    );
     final double x = _at(m.f, w);
     final double span = math.max(0, x - left - 2), gap = span / (_n - 1);
     final double give = math.min(1, span / 160);
@@ -747,7 +858,14 @@ class _Slinky extends SeekArt {
         ),
       );
     }
-    _pill(c, x + 6, -1.2, w - x - 6, 2.4, _fill(SeekMoment.ink, m.dim));
+    _pill(
+      c,
+      x + 6,
+      -1.2 * m.stroke,
+      w - x - 6,
+      2.4 * m.stroke,
+      _fill(SeekMoment.ink, m.dim),
+    );
     final Path back = Path(), front = Path();
     for (int i = 0; i < _n - 1; i++) {
       for (int k = 0; k <= 16; k++) {
@@ -758,11 +876,15 @@ class _Slinky extends SeekArt {
         if (k >= 8) k == 8 ? back.moveTo(px, py) : back.lineTo(px, py);
       }
     }
-    c.drawPath(back, _line(m.color, 1.5, 0.38));
-    c.drawPath(front, _line(m.color, 2.3, 0.62 + gap * 0.05));
+    c.drawPath(back, _line(m.color, 1.5 * m.stroke, 0.38));
+    c.drawPath(front, _line(m.color, 2.3 * m.stroke, 0.62 + gap * 0.05));
+    if (_drawThumbOverride(c, x, 0, m) ||
+        m.style.thumbStyle == ProgressThumbStyle.none) {
+      return;
+    }
     c.drawOval(
       Rect.fromCenter(center: Offset(x, 0), width: 8, height: (r + 0.6) * 2),
-      _line(SeekMoment.ink, 3),
+      _line(SeekMoment.ink, 3 * math.min(1.3, m.stroke)),
     );
   }
 }
@@ -786,30 +908,41 @@ class _Meadow extends SeekArt {
 
   @override
   void step(double dt, SeekMoment m) {
-    if (m.hit > 0) _gust = 0;
+    final double hdt = dt * m.stepSpeed;
+    if (m.hit > 0 && m.beatOn) _gust = 0;
     final double before = _gust;
-    _gust += dt * 95;
+    _gust += hdt * 95;
     final double p = m.f * (_n - 1);
     final Set<int> flowers = _flowers(m);
     for (int i = 0; i < _n; i++) {
       final double want = i <= p ? 1 : 0;
-      _grown[i] += (want - _grown[i]) * _ease(dt, want > 0 ? 0.22 : 0.12);
+      _grown[i] +=
+          (want - _grown[i]) *
+          (m.fxOn ? _ease(hdt, want > 0 ? 0.22 : 0.12) : 1);
       final double open = flowers.contains(i) && i <= p ? 1 : 0;
-      _bloom[i] += (open - _bloom[i]) * _ease(dt, 0.35);
-      if (m.still) {
+      _bloom[i] += (open - _bloom[i]) * (m.fxOn ? _ease(hdt, 0.35) : 1);
+      if (!m.fxOn) {
         _lean[i] = _v[i] = 0;
         continue;
       }
       final double d = (i - p).abs();
-      final double air =
-          m.alive *
-          (0.2 * math.sin(m.time * 1.15 - i * 0.16) +
-              0.08 * math.sin(m.time * 2.7 + i * 0.5));
-      final double drag = (m.speed * 3).clamp(-1.0, 1.0) * math.exp(-d / 12);
-      if (d >= before && d < _gust) {
-        _v[i] += (i < p ? -1 : 1) * (4 + m.bass * 5) * math.exp(-d / 20);
+      final double air = m.ambOn
+          ? (m.style.freezeWhenPaused ? math.max(m.alive, 0.75) : m.alive) *
+                (0.2 *
+                        math.sin(
+                          m.time * 1.15 * m.speedScale - i * 0.16 * m.freq,
+                        ) +
+                    0.08 * math.sin(m.time * 2.7 * m.speedScale + i * 0.5)) *
+                m.amp
+          : 0;
+      final double drag = m.dragOn
+          ? (m.speed * 3).clamp(-1.0, 1.0) * math.exp(-d / 12)
+          : 0;
+      if (m.beatOn && d >= before && d < _gust) {
+        _v[i] +=
+            (i < p ? -1 : 1) * (4 + m.bass * 5) * m.amp * math.exp(-d / 20);
       }
-      _steps(dt, 0.008, (h) {
+      _steps(hdt, 0.008, (h) {
         _v[i] += ((air - drag - _lean[i]) * 95 - _v[i] * 8) * h;
         _lean[i] += _v[i] * h;
       });
@@ -829,9 +962,14 @@ class _Meadow extends SeekArt {
       final double close = (i - p).abs(), g = _grown[i];
       // Short bars get half the blades.
       if (gap < 3.8 && i.isOdd && !flower && close > 0.5) continue;
-      final double tall = flower
-          ? 23
-          : 7 + m.ground.soft(i / _n, 0.006) * 13 * (0.72 + _hash(i) * 0.28);
+      final double tall =
+          (flower
+              ? 23
+              : 7 +
+                    m.ground.soft(i / _n, 0.006) *
+                        13 *
+                        (0.72 + _hash(i) * 0.28)) *
+          math.min(1.08, 0.55 + 0.45 * m.amp);
       final double h = math.max(
         _mix(3, tall, g),
         19 * _smooth(1 - close / 1.6),
@@ -852,11 +990,11 @@ class _Meadow extends SeekArt {
         ..quadraticBezierTo(x, 11 - h * 0.55, tip.dx, tip.dy);
       if (_bloom[i] > 0.02) heads.add((tip, _bloom[i], lean));
     }
-    c.drawPath(ahead, _line(SeekMoment.ink, 2, m.dim + 0.04));
+    c.drawPath(ahead, _line(SeekMoment.ink, 2 * m.stroke, m.dim + 0.04));
     for (int k = 0; k < 4; k++) {
-      c.drawPath(grown[k], _line(m.color, 2, 0.66 + k * 0.1));
+      c.drawPath(grown[k], _line(m.color, 2 * m.stroke, 0.66 + k * 0.1));
     }
-    c.drawPath(near, _line(SeekMoment.ink, 2.8));
+    c.drawPath(near, _line(SeekMoment.ink, 2.8 * m.stroke));
     for (final (Offset o, double b, double lean) in heads) {
       for (int k = 0; k < 5; k++) {
         final double t = k / 5 * _tau + lean;
@@ -868,5 +1006,6 @@ class _Meadow extends SeekArt {
       }
       c.drawCircle(o, 1.3 * b, _fill(SeekMoment.hole));
     }
+    _drawThumbOverride(c, _at(m.f, w), 0, m);
   }
 }

@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/android/player/close_without_song.dart';
 import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/core/services/orientation_policy.dart';
 import 'package:looper_player/ui/widgets/common/player_scale.dart';
@@ -66,6 +67,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
   bool _delayCompleted = false;
   Timer? _delayTimer;
   Animation<double>? _routeAnimation;
+  CurvedAnimation? _bgFadeAnim;
 
   // True while the route is fading out. Drives only the TickerMode wrappers
   // below, so closing never rebuilds the screen or swaps its background -
@@ -136,7 +138,14 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
     final route = ModalRoute.of(context);
     if (route != null && route.animation != _routeAnimation) {
       _routeAnimation?.removeStatusListener(_onRouteAnimationStatusChanged);
+      _bgFadeAnim?.dispose();
       _routeAnimation = route.animation;
+      _bgFadeAnim = _routeAnimation == null
+          ? null
+          : CurvedAnimation(
+              parent: _routeAnimation!,
+              curve: const Interval(0.0, 0.55, curve: AppCurves.easeOut),
+            );
       _routeAnimation?.addStatusListener(_onRouteAnimationStatusChanged);
     }
   }
@@ -201,6 +210,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
     SystemNavigationBar.setHidden(false);
     SystemNavigationBar.setFullscreen(this, false);
     _routeAnimation?.removeStatusListener(_onRouteAnimationStatusChanged);
+    _bgFadeAnim?.dispose();
     _disableWakelock();
     _prevTapPulse.dispose();
     _nextTapPulse.dispose();
@@ -599,6 +609,9 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
     }
 
     final song = ref.watch(playbackProvider.select((s) => s.currentSong));
+    if (song == null && widget.previewStyle == null) {
+      closePageWithoutSong(context, ref);
+    }
     final isManualScroll = ref.watch(lyricsManualScrollProvider);
     // The re-sync button itself should only appear once the active line has
     // actually scrolled out of view - not on every scroll touch regardless
@@ -932,107 +945,122 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
               // pauses it, instead of swapping in a new one on the first
               // frame of the fade-out.
               Positioned.fill(
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: _exiting,
-                  builder: (context, exiting, child) =>
-                      TickerMode(enabled: !exiting, child: child!),
-                  child: Builder(
-                    builder: (context) {
-                      if (customBg != null) return customBg;
-                      if (!settings.lyricsOwnBackground) {
-                        return nowPlayingBackground(context, ref, song, style);
-                      }
-                      return AnimatedSwitcher(
-                        duration: transitionDuration,
-                        transitionBuilder: frozenFadeTransition,
-                        child: showAmbientBg
-                            // Ambient Color Background: the animated gradient in the
-                            // artwork's colors. One stable key so a song change
-                            // cross-fades colors inside it instead of restarting
-                            // the motion.
-                            ? AnimatedPlayerGradient(
-                                key: const ValueKey('ambient_bg'),
-                                // Theme colors first, cross-faded to the
-                                // artwork's once the delay is over.
-                                artwork: _delayCompleted
-                                    ? artImage(song.artPath!)
-                                    : null,
-                                darkness: lyricsDarkness,
-                                // Still unless Animated Gradient is on.
-                                animate:
-                                    _delayCompleted &&
-                                    settings.animatePlayerGradient,
-                              )
-                            : (showBlurredArtworkBg
-                                  ? RepaintBoundary(
-                                      key: ValueKey(
-                                        'blurred_art_bg_${song.path}',
-                                      ),
-                                      child: Stack(
-                                        children: [
-                                          Positioned.fill(
-                                            child: ImageFiltered(
-                                              imageFilter: ImageFilter.blur(
-                                                sigmaX:
-                                                    settings.lyricsBlurSigma,
-                                                sigmaY:
-                                                    settings.lyricsBlurSigma,
-                                              ),
-                                              child: Image(
-                                                image: ResizeImage(
-                                                  artImage(song.artPath!),
-                                                  width: 100,
-                                                  height: 100,
+                child: () {
+                  final bg = ValueListenableBuilder<bool>(
+                    valueListenable: _exiting,
+                    builder: (context, exiting, child) =>
+                        TickerMode(enabled: !exiting, child: child!),
+                    child: Builder(
+                      builder: (context) {
+                        if (customBg != null) return customBg;
+                        if (!settings.lyricsOwnBackground) {
+                          return nowPlayingBackground(
+                            context,
+                            ref,
+                            song,
+                            style,
+                          );
+                        }
+                        return AnimatedSwitcher(
+                          duration: transitionDuration,
+                          transitionBuilder: frozenFadeTransition,
+                          child: showAmbientBg
+                              // Ambient Color Background: the animated gradient in the
+                              // artwork's colors. One stable key so a song change
+                              // cross-fades colors inside it instead of restarting
+                              // the motion.
+                              ? AnimatedPlayerGradient(
+                                  key: const ValueKey('ambient_bg'),
+                                  // Theme colors first, cross-faded to the
+                                  // artwork's once the delay is over.
+                                  artwork: _delayCompleted
+                                      ? artImage(song.artPath!)
+                                      : null,
+                                  darkness: lyricsDarkness,
+                                  // Still unless Animated Gradient is on.
+                                  animate:
+                                      _delayCompleted &&
+                                      settings.animatePlayerGradient,
+                                )
+                              : (showBlurredArtworkBg
+                                    ? RepaintBoundary(
+                                        key: ValueKey(
+                                          'blurred_art_bg_${song.path}',
+                                        ),
+                                        child: Stack(
+                                          children: [
+                                            Positioned.fill(
+                                              child: ImageFiltered(
+                                                imageFilter: ImageFilter.blur(
+                                                  sigmaX:
+                                                      settings.lyricsBlurSigma,
+                                                  sigmaY:
+                                                      settings.lyricsBlurSigma,
                                                 ),
-                                                fit: BoxFit.cover,
-                                                filterQuality:
-                                                    FilterQuality.low,
-                                                gaplessPlayback: true,
-                                                errorBuilder: (_, _, _) =>
-                                                    const SizedBox.shrink(),
+                                                child: Image(
+                                                  image: ResizeImage(
+                                                    artImage(song.artPath!),
+                                                    width: 100,
+                                                    height: 100,
+                                                  ),
+                                                  fit: BoxFit.cover,
+                                                  filterQuality:
+                                                      FilterQuality.low,
+                                                  gaplessPlayback: true,
+                                                  errorBuilder: (_, _, _) =>
+                                                      const SizedBox.shrink(),
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                          Positioned.fill(
-                                            child: Container(
-                                              color: Colors.black.withValues(
-                                                alpha: lyricsDarkness,
+                                            Positioned.fill(
+                                              child: Container(
+                                                color: Colors.black.withValues(
+                                                  alpha: lyricsDarkness,
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                    )
-                                  : (showAccentGradientBg
-                                        // Same radial accent gradient as the player, with
-                                        // lyricsDarkness as its darkness layer.
-                                        // Moves only when Animated Gradient is
-                                        // on (it used to always animate here).
-                                        ? AnimatedPlayerGradient(
-                                            key: const ValueKey('gradient_bg'),
-                                            darkness: lyricsDarkness,
-                                            animate:
-                                                _delayCompleted &&
-                                                settings.animatePlayerGradient,
-                                          )
-                                        : Container(
-                                            key: ValueKey(
-                                              showCardBg
-                                                  ? 'card_bg'
-                                                  : 'static_bg',
-                                            ),
-                                            color: showCardBg
-                                                ? cardAccentBackgroundColor(
-                                                    settings.accent,
-                                                  )
-                                                : Theme.of(
-                                                    context,
-                                                  ).colorScheme.surface,
-                                          ))),
-                      );
-                    },
-                  ),
-                ),
+                                          ],
+                                        ),
+                                      )
+                                    : (showAccentGradientBg
+                                          // Same radial accent gradient as the player, with
+                                          // lyricsDarkness as its darkness layer.
+                                          // Moves only when Animated Gradient is
+                                          // on (it used to always animate here).
+                                          ? AnimatedPlayerGradient(
+                                              key: const ValueKey(
+                                                'gradient_bg',
+                                              ),
+                                              darkness: lyricsDarkness,
+                                              animate:
+                                                  _delayCompleted &&
+                                                  settings
+                                                      .animatePlayerGradient,
+                                            )
+                                          : Container(
+                                              key: ValueKey(
+                                                showCardBg
+                                                    ? 'card_bg'
+                                                    : 'static_bg',
+                                              ),
+                                              color: showCardBg
+                                                  ? cardAccentBackgroundColor(
+                                                      settings.accent,
+                                                    )
+                                                  : Theme.of(
+                                                      context,
+                                                    ).colorScheme.surface,
+                                            ))),
+                        );
+                      },
+                    ),
+                  );
+                  // Hero-safe: freeze only the background while lyricsRoute fades
+                  // in/out, keeping all Hero widgets live.
+                  final bgFade = _bgFadeAnim;
+                  if (widget.previewStyle != null || bgFade == null) return bg;
+                  return FrozenByAnimations(animations: [bgFade], child: bg);
+                }(),
               ),
               // Foreground Content Layer: Kept outside of AnimatedSwitcher to prevent state/scroll resets
               Theme(
@@ -1154,7 +1182,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                               );
                                               final isPlaying = ref.watch(
                                                 playbackProvider.select(
-                                                  (s) => s.isPlaying,
+                                                  (s) => s.isPlayingHere,
                                                 ),
                                               );
                                               final buffer = ref.watch(
@@ -1234,7 +1262,7 @@ class _AndroidLyricsScreenState extends ConsumerState<AndroidLyricsScreen>
                                             builder: (context, ref, child) {
                                               final isPlaying = ref.watch(
                                                 playbackProvider.select(
-                                                  (s) => s.isPlaying,
+                                                  (s) => s.isPlayingHere,
                                                 ),
                                               );
                                               // Portrait-tuned 80dp buttons, unchanged

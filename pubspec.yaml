@@ -57,6 +57,8 @@ dependencies:
   xml: ^6.6.1
   cached_network_image: ^3.4.1
   image: ^4.3.0
+  # Looper Connect's in-app QR scanner (phones).
+  mobile_scanner: ^7.5.1
   flutter_cache_manager: ^3.4.1
   share_plus: ^13.3.0
   wakelock_plus: ^1.8.0
@@ -93,6 +95,10 @@ dependency_overrides:
   # cargokit's integer parse (see third_party/metadata_god/LOOPER_PATCH.md).
   metadata_god:
     path: third_party/metadata_god
+  # Patched copy: every discovery leaked two D-Bus connections until Linux
+  # refused new ones (see third_party/bonsoir_linux/LOOPER_PATCH.md).
+  bonsoir_linux:
+    path: third_party/bonsoir_linux
   # metadata_god 1.1.0 ships Rust and Dart glue generated with exactly
   # flutter_rust_bridge 2.11.1 and refuses to initialise on any other
   # runtime version. Left to float (its constraint is ^2.11.1) pub picks a

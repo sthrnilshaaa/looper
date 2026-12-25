@@ -1,3 +1,5 @@
+import 'package:looper_player/features/connect/connect_playback_protocol.dart';
+import 'package:looper_player/features/connect/connect_runtime.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -43,6 +45,35 @@ class PagedSongsNotifier extends AsyncNotifier<PagedSongs> {
   Timer? _debounce;
   bool _disposed = false;
   int _page = 0;
+  String? _deviceId;
+  String? get deviceId => _deviceId;
+  int _request = 0;
+  Future<List<Song>>? _deviceMatches;
+
+  Future<List<Song>> _readDeviceSongs(String deviceId) async {
+    final history = ConnectRuntime.instance.history;
+    await history.load();
+    final tracks = history.tracksFor(deviceId);
+    if (tracks.isEmpty) return const [];
+    final trackSet = tracks.toSet();
+    final matches = <String, Song>{};
+    for (final song in await DbService.isar.songs.where().findAll()) {
+      final key = ConnectTrackDescriptor.fromSong(song).trackKey;
+      if (trackSet.contains(key)) matches.putIfAbsent(key, () => song);
+    }
+    return [
+      for (final key in tracks)
+        if (matches[key] case final song?) song,
+    ];
+  }
+
+  Future<void> setDevice(String? deviceId) async {
+    if (kind != PagedQueryKind.history || deviceId == _deviceId) return;
+    _deviceId = deviceId;
+    _deviceMatches = null;
+    _page = 0;
+    await refresh();
+  }
 
   QueryBuilder<Song, Song, QAfterFilterCondition> _filterQuery({
     String? search,
@@ -75,24 +106,42 @@ class PagedSongsNotifier extends AsyncNotifier<PagedSongs> {
 
   /// The current page.
   Future<PagedSongs> _load() async {
+    final deviceId = _deviceId;
+    if (deviceId != null) {
+      final songs = await (_deviceMatches ??= _readDeviceSongs(deviceId));
+      final page = _page
+          .clamp(0, math.max(0, (songs.length - 1) ~/ pageSize))
+          .toInt();
+      return PagedSongs(
+        items: songs.skip(page * pageSize).take(pageSize).toList(),
+        total: songs.length,
+        totalMs: songs.fold(0, (sum, song) => sum + (song.duration ?? 0)),
+        page: page,
+      );
+    }
     final total = await _filterQuery().count();
     final totalMs = (await _filterQuery().durationProperty().findAll())
         .fold<int>(0, (sum, d) => sum + (d ?? 0));
-    _page = _page.clamp(0, math.max(0, (total - 1) ~/ pageSize));
+    final page = _page.clamp(0, math.max(0, (total - 1) ~/ pageSize)).toInt();
     final items = await _sortedQuery()
-        .offset(_page * pageSize)
+        .offset(page * pageSize)
         .limit(pageSize)
         .findAll();
-    return PagedSongs(
-      items: items,
-      total: total,
-      totalMs: totalMs,
-      page: _page,
-    );
+    return PagedSongs(items: items, total: total, totalMs: totalMs, page: page);
   }
 
   @override
   Future<PagedSongs> build() async {
+    if (kind == PagedQueryKind.history) {
+      final history = ConnectRuntime.instance.history;
+      void onHistory() {
+        _deviceMatches = null;
+        if (_deviceId != null && !_disposed) unawaited(refresh());
+      }
+
+      history.addListener(onHistory);
+      ref.onDispose(() => history.removeListener(onHistory));
+    }
     ref.onDispose(() {
       _disposed = true;
       _sub?.cancel();
@@ -100,6 +149,7 @@ class PagedSongsNotifier extends AsyncNotifier<PagedSongs> {
     });
 
     _sub ??= DbService.isar.songs.watchLazy().listen((_) {
+      _deviceMatches = null;
       _debounce?.cancel();
       _debounce = Timer(const Duration(milliseconds: 500), () {
         if (!_disposed) {
@@ -111,11 +161,15 @@ class PagedSongsNotifier extends AsyncNotifier<PagedSongs> {
   }
 
   Future<void> refresh() async {
-    final page = _page;
-    final next = await _load();
-    // A newer page change already replaced this result.
-    if (_disposed || page != _page) return;
-    state = AsyncData(next);
+    final request = ++_request;
+    final result = await AsyncValue.guard(_load);
+    if (_disposed || request != _request) return;
+    if (result case AsyncData(:final value)) {
+      _page = value.page;
+    } else {
+      _deviceMatches = null;
+    }
+    state = result;
   }
 
   Future<void> goToPage(int page) async {
@@ -124,8 +178,11 @@ class PagedSongsNotifier extends AsyncNotifier<PagedSongs> {
   }
 
   /// Every song of the current filter, for the play queue.
-  Future<List<Song>> fetchAll({String? search}) =>
-      _sortedQuery(search: search).findAll();
+  Future<List<Song>> fetchAll({String? search}) async {
+    final id = _deviceId;
+    if (id != null) return _deviceMatches ??= _readDeviceSongs(id);
+    return _sortedQuery(search: search).findAll();
+  }
 }
 
 /// Backwards compatibility provider for [favorites].

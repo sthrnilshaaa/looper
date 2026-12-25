@@ -1,3 +1,4 @@
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -307,7 +308,7 @@ class _TipCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF181818),
+        color: AppColors.sheetCard,
         borderRadius: BorderRadius.circular(22),
       ),
       child: wide
@@ -337,7 +338,7 @@ class _TipList extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFF181818),
+        color: AppColors.sheetCard,
         borderRadius: BorderRadius.circular(22),
       ),
       child: Column(

@@ -109,6 +109,13 @@ extension SettingsVisibility on AppSettings {
   bool showQualityBadgeStyle([String? style]) =>
       showQualityBadge && !_ps(style).isStudio;
 
+  bool showQualityBadgePosition([String? style]) {
+    final player = _ps(style);
+    return showQualityBadge &&
+        (player == PlayerLayoutStyle.vista ||
+            player == PlayerLayoutStyle.immersive);
+  }
+
   // Studio, Vista and Immersive have no one-line lyric.
   bool showPlayerLyricLine([String? style]) => !_ps(style).isStudio;
 

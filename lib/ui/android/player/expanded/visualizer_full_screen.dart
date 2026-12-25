@@ -34,7 +34,16 @@ class VisualizerFullScreenNotifier extends Notifier<VisualizerFullScreen> {
   VisualizerFullScreen build() {
     ref.onDispose(() => _timer?.cancel());
     // Paused, the controls come back and stay.
-    ref.listen(playbackProvider.select((s) => s.isPlaying), (_, _) => wake());
+    ref.listen(
+      playbackProvider.select((s) => s.isPlayingHere),
+      (_, _) => wake(),
+    );
+    ref.listen(playbackProvider.select((s) => s.currentSong == null), (
+      _,
+      gone,
+    ) {
+      if (gone) exit();
+    });
     return VisualizerFullScreen.off;
   }
 
@@ -62,7 +71,7 @@ class VisualizerFullScreenNotifier extends Notifier<VisualizerFullScreen> {
       final bool needsControls = await SystemNavigationBar.isScreenReaderOn();
       // A touch during the question starts a new wait.
       if (!ref.mounted || _timer != waited) return;
-      if (needsControls || !ref.read(playbackProvider).isPlaying) return;
+      if (needsControls || !ref.read(playbackProvider).isPlayingHere) return;
       hide();
     });
   }
@@ -106,11 +115,14 @@ class _VisualizerBackdropState extends ConsumerState<VisualizerBackdrop> {
     super.dispose();
   }
 
-  // Pulling the player down leaves the mode. Only on the way down: without
-  // the slide gesture the progress just stays at 0.
+  // Leave full-screen visualizer only once the player has fully collapsed:
+  // exiting at 0.98 triggered SystemNavigationBar.setFullscreen(false) and
+  // AnimatedSwitcher/HiddenInVisualizer transitions mid-close, causing an
+  // inset jump and briefly running two visualizers at once. Matches
+  // StyledLandscapeLayout._syncFullscreen().
   void _onExpand() {
     final double now = _expand.value;
-    if (now < _lastExpand && now < 0.98) {
+    if (now < _lastExpand && now <= 0.01) {
       ref.read(visualizerFullScreenProvider.notifier).exit();
     }
     _lastExpand = now;
@@ -206,6 +218,7 @@ class _VisualizerBackdropState extends ConsumerState<VisualizerBackdrop> {
               playerStyle: player,
               visualizerStyle: style,
               demo: false,
+              followExpandProgress: true,
               size: box.biggest.shortestSide * 0.74,
             ),
           ),

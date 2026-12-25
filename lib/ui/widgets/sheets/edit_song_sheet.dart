@@ -123,7 +123,6 @@ class _EditSongSheetState extends ConsumerState<EditSongSheet> {
       icon: LucideIcons.edit3,
       title: l10n.editSongInfo,
       initialChildSize: 0.93,
-      minChildSize: 0.5,
       maxChildSize: 0.97,
       isSaving: _isSaving,
       onSave: _save,

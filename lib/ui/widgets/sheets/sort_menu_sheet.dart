@@ -3,9 +3,12 @@ import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
+import 'package:looper_player/core/utils/motion.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
+import 'package:looper_player/ui/android/widgets/premium_section.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:looper_player/core/theme/app_tokens.dart';
@@ -43,15 +46,7 @@ class SortMenuSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final useBlur = ref.watch(
-      settingsProvider.select((s) => s.sheetShouldBlur),
-    );
-
-    Widget sheet = Container(
-      decoration: BoxDecoration(
-        color: useBlur ? Colors.black.withValues(alpha: 0.6) : AppColors.grey08,
-        borderRadius: AppRadius.sheetTop,
-      ),
+    return SheetSurface(
       child: SafeArea(
         top: false,
         child: Column(
@@ -109,9 +104,14 @@ class SortMenuSheet extends ConsumerWidget {
                       _SortMenuRow(
                         item: items[i],
                         onTap: () {
-                          AppHaptics.light();
-                          items[i].onTap();
+                          AppHaptics.selection();
+                          final action = items[i].onTap;
                           Navigator.pop(context);
+                          // Run after the pop frame starts so heavy list re-sorts
+                          // don't stall frame 0 of the sheet close animation.
+                          WidgetsBinding.instance.addPostFrameCallback(
+                            (_) => action(),
+                          );
                         },
                       ),
                     ],
@@ -123,19 +123,6 @@ class SortMenuSheet extends ConsumerWidget {
         ),
       ),
     );
-
-    if (useBlur) {
-      final blurSigma = ref.watch(
-        settingsProvider.select((s) => s.sheetBlurSigma),
-      );
-      sheet = RepaintBoundary(
-        child: ClipRRect(
-          borderRadius: AppRadius.sheetTop,
-          child: SheetBackdropBlur(sigma: blurSigma, child: sheet),
-        ),
-      );
-    }
-    return sheet;
   }
 }
 
@@ -149,45 +136,61 @@ class _SortMenuRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final on = item.selected;
-    return Material(
-      color: Colors.white.withValues(alpha: on ? 0.1 : 0.05),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.ml),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 56,
-          child: Row(
-            children: [
-              const SizedBox(width: AppSpacing.s20),
-              Icon(
-                item.icon,
-                size: 18,
-                color: Colors.white.withValues(alpha: on ? 1 : 0.6),
-              ),
-              const SizedBox(width: AppSpacing.s12),
-              Expanded(
+    final reduced = Motion.reducedOf(context);
+    final duration = reduced ? Duration.zero : AppDurations.short4;
+    return BouncyTap(
+      pressedScale: 0.97,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: duration,
+        curve: AppCurves.inOut,
+        height: 56,
+        decoration: BoxDecoration(
+          color: on ? Colors.white.withValues(alpha: 0.1) : AppColors.sheetCard,
+          borderRadius: BorderRadius.circular(AppRadius.ml),
+        ),
+        child: Row(
+          children: [
+            const SizedBox(width: AppSpacing.s20),
+            Icon(
+              item.icon,
+              size: 18,
+              color: Colors.white.withValues(alpha: on ? 1 : 0.6),
+            ),
+            const SizedBox(width: AppSpacing.s12),
+            Expanded(
+              child: AnimatedDefaultTextStyle(
+                duration: duration,
+                curve: AppCurves.inOut,
+                style: TextStyle(
+                  fontFamily: 'Stack Sans Text',
+                  fontWeight: FontWeight.w500,
+                  fontSize: 14,
+                  letterSpacing: -0.28,
+                  color: Colors.white.withValues(alpha: on ? 1 : 0.8),
+                ),
                 child: Text(
                   item.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'Stack Sans Text',
-                    fontWeight: FontWeight.w500,
-                    fontSize: 14,
-                    letterSpacing: -0.28,
-                    color: Colors.white.withValues(alpha: on ? 1 : 0.8),
-                  ),
                 ),
               ),
-              if (on) ...[
-                const Icon(LucideIcons.check, size: 16, color: Colors.white),
-                const SizedBox(width: AppSpacing.s20),
-              ],
-            ],
-          ),
+            ),
+            AnimatedSwitcher(
+              duration: duration,
+              child: on
+                  ? const Padding(
+                      key: ValueKey('check'),
+                      padding: EdgeInsets.only(right: AppSpacing.s20),
+                      child: Icon(
+                        LucideIcons.check,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const SizedBox.shrink(key: ValueKey('empty')),
+            ),
+          ],
         ),
       ),
     );

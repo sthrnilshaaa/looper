@@ -71,9 +71,12 @@ class VisualizerLevels {
   double _bassTarget = 0;
   double _energyTarget = 0;
   double _voiceTarget = 0;
+  double _leftTarget = 0;
+  double _rightTarget = 0;
   double _singing = 0;
   double _voiceSince = 1;
   double _lastVoiceLevel = 0;
+  double _noteAge = 0;
   double _age = 0;
   double _sectionAge = 0;
   final _Hits _kicks = _Hits(0.24);
@@ -84,6 +87,13 @@ class VisualizerLevels {
 
   double bass = 0;
   double energy = 0;
+
+  /// Stereo RMS levels (post-DSP), `[0, 1]`.
+  double left = 0;
+  double right = 0;
+
+  /// Latest mono oscilloscope waveform snapshot, `[-1, 1]`.
+  final Float32List wave = Float32List(37);
 
   /// `[0, 1]`: jumps on a kick (or a sung phrase when there are no drums),
   /// decays in ~0.25s.
@@ -119,6 +129,10 @@ class VisualizerLevels {
   /// Seconds of motion so far; slows to a stop with [presence].
   double time = 0;
 
+  /// Energy- and beat-driven clock: moves faster in energetic passages and
+  /// kicks, slower in quiet ones.
+  double flow = 0;
+
   /// Feeds one raw spectrum frame (log-spaced bands from [lowHz] to
   /// [highHz], each in `[0, 1]`), [dt] seconds after the previous one.
   void addFrame(
@@ -129,6 +143,9 @@ class VisualizerLevels {
     double voice = 0,
     double voiceLevel = 0,
     int note = 0,
+    double? left,
+    double? right,
+    Float32List? wave,
   }) {
     final int m = input.length;
     final int n = bands.length;
@@ -171,7 +188,8 @@ class VisualizerLevels {
       _before2[i] = first ? v : _before[i];
       _before[i] = v;
       final double at = i / n;
-      if (at < 0.18) _kicks.add(leap);
+      // Bands 0..3 (~40..179 Hz, matching bassMaxHz = 180).
+      if (at < 0.25) _kicks.add(leap);
       if (at >= 0.75 && at < 0.93) _hats.add(leap);
       // About 250 to 3500 Hz: the singer comes forward.
       if (at >= 0.3 && at < 0.75) {
@@ -180,11 +198,26 @@ class VisualizerLevels {
     }
     _primed = true;
     _energyTarget = math.max(sum / n, 0.6 * sum / n + 0.4 * _voiceTarget);
+    _leftTarget = (left ?? _energyTarget).clamp(0.0, 1.0);
+    _rightTarget = (right ?? _energyTarget).clamp(0.0, 1.0);
+    if (wave != null && wave.isNotEmpty) {
+      final int wn = this.wave.length;
+      for (int i = 0; i < wn; i++) {
+        final int idx = (i * (wave.length - 1) / (wn - 1)).round();
+        this.wave[i] = wave[idx].clamp(-1.0, 1.0);
+      }
+    }
     if (sum > 0) {
       tone += (_toneRange.at(weighted / sum / n, dt) - tone) * _k(dt, 0.07);
     }
     loud += (_loudRange.at(sum / n, dt) - loud) * _k(dt, 0.07);
-    if (note > 0) this.note = note;
+    if (note > 0) {
+      this.note = note;
+      _noteAge = 0;
+    } else {
+      _noteAge += dt;
+      if (_noteAge > 0.6) this.note = 0;
+    }
     // A part ends when the sound has moved away from how it usually is, and
     // after 45 s at the latest.
     if ((shift / n > 0.055 * 0.055 && _sectionAge > 12) || _sectionAge > 45) {
@@ -243,6 +276,12 @@ class VisualizerLevels {
       _bassTarget = 0;
       _energyTarget = 0;
       _voiceTarget = 0;
+      _leftTarget = 0;
+      _rightTarget = 0;
+      final double decay = math.exp(-dt / 0.12);
+      for (int i = 0; i < wave.length; i++) {
+        wave[i] *= decay;
+      }
     }
     voice = _ease(voice, _voiceTarget, dt, 0.04, 0.2);
     for (int i = 0; i < bands.length; i++) {
@@ -262,10 +301,13 @@ class VisualizerLevels {
       _energyAttackTau,
       _energyReleaseTau,
     );
+    left = _ease(left, _leftTarget, dt, _bandAttackTau, _bandReleaseTau);
+    right = _ease(right, _rightTarget, dt, _bandAttackTau, _bandReleaseTau);
     beat *= math.exp(-dt / _beatDecayTau);
     presence += ((playing ? 1.0 : 0.0) - presence) * _k(dt, _presenceTau);
     reveal += (1 - reveal) * _k(dt, _revealTau);
     time += dt * presence;
+    flow += dt * presence * (0.45 + 1.35 * energy + 0.6 * beat);
   }
 
   /// The spectrum at [u] in `[0, 1]` (0 = lowest band), interpolated.
@@ -283,7 +325,7 @@ class VisualizerLevels {
   /// the caller can stop ticking.
   bool get settled {
     if (presence >= 0.01 || bass >= 0.005 || energy >= 0.005) return false;
-    if (voice >= 0.005) return false;
+    if (voice >= 0.005 || left >= 0.005 || right >= 0.005) return false;
     if (beat >= 0.005 || reveal < 0.99) return false;
     for (final double b in bands) {
       if (b >= 0.005) return false;
@@ -291,26 +333,49 @@ class VisualizerLevels {
     return true;
   }
 
-  /// Drops everything to rest at once (e.g. when the effect was hidden).
-  /// The adaptive range restarts from the next frame.
+  /// Drops everything to rest at once (e.g. when the effect was hidden or the
+  /// song changed). All adaptive ranges and hit detectors restart cleanly.
   void clear() {
     bands.fillRange(0, bands.length, 0);
     _targets.fillRange(0, _targets.length, 0);
+    _floor.fillRange(0, _floor.length, 0);
+    _peak.fillRange(0, _peak.length, 0);
+    _recent.fillRange(0, _recent.length, 0);
+    _usual.fillRange(0, _usual.length, 0);
+    wave.fillRange(0, wave.length, 0);
     _primed = false;
     _bassTarget = 0;
     _energyTarget = 0;
     _voiceTarget = 0;
+    _leftTarget = 0;
+    _rightTarget = 0;
     _singing = 0;
+    _voiceSince = 1;
+    _lastVoiceLevel = 0;
+    _noteAge = 0;
     _age = 0;
+    _sectionAge = 0;
+    _kicks.reset();
+    _hats.reset();
+    _voiceRange.reset();
+    _toneRange.reset();
+    _loudRange.reset();
     _before.fillRange(0, _before.length, 0);
     _before2.fillRange(0, _before2.length, 0);
     takeEvents();
     voice = 0;
     bass = 0;
     energy = 0;
+    left = 0;
+    right = 0;
     beat = 0;
+    tone = 0;
+    loud = 0;
+    note = 0;
+    section = 0;
     presence = 0;
     reveal = 0;
+    flow = 0;
   }
 
   static double _k(double dt, double tau) => 1 - math.exp(-dt / tau);
@@ -343,6 +408,14 @@ class _Hits {
     _count++;
   }
 
+  void reset() {
+    since = 1;
+    _sum = 0;
+    _count = 0;
+    _top = 0.08;
+    _last = 0;
+  }
+
   /// The strength of a hit in the frame just added, or 0. The jump out of
   /// silence when a song starts says nothing about its drums, so it doesn't
   /// count towards the biggest leap ([learn] false).
@@ -366,6 +439,11 @@ class _Hits {
 class _Range {
   double? _low;
   double? _high;
+
+  void reset() {
+    _low = null;
+    _high = null;
+  }
 
   double at(double v, double dt) {
     final double k = 1 - math.exp(-dt / 9);

@@ -98,6 +98,7 @@ class _PinnedBarState extends State<_PinnedBar> {
   double get _offset => _controller.hasClients ? _controller.offset : 0;
 
   void _onScroll() {
+    if (_titleBottom == null) _scheduleMeasure();
     _update();
     _scheduleMeasure();
   }

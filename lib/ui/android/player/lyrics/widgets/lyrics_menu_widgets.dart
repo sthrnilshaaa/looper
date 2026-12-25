@@ -13,7 +13,7 @@ class _MenuSection extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       padding: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFF181818),
+        color: AppColors.sheetCard,
         borderRadius: BorderRadius.circular(22),
       ),
       child: Material(

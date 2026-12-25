@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
+import 'package:looper_player/core/utils/motion.dart';
+import 'package:looper_player/ui/android/widgets/premium_section.dart';
 
 import 'package:looper_player/core/theme/app_tokens.dart';
 
@@ -232,15 +234,17 @@ class StyleSegmentedChoice<T> extends StatelessWidget {
         children: [
           for (final v in values)
             Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: BouncyTap(
+                pressedScale: 0.96,
                 onTap: () {
                   if (v == selected) return;
-                  AppHaptics.light();
+                  AppHaptics.selection();
                   onSelected(v);
                 },
                 child: AnimatedContainer(
-                  duration: AppDurations.medium1,
+                  duration: Motion.reducedOf(context)
+                      ? Duration.zero
+                      : AppDurations.medium1,
                   curve: AppCurves.inOut,
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.s9),
                   decoration: BoxDecoration(
@@ -248,14 +252,20 @@ class StyleSegmentedChoice<T> extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppRadius.xl),
                   ),
                   alignment: Alignment.center,
-                  child: Text(
-                    label(v),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: AnimatedDefaultTextStyle(
+                    duration: Motion.reducedOf(context)
+                        ? Duration.zero
+                        : AppDurations.medium1,
+                    curve: AppCurves.inOut,
                     style: AppFonts.settingsStyle(
                       color: v == selected ? Colors.black : Colors.white70,
                       fontWeight: FontWeight.w600,
                       fontSize: 13,
+                    ),
+                    child: Text(
+                      label(v),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),

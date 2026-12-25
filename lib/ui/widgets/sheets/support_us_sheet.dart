@@ -38,9 +38,7 @@ Future<void> showSupportUsSheet(
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     barrierColor: Colors.black54,
-    builder: (_) => _SupportUsSheet(
-      schedule: schedule,
-    ),
+    builder: (_) => _SupportUsSheet(schedule: schedule),
   );
   visible.set(false);
 }
@@ -102,10 +100,7 @@ class _SupportUsSheet extends StatelessWidget {
           icon: SvgPicture.asset(
             'assets/icons/app/coffee.svg',
             height: 20,
-            colorFilter: const ColorFilter.mode(
-              Colors.white,
-              BlendMode.srcIn,
-            ),
+            colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
           ),
           label: l10n.supportOnKofi,
           onTap: () => _open(
@@ -116,11 +111,7 @@ class _SupportUsSheet extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.s10),
         _SheetButton(
-          icon: const Icon(
-            Icons.star_rounded,
-            size: 22,
-            color: Colors.white,
-          ),
+          icon: const Icon(Icons.star_rounded, size: 22, color: Colors.white),
           label: l10n.supportSheetStarGithub,
           onTap: () => _open(
             context,
@@ -207,10 +198,7 @@ class _SupportSheetFrame extends StatelessWidget {
         child: SingleChildScrollView(
           child: Stack(
             children: [
-              _MarqueeBand(
-                text: backdrop,
-                height: _bandHeight,
-              ),
+              _MarqueeBand(text: backdrop, height: _bandHeight),
               const Positioned(
                 top: 15,
                 left: 0,

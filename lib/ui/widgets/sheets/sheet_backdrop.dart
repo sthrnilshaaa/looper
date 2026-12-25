@@ -320,9 +320,10 @@ class _FrozenSnapshotState extends State<FrozenSnapshot> {
         _capturing = false;
         if (!mounted || !widget.frozen || _image != null) return;
         final box =
-            _ownKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+            _ownKey.currentContext?.findRenderObject()
+                as RenderRepaintBoundary?;
         if (box == null || !box.hasSize) return;
-        final ratio = MediaQuery.devicePixelRatioOf(context);
+        final ratio = math.min(MediaQuery.devicePixelRatioOf(context), 2.0);
         try {
           _image = box.toImageSync(pixelRatio: ratio);
           _ratio = ratio;

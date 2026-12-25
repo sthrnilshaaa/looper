@@ -109,7 +109,6 @@ class _EditArtistSheetState extends ConsumerState<EditArtistSheet> {
       icon: LucideIcons.mic2,
       title: l10n.editArtistPicture,
       initialChildSize: 0.5,
-      minChildSize: 0.35,
       maxChildSize: 0.8,
       isSaving: _isSaving,
       onSave: _save,

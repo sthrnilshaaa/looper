@@ -26,6 +26,13 @@ class PlaybackState {
   /// Demuxer buffer position ahead of the playhead (for streamed songs).
   final Duration buffer;
   final bool isRemoteControl;
+
+  /// Looper Connect: paused from the notification, so silent here while
+  /// [isPlaying] stays true for the other devices.
+  final bool pausedHere;
+
+  /// What this phone's play buttons show: is there sound for this listener?
+  bool get isPlayingHere => isPlaying && !pausedHere;
   final Uint8List? remoteArtworkBytes;
   final String? remoteTrackKey;
 
@@ -66,6 +73,7 @@ class PlaybackState {
     this.isBuffering = false,
     this.buffer = Duration.zero,
     this.isRemoteControl = false,
+    this.pausedHere = false,
     this.remoteArtworkBytes,
     this.remoteTrackKey,
   });
@@ -91,6 +99,7 @@ class PlaybackState {
     bool? isBuffering,
     Duration? buffer,
     bool? isRemoteControl,
+    bool? pausedHere,
     Object? remoteArtworkBytes = _sentinel,
     Object? remoteTrackKey = _sentinel,
   }) {
@@ -127,6 +136,7 @@ class PlaybackState {
       isBuffering: isBuffering ?? this.isBuffering,
       buffer: buffer ?? this.buffer,
       isRemoteControl: isRemoteControl ?? this.isRemoteControl,
+      pausedHere: pausedHere ?? this.pausedHere,
       remoteArtworkBytes: remoteArtworkBytes == _sentinel
           ? this.remoteArtworkBytes
           : remoteArtworkBytes as Uint8List?,

@@ -1,7 +1,7 @@
 part of 'quality_details_sheet.dart';
 
 // Stream Info sheet pieces, measured off Figma "iPhone 17 - 668".
-const Color _cardColor = AppColors.white10; // #1A1A1A over the black sheet
+const Color _cardColor = AppColors.sheetCard;
 const BorderRadius _cardRadius = BorderRadius.all(
   Radius.circular(AppRadius.md),
 );

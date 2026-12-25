@@ -554,7 +554,7 @@ class _M3WavySeekRowState extends ConsumerState<M3WavySeekRow>
   @override
   Widget build(BuildContext context) {
     final s = widget.scale;
-    final isPlaying = ref.watch(playbackProvider.select((p) => p.isPlaying));
+    final isPlaying = ref.watch(playbackProvider.select((p) => p.isPlayingHere));
     final position = ref.watch(playbackProvider.select((p) => p.position));
     final duration = ref.watch(playbackProvider.select((p) => p.duration));
     final reduced = Motion.reducedOf(context);
@@ -802,7 +802,7 @@ class _M3GappedSeekRowState extends ConsumerState<M3GappedSeekRow>
     final Widget track = pbStyle.hasCustomDesign ? StyledSeekTrack(
       design: pbStyle.design,
       fraction: f,
-      isPlaying: ref.watch(playbackProvider.select((p) => p.isPlaying)),
+      isPlaying: ref.watch(playbackProvider.select((p) => p.isPlayingHere)),
       activeColor: widget.activeColor,
       inactiveOpacity: pbStyle.inactiveOpacity,
       height: widget.thumbHeight * s,

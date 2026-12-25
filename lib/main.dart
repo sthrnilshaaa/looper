@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/widgets/common/notice_messenger.dart';
 import 'package:looper_player/core/providers/navigation_provider.dart';
 import 'package:looper_player/core/utils/activity_log.dart';
 import 'package:looper_player/core/services/orientation_policy.dart';
@@ -5,6 +6,7 @@ import 'package:looper_player/features/settings/domain/app_defaults.dart';
 import 'package:looper_player/core/services/memory_manager.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -43,12 +45,14 @@ import 'core/utils/ui_utils.dart';
 
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/features/connect/connect_runtime.dart';
+import 'package:looper_player/features/connect/connect_link.dart';
+import 'package:looper_player/features/connect/connect_profile.dart';
 
 final dbInitializerProvider = FutureProvider<void>((ref) async {
   LoggerHelper.write('dbInitializerProvider: Initializing db and settings...');
   await DbService.init();
   await ref.read(settingsProvider.notifier).initialization;
-  await ConnectRuntime.instance.restoreIfEnabled();
+  ConnectLinkHandler.start(rootNavigatorKey);
   LoggerHelper.write('dbInitializerProvider: Initialization finished.');
 });
 
@@ -58,10 +62,33 @@ void main(List<String> args) async {
   // logs). Measurement only - it changes no ordering.
   final startup = Stopwatch()..start();
   final stageMs = <String, int>{};
-  Future<void> timed(String stage, Future<void> work) async {
+  // [limit]: how long the first frame may wait for this stage. One that hangs
+  // (a window manager or sound system that never answers) would otherwise
+  // leave an empty window forever; it goes on in the background instead.
+  Future<void> timed(
+    String stage,
+    Future<void> work, {
+    Duration? limit,
+    void Function()? onLimit,
+  }) async {
     final began = startup.elapsedMilliseconds;
     try {
-      await work;
+      await (limit == null
+          ? work
+          // `then` makes it a real Future<void>: on a Future<AppSettings> the
+          // handler below fails its type check at run time and nothing starts.
+          : work
+                .then<void>((_) {})
+                .timeout(
+                  limit,
+                  onTimeout: () {
+                    LoggerHelper.write(
+                      'Startup: "$stage" not done after ${limit.inSeconds}s, '
+                      'going on without it',
+                    );
+                    onLimit?.call();
+                  },
+                ));
     } finally {
       stageMs[stage] = startup.elapsedMilliseconds - began;
     }
@@ -113,7 +140,14 @@ void main(List<String> args) async {
       })
       .catchError((e, s) {});
 
-  final String? initialFile = args.isNotEmpty ? args.first : null;
+  final String? initialArg = args.isNotEmpty ? args.first : null;
+  final String? initialConnectLink =
+      initialArg != null &&
+          (initialArg.startsWith('looper://connect') ||
+              initialArg.startsWith('https://looper-player.web.app/'))
+      ? initialArg
+      : null;
+  final String? initialFile = initialConnectLink == null ? initialArg : null;
 
   // Initialize desktop/window setups in parallel
   final Future<void> desktopInit = () async {
@@ -205,19 +239,29 @@ void main(List<String> args) async {
   }();
 
   // Preload local JSON cache in parallel for instant, stable startup views
-  final Future<void> storeInit = LocalJsonStore.init(['playback_session'])
-      .catchError((e, s) {
+  final Future<void> storeInit =
+      LocalJsonStore.init([
+        'playback_session',
+        'jelly_player',
+        'quality_badge_spot',
+      ]).catchError((e, s) {
         LoggerHelper.write('LocalJsonStore init error', e, s);
       });
 
   // Wait for all boot-up stages concurrently
   await Future.wait([
-    timed('logs', logsInit),
-    timed('window', desktopInit),
-    timed('db', dbInit),
-    timed('plugins', nativePluginsInit),
-    timed('permissions', permissionCheck),
-    timed('store', storeInit),
+    timed('logs', logsInit, limit: const Duration(seconds: 5)),
+    timed('window', desktopInit, limit: const Duration(seconds: 5)),
+    timed(
+      'db',
+      dbInit,
+      limit: const Duration(seconds: 30),
+      onLimit: () =>
+          bootError ??= TimeoutException('The library database did not open.'),
+    ),
+    timed('plugins', nativePluginsInit, limit: const Duration(seconds: 10)),
+    timed('permissions', permissionCheck, limit: const Duration(seconds: 5)),
+    timed('store', storeInit, limit: const Duration(seconds: 5)),
     if (AppAmbitReporter.mustStartBeforeUi) reporterInit,
   ]);
   if (bootError == null) {
@@ -229,6 +273,7 @@ void main(List<String> args) async {
         LoggerHelper.write('Main startup: Failed to preload settings', e, s);
         return AppSettings();
       }),
+      limit: const Duration(seconds: 15),
     );
   }
   final beforeRunApp = startup.elapsedMilliseconds;
@@ -250,6 +295,13 @@ void main(List<String> args) async {
 
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     final firstFrame = startup.elapsedMilliseconds;
+    if (bootError == null) {
+      ConnectLinkHandler.start(rootNavigatorKey);
+      if (initialConnectLink != null) {
+        ConnectLinkHandler.open(initialConnectLink);
+      }
+      unawaited(ConnectRuntime.instance.restoreIfEnabled());
+    }
     // Wait for the reporter so its own time is in the line too.
     await reporterInit;
     LoggerHelper.write(
@@ -294,6 +346,23 @@ class MyApp extends ConsumerWidget {
             brightness: Brightness.dark,
           );
 
+    // What paired Looper Connect devices show for this user: the Account
+    // name, photo and avatar style (in the theme color when dynamic).
+    if (settings != null) {
+      final accent = colorScheme.primary.toARGB32();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(
+          ConnectProfiles.instance.setLocal(
+            name: settings.userName,
+            avatar: settings.selectedAvatarAsset,
+            avatarDynamicColor: settings.avatarDynamicColor,
+            accentArgb: accent,
+            photoPath: settings.userPhotoPath,
+          ),
+        );
+      });
+    }
+
     final bool useNewFont = settings?.useNewFont ?? false;
     final String customFontFamily = settings?.customFontFamily ?? '';
     final int customFontWeightDelta = settings?.customFontWeightDelta ?? 0;
@@ -326,7 +395,7 @@ class MyApp extends ConsumerWidget {
           ActivityNavObserver('root'),
           SheetBackdrop.observer,
         ],
-        scaffoldMessengerKey: scaffoldMessengerKey,
+        navigatorKey: rootNavigatorKey,
         debugShowCheckedModeBanner: false,
         title: 'Looper Player',
         color: Colors.transparent,
@@ -374,9 +443,12 @@ class MyApp extends ConsumerWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context, child) => DesktopUiScale(
-          scale: settings?.desktopUiScale ?? 1.0,
-          child: child!,
+        builder: (context, child) => NoticeMessenger(
+          key: scaffoldMessengerKey,
+          child: DesktopUiScale(
+            scale: settings?.desktopUiScale ?? 1.0,
+            child: child!,
+          ),
         ),
         home: SheetBackdrop(child: buildHome()),
       );

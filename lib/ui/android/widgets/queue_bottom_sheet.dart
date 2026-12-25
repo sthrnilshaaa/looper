@@ -84,7 +84,7 @@ class _QueueBottomSheetState extends ConsumerState<QueueBottomSheet>
     final currentSong = ref.watch(
       playbackProvider.select((s) => s.currentSong),
     );
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
     final settings = ref.watch(settingsProvider);
     final accentColor = settings.accent;
     final l10n = AppLocalizations.of(context)!;

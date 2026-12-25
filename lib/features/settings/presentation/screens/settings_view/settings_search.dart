@@ -354,6 +354,20 @@ extension _SettingsSearch on _SettingsViewState {
         category: '${l10n.nowPlaying} · ${l10n.sectionPlayer}',
         widget: const ShowQualityBadgeTile(),
       ),
+      if (settings.showQualityBadgePosition())
+        SettingsSearchItem(
+          title: l10n.resetBadgePosition,
+          subtitle: l10n.resetBadgePositionDesc,
+          category: l10n.nowPlaying,
+          widget: const ResetBadgePositionTile(),
+        ),
+      if (settings.enableSlideGesture)
+        SettingsSearchItem(
+          title: l10n.jellyPlayer,
+          subtitle: l10n.jellyPlayerDesc,
+          category: l10n.nowPlaying,
+          widget: const JellyPlayerTile(),
+        ),
       if (settings.showQualityBadgeStyle())
         SettingsSearchItem(
           title: l10n.qualityBadgeStyle,

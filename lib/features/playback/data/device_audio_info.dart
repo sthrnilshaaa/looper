@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:looper_player/core/utils/logger_helper.dart';
 
 /// The kind of output device music is (most likely) playing through.
 enum OutputDeviceKind { speaker, wired, bluetooth, usb, hdmi, hearingAid, dock }
@@ -126,6 +127,15 @@ class DeviceAudioInfo {
       return info;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Opens Android's own "play on" picker (phone speaker, buds, ...).
+  static Future<void> showOutputPicker() async {
+    try {
+      await _channel.invokeMethod<void>('showOutputPicker');
+    } catch (error) {
+      LoggerHelper.write('Could not open the audio output picker', error);
     }
   }
 }

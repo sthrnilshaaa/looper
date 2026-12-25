@@ -6,6 +6,8 @@ class AppFonts {
   static String activeFontFamily = dmSans;
   static const String stackSansText = 'Stack Sans Text';
 
+  static const String stackSansHeadline = 'Stack Sans Headline';
+
   static const String jost = 'Jost';
 
   // Lyrics fonts (excluded from main font change)
@@ -29,7 +31,8 @@ class AppFonts {
   static List<String> scriptFallbackFor(String? family) => switch (family) {
     googleSans => const [],
     poppins => const [googleSans],
-    stackSansText => const [notoSansDevanagari, googleSans],
+    stackSansText ||
+    stackSansHeadline => const [notoSansDevanagari, googleSans],
     jost || 'DM Sans' || sora || plusJakartaSans => const [poppins, googleSans],
     _ => const [googleSans],
   };

@@ -12,7 +12,6 @@ import 'package:looper_player/features/playback/presentation/providers/playback/
 import 'package:looper_player/ui/widgets/player/artwork_visualizer/artwork_visualizer.dart';
 import 'package:looper_player/ui/widgets/player/artwork_visualizer/visualizer_analyzer.dart';
 import 'package:looper_player/ui/widgets/player/artwork_visualizer/visualizer_levels.dart';
-import 'package:looper_player/ui/widgets/player/player_spectrum.dart';
 
 /// The beat of what's heard right now, for the seek bars: the artwork
 /// visualizer's analysis and timing ([ArtworkVisualizer.heardAfter]) without
@@ -38,12 +37,9 @@ class SongPulse {
   bool get waiting => _pending.isNotEmpty;
 
   Player? _player;
-  StreamSubscription<PcmFrame>? _sub;
-  VisualizerAnalyzer? _analyzer;
+  VisualizerAudioSubscription? _sub;
   final Queue<VisualizerFrame> _pending = Queue();
-  final Stopwatch _clock = Stopwatch()..start();
-  Duration? _clockGap;
-  Duration? _lastFed;
+  Duration? _lastFrameAt;
   int _section = 0;
   double _demoTime = 0;
 
@@ -53,22 +49,26 @@ class SongPulse {
     _sub?.cancel();
     _sub = null;
     _pending.clear();
+    _lastFrameAt = null;
     _player = player;
     if (player == null) return;
-    PlayerSpectrum.ensureConfigured(player);
-    _sub = player.stream.pcm.listen(_onPcm);
+    _sub = VisualizerAudioFeed.of(
+      player,
+      ArtworkVisualizer.analysis,
+    ).subscribe(wantsVoice: false, onFrame: _onFrame);
   }
 
-  void _onPcm(PcmFrame pcm) {
-    final Duration gap = _clock.elapsed - pcm.timestamp;
-    final Duration? known = _clockGap;
-    _clockGap = known == null || gap < known ? gap : known;
-    _pending.addAll(
-      (_analyzer ??= VisualizerAnalyzer(
-        ArtworkVisualizer.analysis,
-        hearsVoice: false,
-      )).process(pcm),
-    );
+  /// Drops buffered state when the active track changes on the same player.
+  void reset() {
+    _pending.clear();
+    _lastFrameAt = null;
+    _section = 0;
+    levels.clear();
+    _sub?.feed.reset();
+  }
+
+  void _onFrame(VisualizerFrame frame) {
+    _pending.add(frame);
     while (_pending.length > 40) {
       _pending.removeFirst();
     }
@@ -81,20 +81,24 @@ class SongPulse {
       _advanceDemo(dt, playing: playing);
       return;
     }
-    final Duration now = _clock.elapsed;
-    final Duration out =
-        now - (_clockGap ?? Duration.zero) - ArtworkVisualizer.heardAfter;
-    while (_pending.isNotEmpty && _pending.first.at <= out) {
-      final VisualizerFrame f = _pending.removeFirst();
-      final Duration? last = _lastFed;
-      _lastFed = now;
-      levels.addFrame(
-        f.bands,
-        f.lowHz,
-        f.highHz,
-        dt: last == null
-            ? 0.05
-            : ((now - last).inMicroseconds / 1e6).clamp(0.01, 0.2),
+    final sub = _sub;
+    if (sub != null) {
+      final feed = sub.feed;
+      _lastFrameAt = VisualizerAudioFeed.releaseDue(
+        _pending,
+        feed.elapsed,
+        feed.clockGap,
+        ArtworkVisualizer.heardAfter,
+        _lastFrameAt,
+        (f, fdt) => levels.addFrame(
+          f.bands,
+          f.lowHz,
+          f.highHz,
+          dt: fdt,
+          left: f.left,
+          right: f.right,
+          wave: f.wave,
+        ),
       );
     }
     levels.step(dt, playing: playing);
@@ -187,6 +191,8 @@ class _BeatBuilderState extends ConsumerState<BeatBuilder>
     super.dispose();
   }
 
+  String? _lastSongId;
+
   @override
   Widget build(BuildContext context) {
     final bool on =
@@ -197,10 +203,16 @@ class _BeatBuilderState extends ConsumerState<BeatBuilder>
         on &&
         (widget.demo
             ? widget.demoPlaying
-            : ref.watch(playbackProvider.select((p) => p.isPlaying)));
+            : ref.watch(playbackProvider.select((p) => p.isPlayingHere)));
     if (!widget.demo) {
-      // Crossfades swap players: look again with each song.
-      ref.watch(playbackProvider.select((p) => p.currentSong?.id));
+      // Crossfades swap players and track switches need a clean reset.
+      final String? songId = ref.watch(
+        playbackProvider.select((p) => p.currentSong?.id.toString()),
+      );
+      if (songId != _lastSongId) {
+        _lastSongId = songId;
+        _pulse.reset();
+      }
       _pulse.listen(_playing ? playerOf(ref) : null);
     }
     if (widget.demo) _run();

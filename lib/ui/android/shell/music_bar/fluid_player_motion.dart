@@ -228,27 +228,21 @@ abstract final class FluidBarBlur {
   static double backgroundOpacity(double p) => _t(p);
 }
 
-/// Soft spring for every open: the sheet glides up and lands with no visible
-/// carry past the top on a tap. A hard flick can still lift it a little,
-/// which the rubber band caps.
+/// Critically damped spring for every open: glides up and lands dead at the
+/// top with no overshoot bounce (underdamped springs looked like a jump-back
+/// whenever a frame stalled near landing). A hard flick still carries
+/// smoothly through the rubber-band cushion.
 final SpringDescription fluidPlayerOpenBounceSpring =
-    SpringDescription.withDampingRatio(mass: 1.0, stiffness: 200.0, ratio: 0.9);
+    SpringDescription.withDampingRatio(mass: 1.0, stiffness: 200.0, ratio: 1.0);
 
-/// Tap on the mini bar to open: the same glide, a touch more damped.
+/// Tap on the mini bar to open: the same critically damped glide.
 final SpringDescription fluidPlayerTapOpenSpring =
-    SpringDescription.withDampingRatio(
-      mass: 1.0,
-      stiffness: 200.0,
-      ratio: 0.94,
-    );
+    SpringDescription.withDampingRatio(mass: 1.0, stiffness: 200.0, ratio: 1.0);
 
-/// Minimizing: glides back down into the mini bar's resting spot.
+/// Minimizing: glides straight back into the mini bar's resting spot without
+/// bouncing back up.
 final SpringDescription fluidPlayerCloseBounceSpring =
-    SpringDescription.withDampingRatio(
-      mass: 1.0,
-      stiffness: 220.0,
-      ratio: 0.92,
-    );
+    SpringDescription.withDampingRatio(mass: 1.0, stiffness: 220.0, ratio: 1.0);
 
 /// Critically damped settle (no bounce): releases from inside a stretch,
 /// catches let go without a drag, and reduced motion. Started with the

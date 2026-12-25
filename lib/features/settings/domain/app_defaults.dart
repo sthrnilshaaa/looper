@@ -57,9 +57,9 @@ abstract final class AppDefaults {
   /// Default bottom navigation bar items order (Android).
   static const List<String> defaultNavTabsOrder = [
     'home',
-    'search',
     'songs',
     'library',
+    'search',
   ];
 
   static const bool swipeToSwitchTabs = false;
@@ -275,6 +275,11 @@ abstract final class AppDefaults {
   // SECTION 7: QUALITY BADGE DEFAULTS
   // ===========================================================================
   static const bool showQualityBadge = true;
+  static const bool progressEffectsOn = true;
+  static const bool progressBeatFx = true;
+  static const bool progressDragFx = true;
+  static const bool progressAmbientFx = true;
+
   static const int qualityBadgeLook = 0; // pill
   static const int qualityBadgeIcon = 4; // headphones
   static const int qualityBadgeColors = 0; // white

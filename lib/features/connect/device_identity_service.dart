@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/services.dart';
 import 'package:looper_player/core/services/storage/local_json_store.dart';
 
 class DeviceIdentity {
@@ -83,6 +84,11 @@ class DeviceIdentityService {
             base64Encode(xPublic.bytes) != stored['x25519PublicKey']) {
           throw const FormatException('Identity key pair does not match');
         }
+        final name = await _androidName();
+        if (name != null && name != stored['name']) {
+          stored['name'] = name;
+          await LocalJsonStore.write(_storageKey, stored);
+        }
         _stored = stored;
         _identity = _identityFrom(stored);
         return _identity!;
@@ -108,9 +114,11 @@ class DeviceIdentityService {
       'linux' => 'Linux',
       _ => operatingSystem,
     };
-    final name = hostname.isEmpty || hostname.toLowerCase() == 'localhost'
-        ? 'Looper on $platform'
-        : hostname;
+    final name =
+        await _androidName() ??
+        (hostname.isEmpty || hostname.toLowerCase() == 'localhost'
+            ? 'Looper on $platform'
+            : hostname);
     final next = <String, dynamic>{
       'deviceId': _uuidV4(),
       'name': name,
@@ -124,6 +132,23 @@ class DeviceIdentityService {
     _stored = next;
     _identity = _identityFrom(next);
     return _identity!;
+  }
+
+  /// Android's hostname is always "localhost", which named every phone
+  /// "Looper on Android". Null elsewhere, or when Android doesn't answer.
+  static Future<String?> _androidName() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      final name = await const MethodChannel(
+        'com.looper.player/connect_network',
+      ).invokeMethod<String>('deviceName');
+      final trimmed = name?.trim() ?? '';
+      if (trimmed.isEmpty) return null;
+      // Pairing refuses names over 100 letters.
+      return trimmed.length > 60 ? trimmed.substring(0, 60) : trimmed;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<List<int>> sign(List<int> message) async {

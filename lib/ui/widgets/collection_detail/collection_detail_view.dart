@@ -462,14 +462,14 @@ class CollectionDetailView extends ConsumerWidget {
             // stretching the song list edge-to-edge across the whole window.
             return CollectionScrollToEnd(
               bottomPadding: activeSong != null ? 100 : 16,
-              builder: (controller) => isLandscape
-                  ? Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 700),
-                        child: buildScrollView(controller),
-                      ),
-                    )
-                  : buildScrollView(controller),
+              builder: (controller) => Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: isLandscape ? 700 : double.infinity,
+                  ),
+                  child: buildScrollView(controller),
+                ),
+              ),
             );
           },
         ),

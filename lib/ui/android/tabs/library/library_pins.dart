@@ -117,10 +117,7 @@ void _showCustomizeLibrary(BuildContext context) {
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF141414),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
+    backgroundColor: Colors.transparent,
     builder: (_) => const _CustomizeLibrarySheet(),
   );
 }
@@ -202,61 +199,86 @@ class _CustomizeLibrarySheet extends ConsumerWidget {
       ),
     );
 
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.7,
-      maxChildSize: 0.92,
-      builder: (context, controller) => CustomScrollView(
-        controller: controller,
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-              child: Text(
-                l10n.customizeLibrary,
-                style: AppFonts.jostStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                ),
+    return SnapSheet(
+      size: 0.7,
+      expandedSize: 0.92,
+      builder: (controller, _) => SheetSurface(
+        child: Column(
+          children: [
+            const SizedBox(height: AppSpacing.s15),
+            const SheetDragHandle(),
+            Expanded(
+              child: CustomScrollView(
+                controller: controller,
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.s20,
+                        AppSpacing.s20,
+                        AppSpacing.s20,
+                        AppSpacing.s4,
+                      ),
+                      child: Text(
+                        l10n.customizeLibrary,
+                        style: AppFonts.jostStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s20,
+                      ),
+                      child: Text(
+                        l10n.customizeLibraryDesc,
+                        style: AppFonts.jostStyle(
+                          color: Colors.white54,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (pins.isNotEmpty) ...[
+                    SliverToBoxAdapter(child: header(l10n.pinned)),
+                    SliverReorderableList(
+                      proxyDecorator: reorderLift,
+                      itemCount: pins.length,
+                      onReorderStart: (_) => AppHaptics.selection(),
+                      onReorderEnd: (_) => AppHaptics.light(),
+                      itemBuilder: (context, i) => Material(
+                        key: ValueKey(pins[i]),
+                        color: Colors.transparent,
+                        child: row(pins[i], pinned: true, index: i),
+                      ),
+                      onReorder: (from, to) {
+                        final next = List<String>.from(pins);
+                        if (to > from) to--;
+                        next.insert(to, next.removeAt(from));
+                        notifier.updateLibraryPins(next);
+                      },
+                    ),
+                  ],
+                  if (unpinned.isNotEmpty) ...[
+                    SliverToBoxAdapter(child: header(l10n.pinToLibrary)),
+                    SliverList.list(
+                      children: [
+                        for (final key in unpinned) row(key, pinned: false),
+                      ],
+                    ),
+                  ],
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: AppSpacing.s32),
+                  ),
+                ],
               ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Text(
-                l10n.customizeLibraryDesc,
-                style: AppFonts.jostStyle(color: Colors.white54, fontSize: 13),
-              ),
-            ),
-          ),
-          if (pins.isNotEmpty) ...[
-            SliverToBoxAdapter(child: header(l10n.pinned)),
-            SliverReorderableList(
-              proxyDecorator: reorderLift,
-              itemCount: pins.length,
-              itemBuilder: (context, i) => Material(
-                key: ValueKey(pins[i]),
-                color: Colors.transparent,
-                child: row(pins[i], pinned: true, index: i),
-              ),
-              onReorder: (from, to) {
-                final next = List<String>.from(pins);
-                if (to > from) to--;
-                next.insert(to, next.removeAt(from));
-                notifier.updateLibraryPins(next);
-              },
             ),
           ],
-          if (unpinned.isNotEmpty) ...[
-            SliverToBoxAdapter(child: header(l10n.pinToLibrary)),
-            SliverList.list(
-              children: [for (final key in unpinned) row(key, pinned: false)],
-            ),
-          ],
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
-        ],
+        ),
       ),
     );
   }

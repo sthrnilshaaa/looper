@@ -3,15 +3,30 @@ import 'dart:io';
 
 import 'package:bonsoir/bonsoir.dart';
 import 'package:flutter/services.dart';
+import 'package:looper_player/core/utils/l10n.dart';
 
 import 'connect_peer.dart';
 import 'device_identity_service.dart';
+
+/// Android 17+ refuses LAN traffic until the user allows local network access.
+class ConnectLocalNetworkDenied implements Exception {
+  const ConnectLocalNetworkDenied();
+
+  static String get message => currentL10n().connectLocalNetworkDenied;
+
+  @override
+  String toString() => message;
+}
 
 class ConnectDiscoveryService {
   ConnectDiscoveryService._();
 
   static final ConnectDiscoveryService instance = ConnectDiscoveryService._();
   static const serviceType = '_looper-connect._tcp';
+
+  /// How long a screen searches before it stops by itself: scanning keeps
+  /// the Wi-Fi radio awake, and nearby devices answer within seconds.
+  static const screenScanTime = Duration(seconds: 30);
   static const _multicastChannel = MethodChannel(
     'com.looper.player/connect_network',
   );
@@ -21,10 +36,30 @@ class ConnectDiscoveryService {
   StreamSubscription<BonsoirDiscoveryEvent>? _discoverySubscription;
   final StreamController<ConnectPeer> _peerEvents =
       StreamController<ConnectPeer>.broadcast();
+  final Map<String, ConnectPeer> _recentPeers = {};
   void Function(ConnectPeer peer)? _onPeerFound;
   bool _multicastLockHeld = false;
+  int _discoveryHolders = 0;
 
   Stream<ConnectPeer> get peers => _peerEvents.stream;
+  List<ConnectPeer> get discoveredPeers =>
+      _recentPeers.values.toList(growable: false);
+
+  /// Whether Android lets us use the local network. Only [prompt] shows the
+  /// system dialog.
+  Future<bool> localNetworkAllowed({required bool prompt}) async {
+    if (!Platform.isAndroid) return true;
+    try {
+      return await _multicastChannel.invokeMethod<bool>(
+            prompt
+                ? 'requestLocalNetworkPermission'
+                : 'hasLocalNetworkPermission',
+          ) ??
+          false;
+    } on MissingPluginException {
+      return true; // No Activity attached; starting reports any real failure.
+    }
+  }
 
   Future<void> startAdvertising({
     required DeviceIdentity identity,
@@ -58,8 +93,15 @@ class ConnectDiscoveryService {
   Future<void> startDiscovery({
     required void Function(ConnectPeer peer) onPeerFound,
   }) async {
-    if (_discovery != null) return;
+    _discoveryHolders++;
     _onPeerFound = onPeerFound;
+    if (_discovery != null) {
+      // Replay already-discovered peers so new listeners update immediately.
+      for (final peer in _recentPeers.values.toList()) {
+        onPeerFound(peer);
+      }
+      return;
+    }
     if (Platform.isAndroid) {
       try {
         await _multicastChannel.invokeMethod<void>('acquireMulticastLock');
@@ -71,13 +113,17 @@ class ConnectDiscoveryService {
       }
     }
 
+    BonsoirDiscovery? starting;
     try {
-      final discovery = BonsoirDiscovery(type: serviceType);
+      final discovery = starting = BonsoirDiscovery(type: serviceType);
       await discovery.initialize();
       _discoverySubscription = discovery.eventStream?.listen((event) {
         if (event is BonsoirDiscoveryServiceFoundEvent) {
           final service = event.service;
-          unawaited(service.resolve(discovery.serviceResolver));
+          unawaited(
+            // Discovery may stop while this is on its way.
+            service.resolve(discovery.serviceResolver).catchError((Object _) {}),
+          );
         } else if (event is BonsoirDiscoveryServiceResolvedEvent) {
           _publishService(event.service);
         } else if (event is BonsoirDiscoveryServiceUpdatedEvent) {
@@ -90,6 +136,12 @@ class ConnectDiscoveryService {
       await discovery.start();
       _discovery = discovery;
     } catch (_) {
+      _discoveryHolders = (_discoveryHolders - 1).clamp(0, 1 << 30).toInt();
+      await _discoverySubscription?.cancel();
+      _discoverySubscription = null;
+      try {
+        await starting?.stop();
+      } catch (_) {}
       await _releaseMulticastLock();
       rethrow;
     }
@@ -98,22 +150,31 @@ class ConnectDiscoveryService {
   Future<List<ConnectPeer>> discoverOnce({
     Duration duration = const Duration(seconds: 4),
   }) async {
-    final wasAlreadyRunning = _discovery != null;
-    final peers = <String, ConnectPeer>{};
+    final peers = <String, ConnectPeer>{
+      for (final peer in _recentPeers.values) peer.deviceId: peer,
+    };
     final subscription = _peerEvents.stream.listen(
       (peer) => peers[peer.deviceId] = peer,
     );
+    var started = false;
     try {
-      await startDiscovery(onPeerFound: (_) {});
+      await startDiscovery(onPeerFound: (peer) => peers[peer.deviceId] = peer);
+      started = true;
       await Future<void>.delayed(duration);
     } finally {
       await subscription.cancel();
-      if (!wasAlreadyRunning) await stopDiscovery();
+      if (started) await stopDiscovery();
     }
     return peers.values.toList(growable: false);
   }
 
-  Future<void> stopDiscovery() async {
+  Future<void> stopDiscovery({bool force = false}) async {
+    if (force) {
+      _discoveryHolders = 0;
+    } else if (_discoveryHolders > 0) {
+      _discoveryHolders--;
+      if (_discoveryHolders > 0) return;
+    }
     final discovery = _discovery;
     _discovery = null;
     await _discoverySubscription?.cancel();
@@ -138,8 +199,9 @@ class ConnectDiscoveryService {
   }
 
   Future<void> stop() async {
-    await stopDiscovery();
+    await stopDiscovery(force: true);
     await stopAdvertising();
+    _recentPeers.clear();
   }
 
   void _publishService(BonsoirService service) {
@@ -163,6 +225,7 @@ class ConnectDiscoveryService {
       port: service.port,
       publicKeyBase64: publicKey,
     );
+    _recentPeers[peer.deviceId] = peer;
     _peerEvents.add(peer);
     _onPeerFound?.call(peer);
   }

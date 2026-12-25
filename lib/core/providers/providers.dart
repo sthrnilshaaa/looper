@@ -7,6 +7,10 @@ part 'providers.g.dart';
 
 final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
+/// The app's root navigator, for screens opened from outside the widget
+/// tree (a Looper Connect pairing link).
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
 @Riverpod(keepAlive: true)
 AudioService audioService(Ref ref) {
   final service = AudioService();

@@ -15,9 +15,9 @@ import 'package:looper_player/core/theme/app_tokens.dart';
 
 /// The switched-on lyrics services in lookup order, as `A > B > C`.
 String lyricsServiceChain(AppSettings settings) =>
-    LyricsFetcher.enabledProviders(
-      settings,
-    ).map((id) => LyricsProviderInfo.of(id)?.label ?? id).join(' > ');
+    LyricsFetcher.enabledProviders(settings)
+        .map((id) => LyricsProviderInfo.of(id)?.label ?? id)
+        .join(' > ');
 
 /// Lyrics services: drag to set the order lookups ask them in, switch one
 /// off to have lookups skip it. Changes are saved as they're made.
@@ -104,7 +104,7 @@ class _LyricsServicesSheet extends ConsumerWidget {
                     key: ValueKey(id),
                     margin: const EdgeInsets.symmetric(vertical: AppSpacing.s4),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.04),
+                      color: AppColors.sheetCard,
                       borderRadius: BorderRadius.circular(AppRadius.xl),
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.06),

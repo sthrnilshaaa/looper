@@ -398,9 +398,7 @@ class InfiniteTabSwipeTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final value = ref.watch(
-      settingsProvider.select((s) => s.infiniteTabSwipe),
-    );
+    final value = ref.watch(settingsProvider.select((s) => s.infiniteTabSwipe));
     final l10n = AppLocalizations.of(context)!;
     return SettingsSwitchTile(
       secondary: const Icon(LucideIcons.infinity),
@@ -492,6 +490,8 @@ class _AppIconTileState extends State<AppIconTile> {
       'lime_headphones',
       'red_headphones',
     ],
+    // Looper's earlier icons, oldest first.
+    ['classic_note', 'classic_vinyl', 'classic_dark', 'classic_white'],
   ];
   // 'default' (the original icon) stays switchable in the manifest, but is
   // no longer offered.
@@ -508,6 +508,10 @@ class _AppIconTileState extends State<AppIconTile> {
 
   String _label(AppLocalizations l10n, String id) {
     if (id == 'default') return l10n.appIconDefault;
+    if (id == 'classic_note') return l10n.appIconClassicNote;
+    if (id == 'classic_vinyl') return l10n.appIconClassicVinyl;
+    if (id == 'classic_dark') return l10n.appIconClassic(l10n.appIconDark);
+    if (id == 'classic_white') return l10n.appIconClassic(l10n.appIconWhite);
     final color = switch (id.split('_').first) {
       'lime' => l10n.appIconLime,
       'white' || 'light' => l10n.appIconWhite,

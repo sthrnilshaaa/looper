@@ -151,7 +151,7 @@ class _AlbumCard extends ConsumerWidget {
                   isCurrent: isCurrentAlbum,
                   isPlaying:
                       isCurrentAlbum &&
-                      ref.watch(playbackProvider.select((s) => s.isPlaying)),
+                      ref.watch(playbackProvider.select((s) => s.isPlayingHere)),
                   borderRadius: UiUtils.artCorner(16),
                   child: album.artPath != null
                       ? ClipRRect(

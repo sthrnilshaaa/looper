@@ -12,9 +12,9 @@ import 'package:looper_player/features/taste/data/not_interested_store.dart';
 import 'package:looper_player/features/taste/data/taste_profile_engine.dart'
     show SongFeedback;
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
-
 
 import 'package:looper_player/core/utils/song_metadata.dart';
 import 'package:flutter/material.dart';
@@ -322,20 +322,9 @@ class _SongOptionsSheetContent extends ConsumerWidget {
         ),
       ),
     );
-    final useBlur = settings.sheetShouldBlur;
-    final isPureBlack = settings.darkTheme;
     final accentColor = settings.accent;
 
-    // Blur wins over Pure Black, as in AppBottomSheetContainer.
-    final sheetBg = useBlur
-        ? Colors.black.withValues(alpha: 0.6)
-        : (isPureBlack ? Colors.black : AppColors.grey1E);
-
-    Widget sheetContent = Container(
-      decoration: BoxDecoration(
-        color: sheetBg,
-        borderRadius: AppRadius.sheetTop,
-      ),
+    return SheetSurface(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -579,8 +568,8 @@ class _SongOptionsSheetContent extends ConsumerWidget {
                         MenuOptionTile(
                           label: f.label,
                           icon: f.icon,
-                          iconColor: NotInterestedStore.kindOf(song.path) ==
-                                  f.kind
+                          iconColor:
+                              NotInterestedStore.kindOf(song.path) == f.kind
                               ? Colors.white
                               : Colors.white70,
                           onTap: () =>
@@ -603,7 +592,7 @@ class _SongOptionsSheetContent extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(AppRadius.xxl),
                       padding: EdgeInsets.zero,
                       useExpanded: false,
-                      backgroundColor: sheetBg,
+                      backgroundColor: AppColors.sheet,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: List.generate(options.length * 2 - 1, (
@@ -631,18 +620,6 @@ class _SongOptionsSheetContent extends ConsumerWidget {
         ],
       ),
     );
-
-    if (useBlur) {
-      final blurSigma = settings.sheetBlurSigma;
-      return RepaintBoundary(
-        child: ClipRRect(
-          borderRadius: AppRadius.sheetTop,
-          child: SheetBackdropBlur(sigma: blurSigma, child: sheetContent),
-        ),
-      );
-    }
-
-    return sheetContent;
   }
 }
 
@@ -686,7 +663,7 @@ class _PlayerSongOptionsSheet extends _SongOptionsSheetContent {
     required Widget child,
     BoxBorder? border,
   }) => Material(
-    color: Colors.white.withValues(alpha: 0.05),
+    color: AppColors.sheetCard,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadius.ml),
       side: border is Border ? border.top : BorderSide.none,
@@ -946,26 +923,13 @@ class _PlayerSongOptionsSheet extends _SongOptionsSheetContent {
     final bool canEdit = showRenameOption && local;
     final bool canDelete = showDeleteOption && local;
 
-    final isWide = Responsive.isLandscape(MediaQuery.sizeOf(context));
-
     final bool useBlur = ref.watch(
       settingsProvider.select((s) => s.sheetShouldBlur),
     );
-    final Color sheetColor = useBlur
-        ? Colors.black.withValues(alpha: 0.6)
-        : AppColors.grey08;
-    final double blurSigma = useBlur
-        ? ref.watch(settingsProvider.select((s) => s.sheetBlurSigma))
-        : 0;
 
-    return _TwoStopSheet(
+    return SnapSheet(
       builder: (controller, contentKey) {
-        Widget body = Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: sheetColor,
-            borderRadius: AppRadius.sheetTop,
-          ),
+        return SheetSurface(
           child: SafeArea(
             top: false,
             child: Stack(
@@ -974,7 +938,7 @@ class _PlayerSongOptionsSheet extends _SongOptionsSheetContent {
                 // (Figma Frame 68016).
                 _ScrollFade(
                   controller: controller,
-                  color: sheetColor,
+                  color: AppColors.sheet,
                   // Translucent blur sheet: fade the content itself, an
                   // overlay band would only half hide it.
                   mask: useBlur,
@@ -1180,26 +1144,6 @@ class _PlayerSongOptionsSheet extends _SongOptionsSheetContent {
             ),
           ),
         );
-
-        if (useBlur) {
-          body = RepaintBoundary(
-            child: ClipRRect(
-              borderRadius: AppRadius.sheetTop,
-              child: SheetBackdropBlur(sigma: blurSigma, child: body),
-            ),
-          );
-        }
-
-        if (isWide) {
-          body = Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: body,
-            ),
-          );
-        }
-
-        return body;
       },
     );
   }
@@ -1276,7 +1220,7 @@ class _ArtworkCard extends ConsumerWidget {
         AppSpacing.s14,
       ),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.05),
+        color: AppColors.sheetCard,
         borderRadius: BorderRadius.circular(AppRadius.ml),
       ),
       child: Column(
@@ -1295,86 +1239,6 @@ class _ArtworkCard extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// Opens at 60 % of the screen (less when the options fit), drags up to
-/// 95 % and then scrolls; pulled below the resting stop it closes (the
-/// bottom sheet pops when the inner sheet reaches its min size).
-class _TwoStopSheet extends StatefulWidget {
-  const _TwoStopSheet({required this.builder});
-
-  final Widget Function(ScrollController controller, GlobalKey contentKey)
-  builder;
-
-  @override
-  State<_TwoStopSheet> createState() => _TwoStopSheetState();
-}
-
-class _TwoStopSheetState extends State<_TwoStopSheet>
-    with SingleTickerProviderStateMixin {
-  static const _maxSize = 0.6;
-
-  final _contentKey = GlobalKey();
-  // The sheet's own drag, as 0..1 of the resting stop: with the route's
-  // animation it drives the handle bend and the page zoom behind.
-  late final _extent = AnimationController(vsync: this, value: 1);
-  Animation<double>? _progress;
-  double _fit = _maxSize;
-
-  double get _rest => math.min(_maxSize, _fit);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    if (_progress == null && route?.animation != null) {
-      _progress = AnimationMin<double>(route!.animation!, _extent);
-      SheetBackdrop.setProgress(route, _progress!);
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-  }
-
-  // Short option lists get a content-sized sheet instead of blank space.
-  void _measure() {
-    final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
-    if (!mounted || box == null || !box.hasSize) return;
-    final media = MediaQuery.of(context);
-    final fit = (box.size.height + media.padding.bottom) / media.size.height;
-    if (fit < _maxSize) setState(() => _fit = fit);
-  }
-
-  bool _onExtent(DraggableScrollableNotification n) {
-    _extent.value = (n.extent / _rest).clamp(0.0, 1.0);
-    return false;
-  }
-
-  @override
-  void dispose() {
-    _extent.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      NotificationListener<DraggableScrollableNotification>(
-        onNotification: _onExtent,
-        child: DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: _rest,
-          minChildSize: 0,
-          maxChildSize: _rest,
-          snap: true,
-          builder: (context, controller) => SheetProgress(
-            progress: _progress,
-            child: widget.builder(controller, _contentKey),
-          ),
-        ),
-      );
 }
 
 /// Once the content scrolls, it fades out under the pinned handle: a 61 dp
@@ -1480,7 +1344,10 @@ class _ScrollFadeState extends State<_ScrollFade> {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [widget.color, widget.color.withValues(alpha: 0)],
+                        colors: [
+                          widget.color,
+                          widget.color.withValues(alpha: 0),
+                        ],
                       ),
                     ),
                   ),

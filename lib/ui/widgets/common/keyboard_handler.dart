@@ -37,12 +37,13 @@ class _KeyboardHandlerState extends ConsumerState<KeyboardHandler> {
     // Direct check against our search focus node
     if (focus == ref.read(searchFocusNodeProvider)) return true;
 
-    // Robust check for whether the current focus is within an editable text field
-    final label = focus.debugLabel?.toLowerCase() ?? '';
-    return label.contains('editabletext') ||
-        label.contains('textfield') ||
-        label.contains('searchfocusnode') ||
-        focus.context?.widget is EditableText;
+    // The focused node hangs inside its EditableText. Debug labels don't tell:
+    // a field with its own FocusNode has none, so moving the cursor in the
+    // chat (keyboards send arrow keys for that) seeked the song.
+    final context = focus.context;
+    return context != null &&
+        (context.widget is EditableText ||
+            context.findAncestorWidgetOfExactType<EditableText>() != null);
   }
 
   bool _handleKeyEvent(KeyEvent event) {
@@ -140,12 +141,10 @@ class _KeyboardHandlerState extends ConsumerState<KeyboardHandler> {
     }
 
     // Functional Shortcuts
-    if (key == LogicalKeyboardKey.slash) {
-      ref.read(searchFocusNodeProvider).requestFocus();
-      return true;
-    }
-    if (key == LogicalKeyboardKey.keyF &&
-        HardwareKeyboard.instance.isControlPressed) {
+    if (key == LogicalKeyboardKey.slash ||
+        (key == LogicalKeyboardKey.keyF &&
+            HardwareKeyboard.instance.isControlPressed)) {
+      nav.setItem(NavItem.search);
       ref.read(searchFocusNodeProvider).requestFocus();
       return true;
     }

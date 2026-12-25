@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/android/player/expanded/quality_badge_spot.dart';
 import 'dart:math' as math;
 
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';

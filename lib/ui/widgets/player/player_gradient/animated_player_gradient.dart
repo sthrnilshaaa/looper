@@ -124,8 +124,8 @@ class _AnimatedPlayerGradientState extends ConsumerState<AnimatedPlayerGradient>
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _resumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
-    _playing = ref.read(playbackProvider).isPlaying;
-    ref.listenManual(playbackProvider.select((s) => s.isPlaying), (_, playing) {
+    _playing = ref.read(playbackProvider).isPlayingHere;
+    ref.listenManual(playbackProvider.select((s) => s.isPlayingHere), (_, playing) {
       _playing = playing;
       _sync();
     });

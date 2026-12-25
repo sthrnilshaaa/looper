@@ -38,7 +38,7 @@ class SongArtwork extends ConsumerWidget {
           playbackProvider.select((s) => s.currentSong?.path == song.path),
         );
     final isPlaying =
-        isCurrent && ref.watch(playbackProvider.select((s) => s.isPlaying));
+        isCurrent && ref.watch(playbackProvider.select((s) => s.isPlayingHere));
     return ClipRRect(
       borderRadius: borderRadius,
       child: SizedBox.square(

@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/android/player/close_without_song.dart';
 import 'package:looper_player/ui/widgets/player/artwork_visualizer/artwork_visualizer.dart';
 import 'package:looper_player/ui/android/player/expanded/visualizer_full_screen.dart';
 import 'package:looper_player/ui/android/player/expanded/now_playing_gestures_tutorial_sheet.dart';
@@ -246,13 +247,18 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
     final song = ref.watch(playbackProvider.select((s) => s.currentSong));
     final l10n = AppLocalizations.of(context)!;
 
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
     final isExpandedOpen =
         widget.previewStyle == null && TickerMode.valuesOf(context).enabled;
     ScreenAwake.set(this, isExpandedOpen && isPlaying && song != null);
     _maybeScheduleGesturesTutorial(isExpandedOpen && song != null);
 
     if (song == null) {
+      // The sliding player is part of the music bar, which closes it.
+      if (widget.previewStyle == null &&
+          !ref.watch(settingsProvider.select((s) => s.enableSlideGesture))) {
+        closePageWithoutSong(context, ref);
+      }
       return Scaffold(
         backgroundColor: Theme.of(context).colorScheme.surface,
         body: Center(
@@ -790,7 +796,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                 playbackProvider.select((s) => s.duration),
               );
               final isPlaying = ref.watch(
-                playbackProvider.select((s) => s.isPlaying),
+                playbackProvider.select((s) => s.isPlayingHere),
               );
               final buffer = ref.watch(
                 playbackProvider.select((s) => s.buffer),
@@ -872,7 +878,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
             Consumer(
               builder: (context, ref, child) {
                 final isPlaying = ref.watch(
-                  playbackProvider.select((s) => s.isPlaying),
+                  playbackProvider.select((s) => s.isPlayingHere),
                 );
                 final isBuffering = ref.watch(
                   playbackProvider.select((s) => s.isBuffering),

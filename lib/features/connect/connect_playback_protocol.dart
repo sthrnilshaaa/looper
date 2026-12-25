@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:path/path.dart' as p;
+import 'connect_lan_cache.dart';
 
 class ConnectTrackMedia {
   const ConnectTrackMedia({
@@ -85,6 +86,9 @@ class ConnectTrackDescriptor {
     this.album,
     this.filename,
     this.uri,
+    this.videoId,
+    this.artworkUrl,
+    this.lanUrl,
   });
 
   final String trackKey;
@@ -95,7 +99,22 @@ class ConnectTrackDescriptor {
   final String? filename;
   final String? uri;
 
-  factory ConnectTrackDescriptor.fromSong(Song song) {
+  /// YouTube video id of an online song: the other device resolves its own
+  /// stream from it (stream URLs are bound to the device that asked).
+  final String? videoId;
+
+  /// Remote artwork (online songs), shown before track media arrives.
+  final String? artworkUrl;
+
+  /// Where a paired device can stream this local file over the LAN.
+  /// Not part of [trackKey]: it changes per session.
+  final String? lanUrl;
+
+  /// A shareable link for an online song.
+  String? get link =>
+      videoId == null ? null : 'https://music.youtube.com/watch?v=$videoId';
+
+  factory ConnectTrackDescriptor.fromSong(Song song, {String? lanUrl}) {
     final path = song.path;
     final remoteKey = _trackKeyFromSyntheticPath(path);
     final parsedUri = Uri.tryParse(path);
@@ -126,6 +145,9 @@ class ConnectTrackDescriptor {
       durationMs: song.duration,
       filename: filename,
       uri: remoteUri,
+      videoId: path.startsWith('yt:') ? _validVideoId(path.substring(3)) : null,
+      artworkUrl: _isStreamUri(song.artPath ?? '') ? song.artPath : null,
+      lanUrl: lanUrl,
     );
   }
 
@@ -167,6 +189,15 @@ class ConnectTrackDescriptor {
       durationMs: durationMs,
       filename: validFilename,
       uri: validUri,
+      videoId: _validVideoId(map['videoId']),
+      artworkUrl:
+          map['artworkUrl'] is String &&
+              _isStreamUri(map['artworkUrl'] as String)
+          ? map['artworkUrl'] as String
+          : null,
+      lanUrl: map['lanUrl'] is String && isLanMediaUrl(map['lanUrl'] as String)
+          ? map['lanUrl'] as String
+          : null,
     );
   }
 
@@ -178,17 +209,65 @@ class ConnectTrackDescriptor {
     if (durationMs != null) 'durationMs': durationMs,
     if (filename != null) 'filename': filename,
     if (uri != null) 'uri': uri,
+    if (videoId != null) 'videoId': videoId,
+    if (link != null) 'link': link,
+    if (artworkUrl != null) 'artworkUrl': artworkUrl,
+    if (lanUrl != null) 'lanUrl': lanUrl,
   };
 
   /// Makes a UI-safe Song placeholder when the receiving library has no
   /// matching local file. Playback checks the synthetic path before opening it.
-  Song toPlaceholderSong() => Song()
-    ..path = uri ?? 'connect-missing://$trackKey'
-    ..title = title
-    ..artist = artist
-    ..album = album
-    ..duration = durationMs
-    ..dateAdded = DateTime.now();
+  Song toPlaceholderSong() {
+    if (videoId != null && !canPlayOnline) {
+      videoIds.remove(trackKey);
+      videoIds[trackKey] = videoId!;
+      if (videoIds.length > 5000) videoIds.remove(videoIds.keys.first);
+    }
+    if ((videoId == null || !canPlayOnline) && uri == null && lanUrl != null) {
+      lanUrls.remove(trackKey);
+      lanUrls[trackKey] = lanUrl!;
+      if (lanUrls.length > 5000) lanUrls.remove(lanUrls.keys.first);
+    }
+    return Song()
+      ..path = videoId != null && canPlayOnline
+          ? 'yt:$videoId'
+          : uri ??
+                (lanUrl != null
+                    ? '$lanPathPrefix$trackKey'
+                    : 'connect-missing://$trackKey')
+      ..artPath = artworkUrl
+      ..title = title
+      ..artist = artist
+      ..album = album
+      ..duration = durationMs
+      ..dateAdded = DateTime.now();
+  }
+
+  /// Video id of each placeholder that is another device's online song.
+  static final Map<String, String> videoIds = {};
+
+  /// The video id behind a placeholder [path], if it is an online song.
+  static String? videoIdForPath(String path) =>
+      videoIds[_trackKeyFromSyntheticPath(path)];
+
+  static final Map<String, String> _keyMemo = {};
+
+  /// LAN stream URL of each `connect-lan://<trackKey>` placeholder.
+  static final Map<String, String> lanUrls = {};
+
+  /// What to open for a `connect-lan://` placeholder: this device's cached
+  /// copy if it has one, else the other device's share URL (which starts
+  /// caching it in the background). Null for any other path.
+  static String? lanSourceForPath(String path) {
+    if (!path.startsWith(lanPathPrefix)) return null;
+    final key = path.substring(lanPathPrefix.length);
+    return ConnectLanCache.instance.sourceFor(key, lanUrls[key]);
+  }
+
+  /// The URL a `connect-lan://` placeholder streams from, if known.
+  static String? lanUrlForPath(String path) => path.startsWith(lanPathPrefix)
+      ? lanUrls[path.substring(lanPathPrefix.length)]
+      : null;
 
   static String _trackKey({
     required String title,
@@ -208,11 +287,48 @@ class ConnectTrackDescriptor {
             durationMs?.toString() ?? '',
             _normalize(filename ?? ''),
           ].join('\u001f');
-    return sha256.convert(utf8.encode(material)).toString();
+    // The queue's keys are asked for with every snapshot and queue change:
+    // hashing hundreds of songs each time stalled the UI.
+    if (_keyMemo.length > 5000) _keyMemo.clear();
+    return _keyMemo[material] ??= sha256
+        .convert(utf8.encode(material))
+        .toString();
+  }
+
+  /// Whether this app can stream an online song from its video id. When it
+  /// can't, an online song from another device plays from that device's
+  /// Wi-Fi share if offered, else shows as unavailable.
+  static bool canPlayOnline = false;
+
+  /// Path of a placeholder song that streams from another device's LAN share.
+  static const lanPathPrefix = 'connect-lan://';
+
+  static String? _validVideoId(Object? value) =>
+      value is String && RegExp(r'^[A-Za-z0-9_-]{6,32}$').hasMatch(value)
+      ? value
+      : null;
+
+  /// Only a private-network `/media/` URL from a Connect share is accepted,
+  /// so a peer can't point this device at arbitrary hosts.
+  static bool isLanMediaUrl(String value) {
+    final uri = Uri.tryParse(value);
+    if (uri == null || uri.scheme != 'http' || uri.port == 0) return false;
+    if (!uri.path.startsWith('/media/')) return false;
+    final host = uri.host;
+    if (host.startsWith('192.168.') || host.startsWith('10.')) return true;
+    final parts = host.split('.');
+    final second = parts.length == 4 && parts[0] == '172'
+        ? int.tryParse(parts[1])
+        : null;
+    return second != null && second >= 16 && second <= 31;
   }
 
   static String? _trackKeyFromSyntheticPath(String path) {
-    for (final prefix in ['connect-missing://', 'connect-remote://']) {
+    for (final prefix in [
+      'connect-missing://',
+      'connect-remote://',
+      lanPathPrefix,
+    ]) {
       if (path.startsWith(prefix)) return path.substring(prefix.length);
     }
     return null;
@@ -238,7 +354,16 @@ class ConnectPlaybackSnapshot {
     required this.repeatMode,
     required this.queueSummary,
     this.queueIndex = -1,
+    this.sentAtMs,
+    this.features = const {},
   });
+
+  /// Sender's wall clock when the snapshot was built (epoch ms), so a
+  /// listener can work out where playback is *now*.
+  final int? sentAtMs;
+
+  /// Optional protocol features the sender understands, e.g. `clock`.
+  final Set<String> features;
 
   final ConnectTrackDescriptor? track;
   final bool isPlaying;
@@ -267,6 +392,10 @@ class ConnectPlaybackSnapshot {
       },
       queueSummary: _parseQueue(rawQueue),
       queueIndex: (json['queueIndex'] as num?)?.toInt() ?? -1,
+      sentAtMs: (json['sentAtMs'] as num?)?.toInt(),
+      features: json['features'] is List
+          ? (json['features'] as List).whereType<String>().toSet()
+          : const {},
     );
   }
 
@@ -280,6 +409,8 @@ class ConnectPlaybackSnapshot {
     'repeatMode': repeatMode,
     'queueSummary': queueSummary.map((track) => track.toJson()).toList(),
     'queueIndex': queueIndex,
+    if (sentAtMs != null) 'sentAtMs': sentAtMs,
+    if (features.isNotEmpty) 'features': features.toList(),
   };
 
   static List<ConnectTrackDescriptor> _parseQueue(Object? value) {

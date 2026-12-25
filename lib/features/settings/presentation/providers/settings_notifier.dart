@@ -183,13 +183,19 @@ class Settings extends _$Settings {
       // cleared or failed to persist the folder list.
       if (settings.libraryFolders.isEmpty) {
         final indexedSongs = await DbService.isar.songs.where().findAll();
-        final recoveredFolders =
-            indexedSongs
-                .map((song) => File(song.path).parent.path)
-                .where((path) => Directory(path).existsSync())
-                .toSet()
-                .toList()
-              ..sort();
+        // Asked together and for 2 s at most: this runs before the first
+        // frame, and a disconnected network drive never answers.
+        final found = await Future.wait([
+          for (final path
+              in indexedSongs
+                  .map((song) => File(song.path).parent.path)
+                  .toSet())
+            Directory(path)
+                .exists()
+                .timeout(const Duration(seconds: 2), onTimeout: () => false)
+                .then((exists) => exists ? path : null),
+        ]);
+        final recoveredFolders = found.nonNulls.toList()..sort();
         if (recoveredFolders.isNotEmpty) {
           settings.libraryFolders = recoveredFolders;
           needsSave = true;
@@ -478,6 +484,10 @@ class Settings extends _$Settings {
       ..progressWaveFromStart = s.progressWaveFromStart
       ..progressFreezeWhenPaused = s.progressFreezeWhenPaused
       ..progressGrowThumbOnDrag = s.progressGrowThumbOnDrag
+      ..progressEffectsOn = s.progressEffectsOn
+      ..progressBeatFx = s.progressBeatFx
+      ..progressDragFx = s.progressDragFx
+      ..progressAmbientFx = s.progressAmbientFx
       ..artworkVisualizer = s.artworkVisualizer
       ..artworkVisualizerIntensity = s.artworkVisualizerIntensity
       ..artworkVisualizerColors = s.artworkVisualizerColors
@@ -490,9 +500,7 @@ class Settings extends _$Settings {
       ..frostedNavbar = s.frostedNavbar
       ..musicBarStylePref = s.musicBarStylePref
       ..navTabOrder = List<String>.from(
-        s.navTabOrder.isEmpty
-            ? AppDefaults.defaultNavTabsOrder
-            : s.navTabOrder,
+        s.navTabOrder.isEmpty ? AppDefaults.defaultNavTabsOrder : s.navTabOrder,
       )
       ..swipeToSwitchTabs = s.swipeToSwitchTabs
       ..infiniteTabSwipe = s.infiniteTabSwipe
@@ -851,6 +859,60 @@ class Settings extends _$Settings {
     return s;
   });
 
+  /// Playback & audio settings Looper Connect can keep the same on paired
+  /// devices. Left out: what depends on the device's own hardware (exclusive
+  /// output, cache sizes, headphone correction).
+  static Map<String, Object?> syncedPlaybackValues(AppSettings s) => {
+    'audioFocus': s.audioFocus,
+    'resumeAfterCall': s.resumeAfterCall,
+    'resumeOnBluetoothConnect': s.resumeOnBluetoothConnect,
+    'resumeOnStart': s.resumeOnStart,
+    'stopOnTaskRemoved': s.stopOnTaskRemoved,
+    'fadePlayPauseStop': s.fadePlayPauseStop,
+    'playPauseStopFadeLength': s.playPauseStopFadeLength,
+    'shuffle': s.shuffle,
+    'persistQueue': s.persistQueue,
+    'searchPlaysOnlySong': s.searchPlaysOnlySong,
+    'keepSongProgress': s.keepSongProgress,
+    'equalizerEnabled': s.equalizerEnabled,
+    'globalEqualizerGains': s.globalEqualizerGains,
+  };
+
+  /// Applies values from [syncedPlaybackValues] of another device.
+  Future<void> applySyncedPlaybackValues(Map<String, Object?> values) async {
+    await _update((s) {
+      T pick<T>(String key, T old) => values[key] is T ? values[key] as T : old;
+      final gains = values['globalEqualizerGains'];
+      return s
+        ..audioFocus = pick('audioFocus', s.audioFocus)
+        ..resumeAfterCall = pick('resumeAfterCall', s.resumeAfterCall)
+        ..resumeOnBluetoothConnect = pick(
+          'resumeOnBluetoothConnect',
+          s.resumeOnBluetoothConnect,
+        )
+        ..resumeOnStart = pick('resumeOnStart', s.resumeOnStart)
+        ..stopOnTaskRemoved = pick('stopOnTaskRemoved', s.stopOnTaskRemoved)
+        ..fadePlayPauseStop = pick('fadePlayPauseStop', s.fadePlayPauseStop)
+        ..playPauseStopFadeLength = pick(
+          'playPauseStopFadeLength',
+          s.playPauseStopFadeLength,
+        ).clamp(0, 10000)
+        ..shuffle = pick('shuffle', s.shuffle)
+        ..searchPlaysOnlySong = pick(
+          'searchPlaysOnlySong',
+          s.searchPlaysOnlySong,
+        )
+        ..keepSongProgress = pick('keepSongProgress', s.keepSongProgress)
+        ..equalizerEnabled = pick('equalizerEnabled', s.equalizerEnabled)
+        ..globalEqualizerGains = gains is List
+            ? [for (final gain in gains) (gain as num).toDouble()]
+            : s.globalEqualizerGains;
+    });
+    // Turning it off also clears the saved queue.
+    final persistQueue = values['persistQueue'];
+    if (persistQueue is bool) await updatePersistQueue(persistQueue);
+  }
+
   Future<void> updateDownloadArtwork(bool enabled) async {
     await _update((s) => s..downloadArtwork = enabled);
 
@@ -905,7 +967,11 @@ class Settings extends _$Settings {
       ..progressInactiveOpacity = null
       ..progressWaveFromStart = false
       ..progressFreezeWhenPaused = false
-      ..progressGrowThumbOnDrag = false,
+      ..progressGrowThumbOnDrag = AppDefaults.progressGrowThumbOnDrag
+      ..progressEffectsOn = null
+      ..progressBeatFx = null
+      ..progressDragFx = null
+      ..progressAmbientFx = null,
   );
 
   Future<void> updateArtworkVisualizer(ArtworkVisualizerType type) =>

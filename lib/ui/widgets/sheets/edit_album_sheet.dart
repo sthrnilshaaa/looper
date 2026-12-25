@@ -162,7 +162,6 @@ class _EditAlbumSheetState extends ConsumerState<EditAlbumSheet> {
       icon: LucideIcons.disc,
       title: l10n.editAlbumInfo,
       initialChildSize: 0.68,
-      minChildSize: 0.4,
       maxChildSize: 0.9,
       isSaving: _isSaving,
       onSave: _save,

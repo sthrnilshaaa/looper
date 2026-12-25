@@ -31,6 +31,12 @@ test/features/playback/*
 !test/features/playback/domain/playback_session_state_test.dart
 !test/features/playback/data/
 !test/features/playback/data/playback_session_coordinator_test.dart
+!test/features/settings/
+test/features/settings/*
+!test/features/settings/progress_bar_style_test.dart
+!test/ui/
+test/ui/*
+!test/ui/quality_badge_spot_test.dart
 
 # IntelliJ related
 *.iml

@@ -147,9 +147,12 @@ class Lyrics extends _$Lyrics {
 
   /// Whether the lyrics state still belongs to [song].
   /// The path decides when known, else the id.
-  bool _isCurrent(Song song) => state.songPath != null
-      ? state.songPath == song.path
-      : state.songId != null && state.songId == song.id;
+  /// False once this provider is gone: a slow lookup may outlive it.
+  bool _isCurrent(Song song) =>
+      ref.mounted &&
+      (state.songPath != null
+          ? state.songPath == song.path
+          : state.songId != null && state.songId == song.id);
 
   /// "Find word-synced lyrics" in the lyrics menu: the best word-timed
   /// lyrics the switched-on services have. Keeps the current lyrics (and

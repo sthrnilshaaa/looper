@@ -193,6 +193,14 @@ class _Ferrofluid extends _ShaderScene {
   double get resolution => 1.4;
 
   @override
+  void newSong() {
+    _count = 0;
+    _section = 0;
+    _melt = 0;
+    _melting = false;
+  }
+
+  @override
   void step(double dt, SceneInput m) {
     if (m.levels.section != _section) {
       _section = m.levels.section;
@@ -233,6 +241,7 @@ class _Ink extends _ShaderScene {
   int _color = 0;
   double _since = 0;
   double _well = 0;
+  double _tall = 1;
 
   _Ink(super.asset) {
     newSong();
@@ -245,8 +254,10 @@ class _Ink extends _ShaderScene {
   @override
   void newSong() {
     _drops.clear();
+    _since = 0;
+    _well = 0;
     for (int i = 0; i < 12; i++) {
-      _add(0.5, 0.8, 2);
+      _add(0.5, 0.8, _tall);
       _drops.first.age = 9;
     }
   }
@@ -271,6 +282,7 @@ class _Ink extends _ShaderScene {
 
   @override
   void step(double dt, SceneInput m) {
+    _tall = m.tall;
     final VisualizerLevels l = m.levels;
     _since += dt;
     _well += dt * m.energy * 0.9;
@@ -330,6 +342,14 @@ class _Mirror extends _ShaderScene {
   double get resolution => 2;
 
   @override
+  void newSong() {
+    _fold = 0;
+    _section = 0;
+    _wipe = 0;
+    _zoom = 0;
+  }
+
+  @override
   void step(double dt, SceneInput m) {
     if (m.levels.section != _section && _wipe == 0) {
       _section = m.levels.section;
@@ -377,6 +397,12 @@ class _Waves {
 
   _Waves(this.speed, this.fade);
 
+  void reset() {
+    at.fillRange(0, 4, 9);
+    strength.fillRange(0, 4, 0);
+    _next = 0;
+  }
+
   void step(double dt, double kick) {
     if (kick > 0) {
       at[_next] = 0;
@@ -419,6 +445,14 @@ class _Relief extends VisualizerScene {
   }();
 
   @override
+  void newSong() {
+    _waves.reset();
+    _mode[0] = 1;
+    _mode[1] = 0;
+    _mode[2] = 0;
+  }
+
+  @override
   void step(double dt, SceneInput m) {
     _waves.step(dt, m.levels.kick);
     for (int i = 0; i < 3; i++) {
@@ -443,10 +477,12 @@ class _Relief extends VisualizerScene {
         final double u = (x + 0.5) / _n, v = (y + 0.5) / _n;
         final double d =
             math.sqrt((u - .5) * (u - .5) + (v - .5) * (v - .5)) * 1.42;
-        // Three ways of hearing: the picture's own light (dark = bass,
-        // bright = treble), rings, and a spectrum from left to right.
+        // Three ways of hearing: the picture's own light blended with spatial
+        // position (so dark covers still react to mids/highs), rings, and a
+        // spectrum from left to right.
+        final double litBand = (0.55 * l + 0.45 * u).clamp(0.0, 1.0);
         double h =
-            _mode[0] * (0.3 + l) * m.band(0.06 + l * 0.9) +
+            _mode[0] * (0.38 + 0.62 * l) * m.band(0.04 + litBand * 0.94) * 1.1 +
             _mode[1] * (0.35 + 0.65 * l) * m.band(d) * 1.15 +
             _mode[2] * (0.3 + 0.7 * l) * m.band(u) * 1.15 +
             // The singer lifts the bright parts: faces, mostly.
@@ -588,6 +624,16 @@ class _Sand extends VisualizerScene {
   }
 
   @override
+  void newSong() {
+    _n = 2;
+    _m = 3;
+    _sign = -1;
+    _held = 0;
+    _heard = 0;
+    _heardFor = 0;
+  }
+
+  @override
   void step(double dt, SceneInput m) {
     if ((m.tall - _tall).abs() > 0.02) {
       for (int i = 0; i < _count; i++) {
@@ -597,7 +643,7 @@ class _Sand extends VisualizerScene {
     }
     final VisualizerLevels l = m.levels;
     _held += dt;
-    if (l.note == _heard) {
+    if (l.note > 0 && l.note == _heard) {
       _heardFor += dt;
     } else {
       _heard = l.note;
@@ -614,17 +660,21 @@ class _Sand extends VisualizerScene {
         _held = 0;
       }
     }
-    final double shake =
-        l.presence * (0.25 + m.energy * 0.9 + m.beat * 1.1 + m.voice * 0.4);
-    if (shake < 0.01) return;
+    final double baseShake =
+        l.presence * (0.2 + m.energy * 0.85 + m.beat * 1.15 + m.voice * 0.4);
+    if (baseShake < 0.01) return;
     const double h = math.pi / 2;
     final double f = dt * 60;
-    final double pull = (0.14 * f * shake).clamp(0.0, 1.0);
-    final double jitter = 0.011 * math.sqrt(f) * shake;
     final double fresh = 0.004 * f;
     final double ease = 1 - math.pow(0.86, f).toDouble();
     for (int i = 0; i < _count; i++) {
       double x = _x[i], y = _y[i];
+      // Inner grains react more to bass, outer grains to mids/treble.
+      final double rNorm = (math.sqrt(x * x + (y / _tall) * (y / _tall)) * 0.72)
+          .clamp(0.0, 1.0);
+      final double localShake = baseShake * (0.55 + 0.75 * m.band(rNorm));
+      final double pull = (0.14 * f * localShake).clamp(0.0, 1.0);
+      final double jitter = 0.011 * math.sqrt(f) * localShake;
       final double qx = (x + 1) * h, qy = (y + 1) * h;
       final double a = math.cos(_n * qx), b = math.cos(_m * qy);
       final double c = math.cos(_m * qx), d = math.cos(_n * qy);
@@ -705,6 +755,9 @@ class _Bloom extends VisualizerScene {
   @override
   void newSong() {
     _loud.fillRange(0, _max, -1);
+    _waves.reset();
+    _head = 0;
+    _spacing = 0.11;
     _last = -1;
     _first = 0;
   }
@@ -718,7 +771,10 @@ class _Bloom extends VisualizerScene {
       final bool jumped = _last < 0 || now < _last || now - _last > 6;
       if (_last < 0 || now < _first) _first = now;
       for (int i = jumped ? now : _last + 1; i <= now; i++) {
-        _loud[i] = (l.loud * 0.55 + l.beat * 0.25 + l.voice * 0.45).clamp(
+        // Mix absolute energy with adaptive loudness so quiet intros and loud
+        // choruses stay visually distinct across the whole flower.
+        final double dyn = 0.55 * l.energy + 0.45 * l.loud;
+        _loud[i] = (dyn * 0.65 + l.beat * 0.25 + l.voice * 0.35).clamp(
           0.0,
           1.0,
         );

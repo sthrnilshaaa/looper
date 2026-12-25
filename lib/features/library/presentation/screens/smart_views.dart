@@ -1,3 +1,4 @@
+import 'package:looper_player/features/connect/connect_runtime.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -64,12 +65,16 @@ class _PagedSongsView extends ConsumerWidget {
     return pagedAsync.when(
       data: (paged) {
         final list = q.isNotEmpty
-            ? _SearchedSongs(query: q, fetch: notifier.fetchAll)
+            ? _SearchedSongs(
+                key: ValueKey(notifier.deviceId),
+                query: q,
+                fetch: notifier.fetchAll,
+              )
             : paged.items.isEmpty
             ? _buildEmpty(context, emptyIcon, emptyText)
             : SongsList(
                 // New page: fresh list scrolled to the top.
-                key: ValueKey(paged.page),
+                key: ValueKey((notifier.deviceId, paged.page)),
                 songs: paged.items,
                 totalCount: paged.total,
                 onRefresh: notifier.refresh,
@@ -82,7 +87,46 @@ class _PagedSongsView extends ConsumerWidget {
                       )
                     : null,
               );
-        return list;
+        if (kind != PagedQueryKind.history) return list;
+        final connect = ConnectRuntime.instance;
+        return ListenableBuilder(
+          listenable: connect,
+          child: list,
+          builder: (context, child) {
+            final devices = connect.availableTargets;
+            if (devices.isEmpty && notifier.deviceId == null) return child!;
+            return Column(
+              children: [
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      FilterChip(
+                        label: Text(context.l10n.allSongsEyebrow),
+                        selected: notifier.deviceId == null,
+                        onSelected: (_) => unawaited(notifier.setDevice(null)),
+                      ),
+                      for (final target in devices)
+                        FilterChip(
+                          label: Text(target.device.deviceName),
+                          selected: notifier.deviceId == target.device.deviceId,
+                          onSelected: (_) => unawaited(
+                            notifier.setDevice(target.device.deviceId),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(child: child!),
+              ],
+            );
+          },
+        );
       },
       loading: () => const AppLoadingIndicator(),
       error: (e, s) => Center(child: Text(context.l10n.errorWithDetails('$e'))),
@@ -151,7 +195,7 @@ Widget _buildEmpty(BuildContext context, IconData icon, String text) {
 /// Every song of a paged list matching [query] (title or artist), not just
 /// the page on screen.
 class _SearchedSongs extends StatefulWidget {
-  const _SearchedSongs({required this.query, required this.fetch});
+  const _SearchedSongs({super.key, required this.query, required this.fetch});
 
   final String query;
   final Future<List<Song>> Function({String? search}) fetch;

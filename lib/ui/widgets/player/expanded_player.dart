@@ -28,7 +28,7 @@ class ExpandedPlayer extends ConsumerWidget {
     final song = ref.watch(playbackProvider.select((s) => s.currentSong));
     if (song == null) return const SizedBox.shrink();
 
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
     final isShuffle = ref.watch(playbackProvider.select((s) => s.isShuffle));
     final repeatMode = ref.watch(playbackProvider.select((s) => s.repeatMode));
 
@@ -180,7 +180,7 @@ class ExpandedPlayer extends ConsumerWidget {
                       playbackProvider.select((s) => s.duration),
                     );
                     final isPlayingVal = ref.watch(
-                      playbackProvider.select((s) => s.isPlaying),
+                      playbackProvider.select((s) => s.isPlayingHere),
                     );
                     final buffer = ref.watch(
                       playbackProvider.select((s) => s.buffer),

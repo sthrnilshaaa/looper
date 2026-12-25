@@ -1,3 +1,5 @@
+import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:flutter/material.dart';
 import 'package:looper_player/features/settings/presentation/widgets/settings_widgets.dart'
@@ -12,7 +14,9 @@ import 'package:looper_player/features/playback/presentation/providers/playback/
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/ui/widgets/common/folder_picker_helper.dart';
+
 import '../settings_dialogs.dart';
+
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 
@@ -74,92 +78,108 @@ class ExcludedFoldersTile extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.grey1F,
-      shape: const RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
-      builder: (sheetContext) => Consumer(
-        builder: (sheetContext, ref, _) {
-          final excluded = ref.watch(excludedFoldersProvider);
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.s16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.l10n.excludedFolders,
-                    style: AppFonts.settingsStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return Consumer(
+          builder: (sheetContext, ref, _) {
+            final excluded = ref.watch(excludedFoldersProvider);
+            return SheetSurface(
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.s22,
+                    AppSpacing.s15,
+                    AppSpacing.s22,
+                    AppSpacing.s16,
                   ),
-                  const SizedBox(height: AppSpacing.s4),
-                  Text(
-                    context.l10n.excludedFoldersDesc,
-                    style: _tileSubtitleStyle(),
-                  ),
-                  const SizedBox(height: AppSpacing.s12),
-                  if (excluded.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppSpacing.s16,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SheetDragHandle(),
+                      const SizedBox(height: AppSpacing.s20),
+                      Text(
+                        context.l10n.excludedFolders,
+                        style: AppFonts.settingsStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
                       ),
-                      child: Text(
-                        context.l10n.noExcludedFoldersYet,
+                      const SizedBox(height: AppSpacing.s4),
+                      Text(
+                        context.l10n.excludedFoldersDesc,
                         style: _tileSubtitleStyle(),
                       ),
-                    )
-                  else
-                    Flexible(
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: excluded.length,
-                        itemBuilder: (context, index) {
-                          final folder = excluded[index];
-                          return ListTile(
-                            dense: true,
-                            title: Text(
-                              folder,
-                              style: _tileTitleStyle(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            trailing: IconButton(
-                              icon: const Icon(
-                                LucideIcons.x,
-                                size: 18,
-                                color: Colors.redAccent,
-                              ),
-                              onPressed: () => ref
-                                  .read(excludedFoldersProvider.notifier)
-                                  .remove(folder),
-                            ),
-                          );
+                      const SizedBox(height: AppSpacing.s12),
+                      if (excluded.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.s16,
+                          ),
+                          child: Text(
+                            context.l10n.noExcludedFoldersYet,
+                            style: _tileSubtitleStyle(),
+                          ),
+                        )
+                      else
+                        Flexible(
+                          child: ListView.builder(
+                            shrinkWrap: true,
+                            itemCount: excluded.length,
+                            itemBuilder: (context, index) {
+                              final folder = excluded[index];
+                              return ListTile(
+                                dense: true,
+                                title: Text(
+                                  folder,
+                                  style: _tileTitleStyle(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                trailing: IconButton(
+                                  icon: const Icon(
+                                    LucideIcons.x,
+                                    size: 18,
+                                    color: Colors.redAccent,
+                                  ),
+                                  onPressed: () {
+                                    AppHaptics.light();
+                                    ref
+                                        .read(excludedFoldersProvider.notifier)
+                                        .remove(folder);
+                                  },
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      const SizedBox(height: AppSpacing.s8),
+                      TextButton.icon(
+                        onPressed: () async {
+                          AppHaptics.light();
+                          final path =
+                              await FolderPickerHelper.pickFolderPathOnly(
+                                sheetContext,
+                              );
+                          if (path != null) {
+                            await ref
+                                .read(excludedFoldersProvider.notifier)
+                                .add(path);
+                          }
                         },
+                        icon: const Icon(LucideIcons.plus, size: 16),
+                        label: Text(context.l10n.excludeAFolder),
                       ),
-                    ),
-                  const SizedBox(height: AppSpacing.s8),
-                  TextButton.icon(
-                    onPressed: () async {
-                      final path = await FolderPickerHelper.pickFolderPathOnly(
-                        sheetContext,
-                      );
-                      if (path != null) {
-                        await ref
-                            .read(excludedFoldersProvider.notifier)
-                            .add(path);
-                      }
-                    },
-                    icon: const Icon(LucideIcons.plus, size: 16),
-                    label: Text(context.l10n.excludeAFolder),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-          );
-        },
-      ),
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -253,9 +273,8 @@ class RescanLibraryTile extends ConsumerWidget {
         ref
             .read(libraryProvider.notifier)
             .scanSavedFolders(fullStorageDiscovery: true);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.scanningLibrary)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.scanningLibrary)));
       },
     );
   }

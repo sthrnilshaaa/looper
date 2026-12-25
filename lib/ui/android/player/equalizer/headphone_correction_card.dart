@@ -627,7 +627,7 @@ class _AutoEqSearchSheetContentState extends State<_AutoEqSearchSheetContent> {
                     )
                   : null,
               filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.05),
+              fillColor: AppColors.sheetCard,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
                 borderSide: BorderSide.none,

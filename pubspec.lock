@@ -130,12 +130,11 @@ packages:
     source: hosted
     version: "7.1.2"
   bonsoir_linux:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: bonsoir_linux
-      sha256: "9afae7bb9509c5bd20a0ea2ca02a0f2b1ef09cca1ceb2ea288ed58a0f03d1e11"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/bonsoir_linux"
+      relative: true
+    source: path
     version: "7.1.0"
   bonsoir_platform_interface:
     dependency: transitive
@@ -988,6 +987,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.5.8"
+  mobile_scanner:
+    dependency: "direct main"
+    description:
+      name: mobile_scanner
+      sha256: "6bd92deb23694c548139892cd061c5099898dbadfc95a507f69860317a71a6c6"
+      url: "https://pub.dev"
+    source: hosted
+    version: "7.5.1"
   mpv_audio_kit:
     dependency: "direct main"
     description:

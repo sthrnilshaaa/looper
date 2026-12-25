@@ -1,3 +1,4 @@
+import 'package:looper_player/core/utils/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:ui';
@@ -199,12 +200,14 @@ class BouncyTap extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
   final bool instantPressFeedback;
+  final double pressedScale;
 
   const BouncyTap({
     super.key,
     required this.child,
     required this.onTap,
     this.instantPressFeedback = false,
+    this.pressedScale = 0.95,
   });
 
   @override
@@ -214,7 +217,6 @@ class BouncyTap extends StatefulWidget {
 class _BouncyTapState extends State<BouncyTap>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
 
   @override
   void initState() {
@@ -223,10 +225,6 @@ class _BouncyTapState extends State<BouncyTap>
       vsync: this,
       duration: const Duration(milliseconds: 90),
     );
-    _scaleAnimation = Tween<double>(
-      begin: 1.0,
-      end: 0.95,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
   }
 
   @override
@@ -272,7 +270,19 @@ class _BouncyTapState extends State<BouncyTap>
       },
       onTapCancel: _release,
       behavior: HitTestBehavior.opaque,
-      child: ScaleTransition(scale: _scaleAnimation, child: widget.child),
+      child: Motion.reducedOf(context)
+          ? widget.child
+          : AnimatedBuilder(
+              animation: _controller,
+              child: widget.child,
+              builder: (context, child) => Transform.scale(
+                scale:
+                    1 +
+                    (widget.pressedScale - 1) *
+                        Curves.easeOut.transform(_controller.value),
+                child: child,
+              ),
+            ),
     );
     if (!widget.instantPressFeedback) return detector;
     // Listener isn't in the gesture arena, so it fires on the very first

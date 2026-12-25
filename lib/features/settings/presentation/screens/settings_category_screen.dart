@@ -140,9 +140,7 @@ class SettingsCategoryScreen extends ConsumerWidget {
             if (settings.showNavbarBlur) const NavbarBlurCard(),
             const ReorderNavbarTabsTile(),
             const SwipeToSwitchTabsTile(),
-            sub(settings.swipeToSwitchTabs, const [
-              InfiniteTabSwipeTile(),
-            ]),
+            sub(settings.swipeToSwitchTabs, const [InfiniteTabSwipeTile()]),
           ],
         ),
         (
@@ -277,6 +275,7 @@ class SettingsCategoryScreen extends ConsumerWidget {
               part: false,
             ),
             if (!sheet) const FluidPlayerTile(),
+            if (!sheet && settings.enableSlideGesture) const JellyPlayerTile(),
             if (settings.showPlayerLyricLine(playerStyle)) ...[
               demo(SettingsDemoKind.lyricLine, const PlayerLyricLineTile()),
               if (classic && settings.playerLyricLine)
@@ -284,6 +283,8 @@ class SettingsCategoryScreen extends ConsumerWidget {
             ],
             // Every style draws the badge.
             const ShowQualityBadgeTile(),
+            if (settings.showQualityBadgePosition(playerStyle))
+              const ResetBadgePositionTile(),
             sub(settings.showQualityBadgeStyle(playerStyle), const [
               QualityBadgeStyleTile(),
             ]),
@@ -973,12 +974,10 @@ Future<void> showSettingsCategorySheet(
   useRootNavigator: true,
   isScrollControlled: true,
   backgroundColor: Colors.transparent,
-  builder: (context) => DraggableScrollableSheet(
-    expand: false,
-    initialChildSize: 0.7,
-    minChildSize: 0.4,
-    maxChildSize: 0.95,
-    builder: (context, controller) => AppBottomSheetContainer(
+  builder: (context) => SnapSheet(
+    size: 0.7,
+    expandedSize: 0.95,
+    builder: (controller, _) => AppBottomSheetContainer(
       padding: EdgeInsets.zero,
       height: double.infinity,
       showDragHandle: false,
@@ -1006,12 +1005,21 @@ Future<void> showSettingsCategorySheet(
             ),
           ),
           Expanded(
-            child: SettingsCategoryScreen(
-              categoryId: categoryId,
-              title: title,
-              sheet: true,
-              scrollController: controller,
-              playerStyleOverride: playerStyleOverride,
+            // Black surface: the cards keep the sheet's card colour with Pure
+            // Black off too.
+            child: Theme(
+              data: Theme.of(context).copyWith(
+                colorScheme: Theme.of(
+                  context,
+                ).colorScheme.copyWith(surface: Colors.black),
+              ),
+              child: SettingsCategoryScreen(
+                categoryId: categoryId,
+                title: title,
+                sheet: true,
+                scrollController: controller,
+                playerStyleOverride: playerStyleOverride,
+              ),
             ),
           ),
         ],

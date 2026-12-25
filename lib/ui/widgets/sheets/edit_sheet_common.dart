@@ -19,7 +19,6 @@ class EditSheetScaffold extends ConsumerWidget {
   final IconData icon;
   final String title;
   final double initialChildSize;
-  final double minChildSize;
   final double maxChildSize;
   final bool isSaving;
   final VoidCallback onSave;
@@ -30,7 +29,6 @@ class EditSheetScaffold extends ConsumerWidget {
     required this.icon,
     required this.title,
     required this.initialChildSize,
-    required this.minChildSize,
     required this.maxChildSize,
     required this.isSaving,
     required this.onSave,
@@ -43,17 +41,11 @@ class EditSheetScaffold extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final accentColor = settings.accent;
 
-    Widget content = Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFF121212),
-        borderRadius: AppRadius.sheetTop,
-      ),
-      child: DraggableScrollableSheet(
-        initialChildSize: initialChildSize,
-        minChildSize: minChildSize,
-        maxChildSize: maxChildSize,
-        expand: false,
-        builder: (ctx, scrollController) => Column(
+    final content = SnapSheet(
+      size: initialChildSize,
+      expandedSize: maxChildSize,
+      builder: (scrollController, _) => SheetSurface(
+        child: Column(
           children: [
             // Header bar
             Padding(
@@ -168,29 +160,23 @@ class EditSheetScaffold extends ConsumerWidget {
       ),
     );
 
-    // Blur wrapper for bottom sheet
-    if (settings.sheetShouldBlur) {
-      final blurSigma = settings.sheetBlurSigma;
-      content = ClipRRect(
-        borderRadius: AppRadius.sheetTop,
-        child: SheetBackdropBlur(sigma: blurSigma, child: content),
-      );
-    }
-
-    // The DraggableScrollableSheet above sizes itself as a fraction of
+    // The sheet above sizes itself as a fraction of
     // whatever height it's given, which by default is the full screen --
     // the keyboard just overlaps the bottom of it instead of the sheet
     // shrinking to sit above it. Padding the whole sheet by the live
     // keyboard inset shrinks that available height instead, so the sheet
     // (and whichever field is focused, e.g. Lyrics near the bottom) stays
     // above the keyboard.
-    return AnimatedPadding(
-      duration: AppDurations.short2,
-      curve: AppCurves.easeOut,
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
+    // In a Builder, so its frames don't rebuild the whole form.
+    return Builder(
+      builder: (context) => AnimatedPadding(
+        duration: AppDurations.short2,
+        curve: AppCurves.easeOut,
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: content,
       ),
-      child: content,
     );
   }
 }
@@ -216,7 +202,7 @@ class EditSheetArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final placeholder = Container(
-      color: Colors.white.withValues(alpha: 0.05),
+      color: AppColors.sheetCard,
       child: Icon(
         LucideIcons.imageOff,
         color: accentColor.withValues(alpha: 0.5),
@@ -348,7 +334,7 @@ class EditSheetField extends StatelessWidget {
       prefixIcon: Icon(icon, color: accentColor, size: 20),
       alignLabelWithHint: maxLines > 1,
       filled: true,
-      fillColor: Colors.white.withValues(alpha: 0.05),
+      fillColor: AppColors.sheetCard,
       contentPadding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.s16,
         vertical: AppSpacing.s16,

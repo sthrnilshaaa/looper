@@ -105,9 +105,17 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(HomeHero old) {
     super.didUpdateWidget(old);
-    if (_surprise == null || !widget.library.contains(_surprise)) {
-      _surprise = _pickSurprise();
+    if (identical(old.library, widget.library)) return;
+    final path = _surprise?.path;
+    if (path != null) {
+      for (final song in widget.library) {
+        if (song.path == path) {
+          _surprise = song;
+          return;
+        }
+      }
     }
+    _surprise = _pickSurprise();
   }
 
   /// A swipe of your own restarts the wait before the next auto-advance.

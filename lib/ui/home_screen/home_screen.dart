@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/ui/desktop/folders/folders_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:looper_player/ui/widgets/common/app_loading_indicator.dart';
+import 'package:looper_player/ui/widgets/common/slow_loading_indicator.dart';
 import 'package:looper_player/ui/widgets/common/color_maper.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../widgets/player/player_bar/player_bar.dart';
@@ -61,6 +61,7 @@ import 'package:looper_player/ui/widgets/sheets/apk_update_sheet.dart';
 
 import '../android/shell/android_main_screen.dart';
 import '../android/widgets/empty_library_view.dart';
+import 'package:looper_player/features/connect/connect_status_notification.dart';
 import 'custom_title_bar.dart';
 import 'desktop_shell_rules.dart';
 import 'package:looper_player/features/analyze/presentation/screens/looper_analyze_view.dart';
@@ -79,10 +80,14 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  // The user went on while a first scan was still running.
+  bool _scanWaitSkipped = false;
+
   @override
   void initState() {
     super.initState();
     // Trigger library scan for saved folders on startup
+    ConnectStatusNotification.instance.start();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // Wait for settings to load from DB
       await ref.read(settingsProvider.notifier).initialization;
@@ -540,9 +545,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     BuildContext context,
     AppLocalizations l10n,
   ) {
-    if (!library.isInitialized ||
-        (library.isScanning && library.songs.isEmpty)) {
-      return const AppLoadingIndicator();
+    if (!library.isInitialized) {
+      return SlowLoadingIndicator(
+        key: const ValueKey('load'),
+        message: l10n.slowLibraryLoad,
+        action: l10n.retry,
+        onAction: () => ref.read(libraryProvider.notifier).retryLoad(),
+      );
+    }
+    if (library.isScanning && library.songs.isEmpty && !_scanWaitSkipped) {
+      return SlowLoadingIndicator(
+        key: const ValueKey('scan'),
+        message: l10n.slowFolderScan,
+        action: l10n.continueAnyway,
+        onAction: () => setState(() => _scanWaitSkipped = true),
+      );
     }
 
     final childWidget = _getWidgetForNavItem(nav, library, context, l10n);
@@ -588,35 +605,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         );
       case NavItem.albums:
         return _appScreen(
-          const CategoryDetailWrapper(title: 'Albums', child: AlbumsGridView()),
+          CategoryDetailWrapper(title: l10n.albums, child: const AlbumsGridView()),
         );
       case NavItem.artists:
         return _appScreen(
-          const CategoryDetailWrapper(
-            title: 'Artists',
-            child: ArtistsGridView(),
+          CategoryDetailWrapper(
+            title: l10n.artists,
+            child: const ArtistsGridView(),
           ),
         );
       case NavItem.playlists:
         return _appScreen(
-          const CategoryDetailWrapper(
-            title: 'Playlists',
-            child: PlaylistView(),
+          CategoryDetailWrapper(
+            title: l10n.playlists,
+            child: const PlaylistView(),
           ),
         );
       case NavItem.favorites:
         return _appScreen(
-          const CategoryDetailWrapper(
-            title: 'Favorites',
-            child: FavoritesView(),
+          CategoryDetailWrapper(
+            title: l10n.favorites,
+            child: const FavoritesView(),
           ),
         );
       case NavItem.recentlyPlayed:
       case NavItem.history:
         return _appScreen(
-          const CategoryDetailWrapper(
-            title: 'Recently Played',
-            child: RecentlyPlayedView(),
+          CategoryDetailWrapper(
+            title: l10n.recentlyPlayed,
+            child: const RecentlyPlayedView(),
           ),
         );
       case NavItem.lyrics:
@@ -646,13 +663,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             : _appScreen(const AndroidSongsTab());
       case NavItem.genres:
         return _appScreen(
-          const CategoryDetailWrapper(title: 'Genres', child: GenresGridView()),
+          CategoryDetailWrapper(title: l10n.genres, child: const GenresGridView()),
         );
       case NavItem.folders:
         return _appScreen(
-          const CategoryDetailWrapper(
-            title: 'Folders',
-            child: FoldersListView(),
+          CategoryDetailWrapper(
+            title: l10n.folders,
+            child: const FoldersListView(),
           ),
         );
       case NavItem.analyze:

@@ -40,7 +40,7 @@ final class LibraryProvider extends $NotifierProvider<Library, LibraryState> {
   }
 }
 
-String _$libraryHash() => r'8f50c35fb34efd54a2a6f907638a5264b132171f';
+String _$libraryHash() => r'ac2fb20d4b9499893fa43b9df95231938d3b50e7';
 
 abstract class _$Library extends $Notifier<LibraryState> {
   LibraryState build();
@@ -481,7 +481,7 @@ final class ExcludedFoldersProvider
   }
 }
 
-String _$excludedFoldersHash() => r'c2c5d1f9fdde0e7ef3df9a6a84130a8b762dcb5e';
+String _$excludedFoldersHash() => r'22c1b75f2cedc04fa48b22e70b285fd3b04a3747';
 
 /// Per-folder scan exclusions, e.g. a voice-memos subfolder living inside an
 /// otherwise-wanted Music folder. Kept in a local JSON file (see

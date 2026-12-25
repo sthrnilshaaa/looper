@@ -13,4 +13,8 @@
     <color name="ic_launcher_red_play_background">#D92B2B</color>
     <color name="ic_launcher_white_headphones_background">#FDFAFF</color>
     <color name="ic_launcher_white_peek_background">#FDFAFF</color>
+    <color name="ic_launcher_classic_note_background">#09130B</color>
+    <color name="ic_launcher_classic_vinyl_background">#FFFFFF</color>
+    <color name="ic_launcher_classic_dark_background">#202020</color>
+    <color name="ic_launcher_classic_white_background">#FFFFFF</color>
 </resources>

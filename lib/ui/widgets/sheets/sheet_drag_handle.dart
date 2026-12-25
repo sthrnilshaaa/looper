@@ -18,7 +18,9 @@ const _handleColor = AppColors.grey4D;
 /// animation, which the modal sheet's drag moves below 1, so call sites need
 /// nothing; outside a popup route it stays the static tab.
 class SheetDragHandle extends StatefulWidget {
-  const SheetDragHandle({super.key});
+  const SheetDragHandle({super.key, this.color = _handleColor});
+
+  final Color color;
 
   @override
   State<SheetDragHandle> createState() => _SheetDragHandleState();
@@ -110,12 +112,12 @@ class _SheetDragHandleState extends State<SheetDragHandle>
         animation: _bend,
         builder: (context, child) => _bend.value.abs() < 0.001
             ? child!
-            : CustomPaint(painter: _ChevronPainter(_bend.value)),
+            : CustomPaint(painter: _ChevronPainter(_bend.value, widget.color)),
         // At rest: exactly the Figma tab.
-        child: const DecoratedBox(
+        child: DecoratedBox(
           decoration: BoxDecoration(
-            color: _handleColor,
-            borderRadius: BorderRadius.vertical(
+            color: widget.color,
+            borderRadius: const BorderRadius.vertical(
               top: Radius.circular(1.17),
               bottom: Radius.circular(5.83),
             ),
@@ -148,9 +150,10 @@ class SheetProgress extends InheritedWidget {
 /// Two round-capped halves pivoting about the centre by ±14° at full bend,
 /// ends up and middle down (﹀), kept vertically centred in the 7 px box.
 class _ChevronPainter extends CustomPainter {
-  _ChevronPainter(this.bend);
+  _ChevronPainter(this.bend, this.color);
 
   final double bend;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -168,7 +171,7 @@ class _ChevronPainter extends CustomPainter {
         ..lineTo(c.dx, c.dy)
         ..lineTo(c.dx + dx, c.dy - dy),
       Paint()
-        ..color = _handleColor
+        ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round
@@ -177,5 +180,6 @@ class _ChevronPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ChevronPainter old) => old.bend != bend;
+  bool shouldRepaint(_ChevronPainter old) =>
+      old.bend != bend || old.color != color;
 }

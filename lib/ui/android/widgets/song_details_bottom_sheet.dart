@@ -1,3 +1,4 @@
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:intl/intl.dart';
@@ -23,8 +24,7 @@ class SongDetailsBottomSheet extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     // The shared sheet shell, so it follows Always Blur Sheets.
     return AppBottomSheetContainer(
-      padding: const EdgeInsets.all(24),
-      showDragHandle: false,
+      padding: const EdgeInsets.all(AppSpacing.s24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -46,9 +46,9 @@ class SongDetailsBottomSheet extends StatelessWidget {
           if (song.lastPlayed != null)
             _detailItem(
               l10n.lastPlayed,
-              DateFormat.yMMMd(
-                Localizations.localeOf(context).toString(),
-              ).add_Hm().format(song.lastPlayed!),
+              DateFormat.yMMMd(Localizations.localeOf(context).toString())
+                  .add_Hm()
+                  .format(song.lastPlayed!),
             ),
           _detailItem(l10n.filePath, song.path),
           const SizedBox(height: 24),
@@ -56,7 +56,7 @@ class SongDetailsBottomSheet extends StatelessWidget {
             width: double.infinity,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+                backgroundColor: AppColors.sheetCard,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),

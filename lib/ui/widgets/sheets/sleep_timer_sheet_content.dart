@@ -55,150 +55,124 @@ class _SleepTimerSheetContentState
       ),
     );
     final accentColor = settings.accent;
-    final useBlur = settings.sheetShouldBlur;
-    final isPureBlack = settings.darkTheme;
-
-    // Blur wins over Pure Black, as in AppBottomSheetContainer.
-    final sheetBg = useBlur
-        ? Colors.black.withValues(alpha: 0.6)
-        : (isPureBlack ? Colors.black : AppColors.grey1E);
-
-    Widget sheetContent = Container(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.s24,
-        AppSpacing.s15,
-        AppSpacing.s24,
-        AppSpacing.s32,
-      ),
-      decoration: BoxDecoration(
-        color: sheetBg,
-        borderRadius: AppRadius.sheetTop,
-        border: Border.all(
-          color: isPureBlack
-              ? Colors.white10
-              : Colors.white.withValues(alpha: 0.08),
-          width: 1,
+    return SheetSurface(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.s24,
+          AppSpacing.s15,
+          AppSpacing.s24,
+          AppSpacing.s32,
         ),
-      ),
-      child: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetDragHandle(),
-            const SizedBox(height: AppSpacing.s20),
-            Row(
-              children: [
-                Icon(LucideIcons.timer, color: accentColor, size: 24),
-                const SizedBox(width: AppSpacing.s12),
-                Text(
-                  l10n.sleepTimer,
-                  style: AppFonts.jostStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetDragHandle(),
+              const SizedBox(height: AppSpacing.s20),
+              Row(
+                children: [
+                  Icon(LucideIcons.timer, color: accentColor, size: 24),
+                  const SizedBox(width: AppSpacing.s12),
+                  Text(
+                    l10n.sleepTimer,
+                    style: AppFonts.jostStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.s8),
-            Text(
-              isSleepTimerActive
-                  ? (sleepTimerDurationRemaining != null
-                        ? l10n.sleepTimerStoppingIn(
-                            formatSleepTimerRemaining(
-                              l10n,
-                              durationRemaining: sleepTimerDurationRemaining,
-                            ),
-                          )
-                        : l10n.sleepTimerStoppingAfter(
-                            formatSleepTimerRemaining(
-                              l10n,
-                              songsRemaining: sleepTimerSongsRemaining,
-                            ),
-                          ))
-                  : l10n.selectWhenToPause,
-              style: AppFonts.jostStyle(
-                fontSize: 14,
-                color: isSleepTimerActive ? accentColor : Colors.white54,
+                ],
               ),
-            ),
-            const SizedBox(height: AppSpacing.s24),
-            ..._buildSection(
-              title: l10n.stopByTime,
-              valueLabel: l10n.minutesShort(_customMinutes),
-              accentColor: accentColor,
-              onMinus: () {
-                if (_customMinutes > 1) setState(() => _customMinutes--);
-              },
-              onPlus: () => setState(() => _customMinutes++),
-              startArgs: () => (Duration(minutes: _customMinutes), null),
-              chips: [
-                for (final minutes in const [1, 5, 10, 30, 45])
-                  _buildCustomChip(
-                    label: l10n.minuteChip(minutes),
-                    onTap: () => _startTimer(Duration(minutes: minutes)),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.s24),
-            ..._buildSection(
-              title: l10n.stopBySongCount,
-              valueLabel: l10n.songsCountTitle(_customSongs),
-              accentColor: accentColor,
-              onMinus: () {
-                if (_customSongs > 1) setState(() => _customSongs--);
-              },
-              onPlus: () => setState(() => _customSongs++),
-              startArgs: () => (null, _customSongs),
-              chips: [
-                for (final count in const [1, 2, 3, 5, 10])
-                  _buildCustomChip(
-                    label: l10n.songsCountTitle(count),
-                    onTap: () => _startSongs(count),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.s24),
-            if (isSleepTimerActive)
-              ElevatedButton.icon(
-                onPressed: () {
-                  AppHaptics.medium();
-                  ref.read(playbackProvider.notifier).stopSleepTimer();
-                  Navigator.pop(context);
+              const SizedBox(height: AppSpacing.s8),
+              Text(
+                isSleepTimerActive
+                    ? (sleepTimerDurationRemaining != null
+                          ? l10n.sleepTimerStoppingIn(
+                              formatSleepTimerRemaining(
+                                l10n,
+                                durationRemaining: sleepTimerDurationRemaining,
+                              ),
+                            )
+                          : l10n.sleepTimerStoppingAfter(
+                              formatSleepTimerRemaining(
+                                l10n,
+                                songsRemaining: sleepTimerSongsRemaining,
+                              ),
+                            ))
+                    : l10n.selectWhenToPause,
+                style: AppFonts.jostStyle(
+                  fontSize: 14,
+                  color: isSleepTimerActive ? accentColor : Colors.white54,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s24),
+              ..._buildSection(
+                title: l10n.stopByTime,
+                valueLabel: l10n.minutesShort(_customMinutes),
+                accentColor: accentColor,
+                onMinus: () {
+                  if (_customMinutes > 1) setState(() => _customMinutes--);
                 },
-                icon: const Icon(LucideIcons.xCircle, size: 20),
-                label: Text(
-                  l10n.cancelSleepTimer,
-                  style: AppFonts.jostStyle(fontWeight: FontWeight.bold),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.redAccent.withValues(alpha: 0.2),
-                  foregroundColor: Colors.redAccent,
-                  elevation: 0,
-                  side: const BorderSide(color: Colors.redAccent, width: 1),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.xl),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.s16),
-                ),
+                onPlus: () => setState(() => _customMinutes++),
+                startArgs: () => (Duration(minutes: _customMinutes), null),
+                chips: [
+                  for (final minutes in const [1, 5, 10, 30, 45])
+                    _buildCustomChip(
+                      label: l10n.minuteChip(minutes),
+                      onTap: () => _startTimer(Duration(minutes: minutes)),
+                    ),
+                ],
               ),
-          ],
+              const SizedBox(height: AppSpacing.s24),
+              ..._buildSection(
+                title: l10n.stopBySongCount,
+                valueLabel: l10n.songsCountTitle(_customSongs),
+                accentColor: accentColor,
+                onMinus: () {
+                  if (_customSongs > 1) setState(() => _customSongs--);
+                },
+                onPlus: () => setState(() => _customSongs++),
+                startArgs: () => (null, _customSongs),
+                chips: [
+                  for (final count in const [1, 2, 3, 5, 10])
+                    _buildCustomChip(
+                      label: l10n.songsCountTitle(count),
+                      onTap: () => _startSongs(count),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.s24),
+              if (isSleepTimerActive)
+                ElevatedButton.icon(
+                  onPressed: () {
+                    AppHaptics.medium();
+                    ref.read(playbackProvider.notifier).stopSleepTimer();
+                    Navigator.pop(context);
+                  },
+                  icon: const Icon(LucideIcons.xCircle, size: 20),
+                  label: Text(
+                    l10n.cancelSleepTimer,
+                    style: AppFonts.jostStyle(fontWeight: FontWeight.bold),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.redAccent.withValues(alpha: 0.2),
+                    foregroundColor: Colors.redAccent,
+                    elevation: 0,
+                    side: const BorderSide(color: Colors.redAccent, width: 1),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.xl),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.s16,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
-
-    if (useBlur) {
-      final blurSigma = settings.sheetBlurSigma;
-      return RepaintBoundary(
-        child: ClipRRect(
-          borderRadius: AppRadius.sheetTop,
-          child: SheetBackdropBlur(sigma: blurSigma, child: sheetContent),
-        ),
-      );
-    }
-
-    return sheetContent;
   }
 
   /// One "stop by ..." block: its caption, a stepper card with a Start
@@ -322,7 +296,7 @@ class _SleepTimerSheetContentState
       child: ClipRRect(
         borderRadius: BorderRadius.circular(AppRadius.lg),
         child: Material(
-          color: Colors.white.withValues(alpha: 0.06),
+          color: AppColors.sheetCard,
           child: InkWell(
             onTap: onTap,
             child: Padding(

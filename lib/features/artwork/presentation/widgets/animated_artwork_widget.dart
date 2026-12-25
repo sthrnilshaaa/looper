@@ -261,7 +261,7 @@ class _AnimatedArtworkWidgetState extends ConsumerState<AnimatedArtworkWidget>
 
   bool get _shouldPlay {
     final p = ref.read(playbackProvider);
-    return widget.autoPlay && p.isPlaying && !p.isBuffering;
+    return widget.autoPlay && p.isPlayingHere && !p.isBuffering;
   }
 
   void _syncShowing() {
@@ -553,7 +553,7 @@ class _AnimatedArtworkWidgetState extends ConsumerState<AnimatedArtworkWidget>
   Widget build(BuildContext context) {
     _built = true;
     // Follow the music playback & buffering state (Doc 20 §5.3 Bug A15)
-    ref.listen(playbackProvider.select((s) => (s.isPlaying, s.isBuffering)), (
+    ref.listen(playbackProvider.select((s) => (s.isPlayingHere, s.isBuffering)), (
       prev,
       next,
     ) {

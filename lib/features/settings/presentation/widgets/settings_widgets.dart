@@ -1,5 +1,7 @@
 import 'package:looper_player/ui/widgets/common/info_circle_button.dart';
+
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -654,7 +656,7 @@ const kSettingsCard = AppColors.grey10;
 const kSettingsDivider = AppColors.white6;
 
 /// Sub-screen cards and their hairlines (Figma 673 / Now Playing setting).
-const kSettingsSubCard = AppColors.grey18;
+const kSettingsSubCard = AppColors.sheetCard;
 const kSettingsSubDivider = Color(0x05FFFFFF);
 
 /// Card fill lifted off `#11110E` when Pure Black is off, keeping the same

@@ -6,7 +6,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/utils/motion.dart';
-import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/features/playback/data/song_shape.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'package:looper_player/features/settings/domain/progress_bar_style.dart';
@@ -77,6 +76,9 @@ class StyledSeekTrack extends ConsumerStatefulWidget {
   final SeekArc? arc;
   final bool dragging;
 
+  /// Full style & effect toggles from settings.
+  final ProgressBarStyle? style;
+
   const StyledSeekTrack({
     super.key,
     required this.design,
@@ -92,6 +94,7 @@ class StyledSeekTrack extends ConsumerStatefulWidget {
     required ValueChanged<double> this.onScrubUpdate,
     required VoidCallback this.onScrubEnd,
     this.demo = false,
+    this.style,
   }) : arc = null,
        dragging = false;
 
@@ -105,6 +108,7 @@ class StyledSeekTrack extends ConsumerStatefulWidget {
     this.scale = 1.0,
     required SeekArc this.arc,
     required this.dragging,
+    this.style,
   }) : height = 32,
        bufferFraction = null,
        demo = false,
@@ -256,21 +260,33 @@ class _StyledSeekTrackState extends ConsumerState<StyledSeekTrack>
       ..alive = m.alive + ((m.playing ? 1 : 0) - m.alive) * _ease(dt, 0.5)
       ..time = m.time + dt * m.alive;
     if (m.playing && !moved && !widget.demo) {
-      m.ground.hear(m.f, _pulse.levels.loud);
+      final double dyn = 0.5 * _pulse.levels.energy + 0.5 * _pulse.levels.loud;
+      m.ground.hear(m.f, dyn.clamp(0.0, 1.0));
       if (_pulse.newPart) m.ground.cut(m.f);
     }
     m.ground.advance(dt);
     _art?.step(dt, m);
-    _phase += dt * 4.2 * m.alive;
+    if (m.ambOn && (m.playing || m.style.freezeWhenPaused)) {
+      _phase +=
+          dt *
+          4.2 *
+          m.speedScale *
+          (m.style.freezeWhenPaused ? math.max(m.alive, 0.65) : m.alive);
+    }
     if (widget.design == ProgressBarDesign.bowedString) _stepBow(dt);
   }
 
   void _stepBow(double dt) {
-    if (_m.hit > 0) _pluck = math.max(_pluck, _m.hit);
-    _pluck *= 1 - _ease(dt, 0.22);
-    if (_touching) return;
+    if (!_m.fxOn) {
+      _bowBend = _bowVelocity = _pluck = 0;
+      return;
+    }
+    final double hdt = dt * _m.stepSpeed;
+    if (_m.hit > 0 && _m.beatOn) _pluck = math.max(_pluck, _m.hit);
+    _pluck *= 1 - _ease(hdt, 0.22);
+    if (_touching && _m.dragOn) return;
     // Damped harmonic spring back to center.
-    final double steps = dt * 60;
+    final double steps = hdt * 60;
     _bowVelocity =
         (_bowVelocity - 0.24 * _bowBend * steps) * math.pow(0.78, steps);
     _bowBend += _bowVelocity * steps;
@@ -330,9 +346,10 @@ class _StyledSeekTrackState extends ConsumerState<StyledSeekTrack>
     if (path != _path) {
       _path = path;
       _m.ground = path == null ? SongGround() : SongGround.of(path);
+      _pulse.reset();
       _idle = 0;
     }
-    if (path != null && !isUrlPath(path) && _usesShape(widget.design)) {
+    if (path != null && canAnalyzeSongPath(path) && _usesShape(widget.design)) {
       _m.ground.shape = ref.watch(songShapeProvider(path)).value;
     }
     final bool listen =
@@ -342,10 +359,17 @@ class _StyledSeekTrackState extends ConsumerState<StyledSeekTrack>
 
   @override
   Widget build(BuildContext context) {
+    final ProgressBarStyle resolved =
+        widget.style ??
+        ProgressBarStyle.defaults.copyWith(
+          design: widget.design,
+          inactiveOpacity: widget.inactiveOpacity,
+        );
     _m
-      ..still = Motion.reducedOf(context)
+      ..style = resolved
+      ..still = Motion.reducedOf(context) || !resolved.effectsOn
       ..color = widget.activeColor
-      ..dim = (widget.inactiveOpacity * 1.13).clamp(0.1, 0.5);
+      ..dim = (resolved.inactiveOpacity * 1.13).clamp(0.08, 0.5);
     if (!widget.demo) _followSong();
     _syncTicker();
     if (_m.still) {
@@ -491,7 +515,30 @@ class _StyledSeekPainter extends CustomPainter {
       Colors.white.withValues(alpha: (_opacity * 1.9).clamp(0.15, 0.45));
 
   /// The beat running out from the head: how much of it is [away] dp off.
-  double _ripple(double away) => _m.beat * math.exp(-away / (26 * scale));
+  double _ripple(double away) =>
+      _m.beatOn ? _m.beat * _m.amp * math.exp(-away / (26 * scale)) : 0;
+
+  void _drawThumbOverride(Canvas canvas, double x, double y) {
+    final ProgressThumbStyle t = _m.style.thumbStyle;
+    if (t == ProgressThumbStyle.native || t == ProgressThumbStyle.none) return;
+    final double h =
+        _m.style.thumbHeight *
+        (_m.dragging && _m.style.growThumbOnDrag ? 1.28 : 1) *
+        scale;
+    final paint = Paint()..color = Colors.white;
+    if (t == ProgressThumbStyle.pill) {
+      final double w = _m.style.thumbWidth * scale;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(x, y), width: w, height: h),
+          Radius.circular(math.min(w, h) / 2),
+        ),
+        paint,
+      );
+    } else {
+      canvas.drawCircle(Offset(x, y), h / 2, paint);
+    }
+  }
 
   static const List<int> _morseWeights = [
     1,
@@ -576,32 +623,40 @@ class _StyledSeekPainter extends CustomPainter {
     final double gap = 2.5 * scale;
     final double barW = math.max(
       1.5,
-      (size.width - gap * (barCount - 1)) / barCount,
+      ((size.width - gap * (barCount - 1)) / barCount) *
+          _m.stroke.clamp(0.65, 1.3),
     );
-    final double maxH = (size.height * 0.82).clamp(16.0, 34.0 * scale);
+    final double step = (size.width - barW) / (barCount - 1);
+    final double maxH = (size.height * 0.82 * _m.amp).clamp(
+      12.0 * scale,
+      36.0 * scale,
+    );
     final double midY = size.height / 2;
     final int activeIdx = (fraction * barCount).floor().clamp(0, barCount - 1);
     final int? bufIdx = bufferFraction != null
         ? (bufferFraction! * barCount).floor()
         : null;
+    final bool nativeHead = _m.style.thumbStyle == ProgressThumbStyle.native;
 
     final paint = Paint()..style = PaintingStyle.fill;
     for (int i = 0; i < barCount; i++) {
       // The song's own loudness, once it's known.
       final double u = (i + 0.5) / barCount;
       final double pattern = _waveformHeight(i, barCount);
+      final double known = _m.style.waveFromStart
+          ? math.max(_m.ground.known(u), 0.9)
+          : _m.ground.known(u);
       final double normH =
-          pattern +
-          (0.15 + 0.85 * _m.ground.at(u) - pattern) * _m.ground.known(u);
+          pattern + (0.15 + 0.85 * _m.ground.at(u) - pattern) * known;
       final bool isHead = i == activeIdx;
       final double h = math.max(
         4.0 * scale,
         normH *
             maxH *
-            (isHead ? 1.12 : 1.0) *
-            (1 + 0.4 * _ripple((i - activeIdx).abs() * (barW + gap))),
+            (isHead && nativeHead ? 1.12 : 1.0) *
+            (1 + 0.4 * _ripple((i - activeIdx).abs() * step)),
       );
-      final double x = i * (barW + gap);
+      final double x = i * step;
       final rect = RRect.fromRectAndRadius(
         Rect.fromCenter(
           center: Offset(x + barW / 2, midY),
@@ -611,7 +666,7 @@ class _StyledSeekPainter extends CustomPainter {
         Radius.circular(barW / 2),
       );
 
-      if (isHead) {
+      if (isHead && nativeHead) {
         paint.color = Colors.white;
       } else if (i < activeIdx) {
         paint.color = activeColor;
@@ -622,6 +677,7 @@ class _StyledSeekPainter extends CustomPainter {
       }
       canvas.drawRRect(rect, paint);
     }
+    _drawThumbOverride(canvas, fraction * size.width, midY);
   }
 
   void _paintRhythmWave(Canvas canvas, Size size) {
@@ -629,7 +685,13 @@ class _StyledSeekPainter extends CustomPainter {
     final double pad = 6.0 * scale;
     final double usable = math.max(1.0, size.width - pad * 2);
     final double headX = pad + usable * fraction;
-    final double motionGain = (0.25 + 0.75 * _m.alive) * (1 + 0.45 * _m.beat);
+    final double beat = _m.beatOn ? _m.beat : 0;
+    final double motionGain = _m.fxOn
+        ? (_m.style.freezeWhenPaused
+                  ? math.max(_m.alive, 0.82)
+                  : 0.25 + 0.75 * _m.alive) *
+              (1 + 0.45 * beat)
+        : 0;
 
     // Inactive straight track
     canvas.drawLine(
@@ -637,7 +699,7 @@ class _StyledSeekPainter extends CustomPainter {
       Offset(size.width - pad, midY),
       Paint()
         ..color = inactiveColor
-        ..strokeWidth = 3.0 * scale
+        ..strokeWidth = (3.0 * _m.stroke).clamp(1.8, 7.0) * scale
         ..strokeCap = StrokeCap.round,
     );
 
@@ -646,15 +708,19 @@ class _StyledSeekPainter extends CustomPainter {
     const double step = 2.0;
     for (double x = pad; x <= headX; x += step) {
       final double tNorm = ((x - pad) / usable).clamp(0.0, 1.0);
-      final double startFade = math.sin(
-        ((x - pad) / (16.0 * scale)).clamp(0.0, 1.0) * (math.pi / 2),
-      );
+      final double startFade = _m.style.waveFromStart
+          ? 1.0
+          : math.sin(
+              ((x - pad) / (16.0 * scale)).clamp(0.0, 1.0) * (math.pi / 2),
+            );
       final double endFade = math.sin(
         ((headX - x) / (14.0 * scale)).clamp(0.0, 1.0) * (math.pi / 2),
       );
       final double env = _envelopeAt(tNorm) * startFade * endFade * motionGain;
       final double y =
-          midY + math.sin(tNorm * 38.0 + phase) * (8.0 * scale * env);
+          midY +
+          math.sin(tNorm * 38.0 * _m.freq + phase) *
+              (8.0 * _m.amp * scale * env);
       if (x == pad) {
         path.moveTo(x, y);
       } else {
@@ -668,17 +734,24 @@ class _StyledSeekPainter extends CustomPainter {
       Paint()
         ..color = activeColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.5 * scale
+        ..strokeWidth = (3.5 * _m.stroke).clamp(2.0, 8.0) * scale
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
 
-    // Playhead dot
-    canvas.drawCircle(
-      Offset(headX, midY),
-      ((isDragging ? 6.5 : 5.0) + 1.6 * _m.beat) * scale,
-      Paint()..color = Colors.white,
-    );
+    if (_m.style.thumbStyle == ProgressThumbStyle.native) {
+      // Playhead dot
+      final double grow = isDragging && _m.style.growThumbOnDrag ? 6.5 : 5.0;
+      canvas.drawCircle(
+        Offset(headX, midY),
+        (grow + 1.6 * beat) *
+            (_m.style.thumbHeight / 18).clamp(0.65, 1.35) *
+            scale,
+        Paint()..color = Colors.white,
+      );
+    } else {
+      _drawThumbOverride(canvas, headX, midY);
+    }
   }
 
   void _paintScallop(Canvas canvas, Size size) {
@@ -686,23 +759,29 @@ class _StyledSeekPainter extends CustomPainter {
     final double pad = 6.0 * scale;
     final double usable = math.max(1.0, size.width - pad * 2);
     final double headX = pad + usable * fraction;
-    final double amp = (1.5 + 3.5 * _m.alive) * (1 + 0.5 * _m.beat) * scale;
+    final double beat = _m.beatOn ? _m.beat : 0;
+    final double alive = _m.style.freezeWhenPaused
+        ? math.max(_m.alive, 0.85)
+        : _m.alive;
+    final double amp = _m.fxOn
+        ? (1.5 + 3.5 * alive) * (1 + 0.5 * beat) * _m.amp * scale
+        : 0;
 
     canvas.drawLine(
       Offset(headX, midY),
       Offset(size.width - pad, midY),
       Paint()
         ..color = inactiveColor
-        ..strokeWidth = 3.8 * scale
+        ..strokeWidth = (3.8 * _m.stroke).clamp(2.0, 8.0) * scale
         ..strokeCap = StrokeCap.round,
     );
 
     for (final sign in const [1.0, -1.0]) {
       final path = Path();
       for (double x = pad; x <= headX; x += 2.0) {
-        // Reversed wave direction (+ phase)
         final double y =
-            midY + sign * math.sin((x - pad) * (0.16 / scale) + phase) * amp;
+            midY +
+            sign * math.sin((x - pad) * (0.16 * _m.freq / scale) + phase) * amp;
         if (x == pad) {
           path.moveTo(x, y);
         } else {
@@ -714,29 +793,37 @@ class _StyledSeekPainter extends CustomPainter {
         Paint()
           ..color = sign > 0 ? activeColor : activeColor.withValues(alpha: 0.42)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.8 * scale
+          ..strokeWidth = (2.8 * _m.stroke).clamp(1.6, 6.5) * scale
           ..strokeCap = StrokeCap.round,
       );
     }
 
-    // Rotating M3 diamond thumb
-    final double sz = ((isDragging ? 11.0 : 9.0) + 2.5 * _m.beat) * scale;
-    canvas.save();
-    canvas.translate(headX, midY);
-    canvas.rotate(math.pi / 4 + (isDragging ? 0.35 : 0.0) + 0.5 * _m.beat);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset.zero, width: sz, height: sz),
-        Radius.circular(2.5 * scale),
-      ),
-      Paint()..color = Colors.white,
-    );
-    canvas.restore();
+    if (_m.style.thumbStyle == ProgressThumbStyle.native) {
+      // Rotating M3 diamond thumb
+      final double grow = isDragging && _m.style.growThumbOnDrag ? 11.0 : 9.0;
+      final double sz =
+          (grow + 2.5 * beat) *
+          (_m.style.thumbHeight / 18).clamp(0.65, 1.35) *
+          scale;
+      canvas.save();
+      canvas.translate(headX, midY);
+      canvas.rotate(math.pi / 4 + (isDragging ? 0.35 : 0.0) + 0.5 * beat);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset.zero, width: sz, height: sz),
+          Radius.circular(2.5 * scale),
+        ),
+        Paint()..color = Colors.white,
+      );
+      canvas.restore();
+    } else {
+      _drawThumbOverride(canvas, headX, midY);
+    }
   }
 
   void _paintMorse(Canvas canvas, Size size) {
     final double midY = size.height / 2;
-    final double gap = 4.0 * scale;
+    final double gap = math.max(2.0, _m.style.thumbGap) * scale;
     final int totalWeight = _morseWeights.fold(0, (a, b) => a + b);
     final double usable = math.max(
       1.0,
@@ -747,17 +834,19 @@ class _StyledSeekPainter extends CustomPainter {
       0,
       _morseWeights.length - 1,
     );
+    final bool nativeHead = _m.style.thumbStyle == ProgressThumbStyle.native;
 
     final paint = Paint()..style = PaintingStyle.fill;
     double x = 0;
     for (int i = 0; i < _morseWeights.length; i++) {
       final double w = _morseWeights[i] * unitW;
       final bool isHead = i == activeIdx;
+      final double baseH =
+          (isHead && nativeHead ? 11.0 : 5.0) * _m.stroke.clamp(0.65, 1.6);
       final double h =
-          ((isHead ? 11.0 : 5.0) +
-              6 * _ripple((x + w / 2 - fraction * size.width).abs())) *
+          (baseH + 6 * _ripple((x + w / 2 - fraction * size.width).abs())) *
           scale;
-      paint.color = isHead
+      paint.color = isHead && nativeHead
           ? Colors.white
           : (i < activeIdx ? activeColor : inactiveColor);
 
@@ -774,30 +863,46 @@ class _StyledSeekPainter extends CustomPainter {
       );
       x += w + gap;
     }
+    _drawThumbOverride(canvas, fraction * size.width, midY);
   }
 
   void _paintStretchPill(Canvas canvas, Size size) {
     final double midY = size.height / 2;
-    // Pulled long by speed, squeezed taller by the beat.
-    final double pull = math.min(16, _m.speed.abs() * 12);
+    final double beat = _m.beatOn ? _m.beat * _m.amp : 0;
+    final double pull = _m.dragOn
+        ? math.min(16, _m.speed.abs() * 12 * _m.amp)
+        : 0;
     final double pillW =
-        ((isDragging ? 26.0 : 18.0) + pull + 7 * _m.beat) * scale;
+        ((isDragging && _m.style.growThumbOnDrag ? 26.0 : 18.0) +
+            pull +
+            7 * beat) *
+        scale;
     final double pillH =
-        ((isDragging ? 11.0 : 9.0) - pull * 0.15 + 2.5 * _m.beat) * scale;
-    final double swell = (1 + 0.5 * _m.beat) * scale;
-    final double sideGap = 5.0 * scale;
-    final double halfSpan = pillW / 2 + sideGap;
+        ((isDragging && _m.style.growThumbOnDrag ? 11.0 : 9.0) -
+            pull * 0.15 +
+            2.5 * beat) *
+        scale;
+    final double swell = (1 + 0.45 * beat) * scale;
+    final double sideGap = _m.style.thumbGap * scale;
+    final double thumbSpan = switch (_m.style.thumbStyle) {
+      ProgressThumbStyle.native => pillW,
+      ProgressThumbStyle.pill => _m.style.thumbWidth * scale,
+      ProgressThumbStyle.round => _m.style.thumbHeight * scale,
+      ProgressThumbStyle.none => 0,
+    };
+    final double halfSpan = thumbSpan / 2 + sideGap;
     final double centerX = (fraction * size.width).clamp(
       halfSpan,
       math.max(halfSpan, size.width - halfSpan),
     );
+    final double halfTrack = (_m.style.thickness * 0.5) * swell;
 
     final double leftEnd = centerX - halfSpan;
     if (leftEnd > 2.0) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTRB(0, midY - 3.0 * swell, leftEnd, midY + 3.0 * swell),
-          Radius.circular(3.0 * swell),
+          Rect.fromLTRB(0, midY - halfTrack, leftEnd, midY + halfTrack),
+          Radius.circular(halfTrack),
         ),
         Paint()..color = activeColor,
       );
@@ -805,31 +910,31 @@ class _StyledSeekPainter extends CustomPainter {
 
     final double rightStart = centerX + halfSpan;
     if (rightStart < size.width - 2.0) {
+      final double offHalf = (_m.style.thickness * 0.35) * scale;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTRB(
-            rightStart,
-            midY - 2.0 * scale,
-            size.width,
-            midY + 2.0 * scale,
-          ),
-          Radius.circular(2.0 * scale),
+          Rect.fromLTRB(rightStart, midY - offHalf, size.width, midY + offHalf),
+          Radius.circular(offHalf),
         ),
         Paint()..color = inactiveColor,
       );
     }
 
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(centerX, midY),
-          width: pillW,
-          height: pillH,
+    if (_m.style.thumbStyle == ProgressThumbStyle.native) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(centerX, midY),
+            width: pillW,
+            height: pillH,
+          ),
+          Radius.circular(pillH / 2),
         ),
-        Radius.circular(pillH / 2),
-      ),
-      Paint()..color = Colors.white,
-    );
+        Paint()..color = Colors.white,
+      );
+    } else {
+      _drawThumbOverride(canvas, centerX, midY);
+    }
   }
 
   void _paintBowedString(Canvas canvas, Size size) {
@@ -838,9 +943,16 @@ class _StyledSeekPainter extends CustomPainter {
     final double usable = math.max(1.0, size.width - pad * 2);
     final double headX = pad + usable * fraction;
     final double thumbY = midY + bowBend;
+    final double beat = _m.beatOn ? _m.beat : 0;
 
     // A beat plucks the string: it rings on both sides of the head.
-    final double ring = _state._pluck * math.sin(_m.time * 48) * 4.5 * scale;
+    final double ring = _m.beatOn
+        ? _state._pluck *
+              math.sin(_m.time * 48 * _m.stepSpeed) *
+              4.5 *
+              _m.amp *
+              scale
+        : 0;
     Path string(double from, double to, double fromY, double toY, int humps) {
       final path = Path()..moveTo(from, fromY);
       for (int i = 1; i <= 40; i++) {
@@ -863,7 +975,7 @@ class _StyledSeekPainter extends CustomPainter {
       Paint()
         ..color = inactiveColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.8 * scale
+        ..strokeWidth = (3.8 * _m.stroke).clamp(2.0, 8.0) * scale
         ..strokeCap = StrokeCap.round,
     );
     canvas.drawPath(
@@ -871,15 +983,22 @@ class _StyledSeekPainter extends CustomPainter {
       Paint()
         ..color = activeColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.2 * scale
+        ..strokeWidth = (4.2 * _m.stroke).clamp(2.0, 9.0) * scale
         ..strokeCap = StrokeCap.round,
     );
 
-    canvas.drawCircle(
-      Offset(headX, thumbY),
-      ((isDragging ? 7.5 : 6.0) + 1.5 * _m.beat) * scale,
-      Paint()..color = Colors.white,
-    );
+    if (_m.style.thumbStyle == ProgressThumbStyle.native) {
+      final double grow = isDragging && _m.style.growThumbOnDrag ? 7.5 : 6.0;
+      canvas.drawCircle(
+        Offset(headX, thumbY),
+        (grow + 1.5 * beat) *
+            (_m.style.thumbHeight / 18).clamp(0.65, 1.35) *
+            scale,
+        Paint()..color = Colors.white,
+      );
+    } else {
+      _drawThumbOverride(canvas, headX, thumbY);
+    }
   }
 
   @override

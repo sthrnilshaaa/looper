@@ -189,6 +189,10 @@ class AppSettings {
   bool progressWaveFromStart = AppDefaults.progressWaveFromStart;
   bool progressFreezeWhenPaused = AppDefaults.progressFreezeWhenPaused;
   bool progressGrowThumbOnDrag = AppDefaults.progressGrowThumbOnDrag;
+  bool? progressEffectsOn;
+  bool? progressBeatFx;
+  bool? progressDragFx;
+  bool? progressAmbientFx;
 
   // Now Playing artwork visualizer, see ArtworkVisualizerType. Null means
   // none / the default intensity / artwork colors.

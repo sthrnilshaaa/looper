@@ -1,17 +1,26 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:looper_player/features/connect/presentation/connect_device_picker.dart';
+import 'quality_badge_spot.dart';
+import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 import 'package:looper_player/ui/widgets/common/scrolling_text.dart';
 import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
+
 import 'dart:async';
 import 'dart:io' show File, Platform;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show ImageFilter;
+
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
+
 import 'gesture_artwork.dart' show queueNeighbours;
+
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
@@ -50,12 +59,15 @@ import 'favorite_button.dart';
 import 'now_playing_gestures_tutorial_sheet.dart';
 import 'player_lyric_line.dart';
 import 'player_style_picker.dart';
+
 import 'package:looper_player/ui/widgets/sheets/sleep_timer_sheet_content.dart'
     show showSleepTimerBottomSheet;
 import 'package:looper_player/ui/widgets/sheets/add_to_playlist_sheet.dart'
     show showAddToPlaylistSheet;
+
 import 'quality_details_sheet.dart';
 import 'visualizer_full_screen.dart';
+
 import 'package:looper_player/features/playback/data/audio_analyzer.dart';
 import 'package:looper_player/features/settings/domain/quality_badge_style.dart';
 import 'package:looper_player/features/playback/data/quality_check_service.dart';
@@ -750,7 +762,9 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                 ),
                 foregroundDecoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(102 * s),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(102 * s),
@@ -857,7 +871,9 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                 ),
                 foregroundDecoration: BoxDecoration(
                   borderRadius: radius,
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.10),
+                  ),
                 ),
                 child: ClipRRect(
                   borderRadius: radius,
@@ -938,7 +954,9 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
     final accentBg = ref.watch(
       settingsProvider.select((s) => s.cardAccentBackground),
     );
-    final isPlaying = ref.watch(playbackProvider.select((p) => p.isPlaying));
+    final isPlaying = ref.watch(
+      playbackProvider.select((p) => p.isPlayingHere),
+    );
     final isStarred = ref.watch(
       playbackProvider.select(
         (p) => p.currentSong?.isFavorite ?? song.isFavorite,
@@ -1613,7 +1631,9 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                               onTap: () {
                                 AppHaptics.light();
                                 ref
-                                    .read(playerCollapseTriggerProvider.notifier)
+                                    .read(
+                                      playerCollapseTriggerProvider.notifier,
+                                    )
                                     .bump();
                               },
                               child: PlayerControlIcon(
@@ -2009,7 +2029,9 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                   _openM3CloverLyricsSheet(s);
                                 } else {
                                   _showPillToast(
-                                    lyricsOn ? 'Lyrics Hidden' : 'Inline Lyrics',
+                                    lyricsOn
+                                        ? 'Lyrics Hidden'
+                                        : 'Inline Lyrics',
                                   );
                                   ref
                                       .read(settingsProvider.notifier)
@@ -2242,9 +2264,10 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                             _hero(
                                               _wrapVisualizer(
                                                 ClipPath(
-                                                  clipper: ExpressiveShapeClipper(
-                                                    shape,
-                                                  ),
+                                                  clipper:
+                                                      ExpressiveShapeClipper(
+                                                        shape,
+                                                      ),
                                                   child: _artImage(swipe: true),
                                                 ),
                                                 frontClipper:
@@ -2557,16 +2580,16 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                                     )),
                                                     clipper:
                                                         ExpressiveShapeClipper(
-                                                      shape,
-                                                    ),
+                                                          shape,
+                                                        ),
                                                     child: _artImage(
                                                       swipe: true,
                                                     ),
                                                   ),
                                                   frontClipper:
                                                       ExpressiveShapeClipper(
-                                                    shape,
-                                                  ),
+                                                        shape,
+                                                      ),
                                                 ),
                                               ),
                                             ),
@@ -3474,7 +3497,9 @@ class _PlayPauseButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isPlaying = ref.watch(playbackProvider.select((p) => p.isPlaying));
+    final isPlaying = ref.watch(
+      playbackProvider.select((p) => p.isPlayingHere),
+    );
     final isBuffering = ref.watch(
       playbackProvider.select((p) => p.isBuffering),
     );
@@ -3608,16 +3633,7 @@ class _ExtrasMenuState extends ConsumerState<_ExtrasMenu>
 
   // Item centres from the chevron's, in design units (Figma: 50, 99, 148,
   // 197, 246, 295 above the close button).
-  static const List<double> _offsets = [
-    50,
-    99,
-    148,
-    197,
-    246,
-    295,
-    344,
-    393,
-  ];
+  static const List<double> _offsets = [50, 99, 148, 197, 246, 295, 344, 393];
 
   @override
   void didUpdateWidget(_ExtrasMenu old) {
@@ -4037,7 +4053,9 @@ class _LyricsBlockState extends ConsumerState<_LyricsBlock> {
   @override
   Widget build(BuildContext context) {
     final (:lines, :synced) = ref.watch(_playerLyricsProvider);
-    final isPlaying = ref.watch(playbackProvider.select((p) => p.isPlaying));
+    final isPlaying = ref.watch(
+      playbackProvider.select((p) => p.isPlayingHere),
+    );
     ScreenAwake.set(
       this,
       lines.isNotEmpty && TickerMode.valuesOf(context).enabled && isPlaying,
@@ -4091,7 +4109,9 @@ class _LyricsBlockState extends ConsumerState<_LyricsBlock> {
           builder: (context, ref, _) => WordSyncedLyricText(
             line: l,
             position: ref.watch(playbackProvider.select((p) => p.position)),
-            isPlaying: ref.watch(playbackProvider.select((p) => p.isPlaying)),
+            isPlaying: ref.watch(
+              playbackProvider.select((p) => p.isPlayingHere),
+            ),
             style: style,
             activeColor: active,
             unsungColor: Colors.white.withValues(alpha: 0.35),
@@ -4676,17 +4696,17 @@ class _ArcSeekBarState extends ConsumerState<_ArcSeekBar>
         fit: StackFit.expand,
         children: [
           _ArcBar(
-              fraction: f,
-              dragging: dragFraction != null,
-              scale: s,
-              arc: SeekArc(
-                center: _center,
-                rx: widget.rx * sx,
-                ry: widget.ry * s,
-                startDeg: widget.startDeg,
-                endDeg: widget.endDeg,
-              ),
+            fraction: f,
+            dragging: dragFraction != null,
+            scale: s,
+            arc: SeekArc(
+              center: _center,
+              rx: widget.rx * sx,
+              ry: widget.ry * s,
+              startDeg: widget.startDeg,
+              endDeg: widget.endDeg,
             ),
+          ),
           label(UiUtils.formatPlaybackDuration(shown), widget.leftLabel, 40.05),
           label(
             UiUtils.formatTotalOrRemaining(
@@ -4730,7 +4750,7 @@ class _ArcBar extends ConsumerWidget {
       return StyledSeekTrack.curved(
         design: style.design,
         fraction: fraction,
-        isPlaying: ref.watch(playbackProvider.select((p) => p.isPlaying)),
+        isPlaying: ref.watch(playbackProvider.select((p) => p.isPlayingHere)),
         activeColor: color,
         inactiveOpacity: style.inactiveOpacity,
         scale: scale,
@@ -4845,7 +4865,9 @@ class _LinearSeekRowState extends ConsumerState<_LinearSeekRow>
     final pbStyle = ref.watch(
       settingsProvider.select(ProgressBarStyle.fromSettings),
     );
-    final isPlaying = ref.watch(playbackProvider.select((p) => p.isPlaying));
+    final isPlaying = ref.watch(
+      playbackProvider.select((p) => p.isPlayingHere),
+    );
     final activeColor = ref.watch(_fullAccentColorProvider);
 
     return Row(
@@ -4870,47 +4892,50 @@ class _LinearSeekRowState extends ConsumerState<_LinearSeekRow>
                   onScrubEnd: scrubEnd,
                 )
               : LayoutBuilder(
-            builder: (context, box) {
-              double at(Offset p) => (p.dx / box.maxWidth).clamp(0.0, 1.0);
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (d) => tapSeek(at(d.localPosition)),
-                onHorizontalDragStart: (d) => scrubStart(at(d.localPosition)),
-                onHorizontalDragUpdate: (d) => scrubUpdate(at(d.localPosition)),
-                onHorizontalDragEnd: (_) => scrubEnd(),
-                onHorizontalDragCancel: scrubEnd,
-                child: Center(
-                  child: BeatBuilder(
-                    enabled: pbStyle.wave,
-                    builder: (context, beat) => Transform.scale(
-                      scaleY: 1 + 0.4 * beat,
-                      child: Container(
-                    height: widget.barHeight * s,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(
-                        (widget.barHeight / 2) * s,
-                      ),
-                    ),
-                    alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: math.max(f, 0.0001),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: ref.watch(_fullAccentColorProvider),
-                          borderRadius: BorderRadius.circular(
-                            (widget.barHeight / 2) * s,
+                  builder: (context, box) {
+                    double at(Offset p) =>
+                        (p.dx / box.maxWidth).clamp(0.0, 1.0);
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (d) => tapSeek(at(d.localPosition)),
+                      onHorizontalDragStart: (d) =>
+                          scrubStart(at(d.localPosition)),
+                      onHorizontalDragUpdate: (d) =>
+                          scrubUpdate(at(d.localPosition)),
+                      onHorizontalDragEnd: (_) => scrubEnd(),
+                      onHorizontalDragCancel: scrubEnd,
+                      child: Center(
+                        child: BeatBuilder(
+                          enabled: pbStyle.wave,
+                          builder: (context, beat) => Transform.scale(
+                            scaleY: 1 + 0.4 * beat,
+                            child: Container(
+                              height: widget.barHeight * s,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(
+                                  (widget.barHeight / 2) * s,
+                                ),
+                              ),
+                              alignment: Alignment.centerLeft,
+                              child: FractionallySizedBox(
+                                widthFactor: math.max(f, 0.0001),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: ref.watch(_fullAccentColorProvider),
+                                    borderRadius: BorderRadius.circular(
+                                      (widget.barHeight / 2) * s,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         ),
         ConstrainedBox(
           constraints: BoxConstraints(minWidth: 46 * s),
@@ -5515,7 +5540,9 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
     final accentBg = ref.watch(
       settingsProvider.select((s) => s.cardAccentBackground),
     );
-    final isPlaying = ref.watch(playbackProvider.select((p) => p.isPlaying));
+    final isPlaying = ref.watch(
+      playbackProvider.select((p) => p.isPlayingHere),
+    );
     final isStarred = ref.watch(
       playbackProvider.select(
         (p) => p.currentSong?.isFavorite ?? song.isFavorite,
@@ -6633,17 +6660,17 @@ class _LyricsArcControlsState extends ConsumerState<LyricsArcControls>
                     onHorizontalDragEnd: (_) => scrubEnd(),
                     onHorizontalDragCancel: scrubEnd,
                     child: _ArcBar(
-              fraction: f,
-              dragging: dragFraction != null,
-              scale: s,
-              arc: SeekArc(
-                center: center,
-                rx: _rx * s,
-                ry: _ry * s,
-                startDeg: _startDeg,
-                endDeg: _endDeg,
-              ),
-            ),
+                      fraction: f,
+                      dragging: dragFraction != null,
+                      scale: s,
+                      arc: SeekArc(
+                        center: center,
+                        rx: _rx * s,
+                        ry: _ry * s,
+                        startDeg: _startDeg,
+                        endDeg: _endDeg,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -6731,22 +6758,24 @@ void showM3CloverLyricsPopupSheet(
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black54,
-    builder: (sheetCtx) => _M3CloverLyricsPopupSheet(
-      scale: scale,
-      onSwitchToInline: () {
-        Navigator.of(sheetCtx).pop();
-        if (onSwitchToInline != null) {
-          onSwitchToInline();
-        } else {
-          LocalJsonStore.write('m3clover_lyrics_sheet_v1', false);
-        }
-      },
-      onOpenFullLyrics: () {
-        Navigator.of(sheetCtx).pop();
-        onOpenFullLyrics?.call();
-      },
-      useProviderFallbackForInline: onSwitchToInline == null,
-    ),
+    builder: (sheetCtx) {
+      return _M3CloverLyricsPopupSheet(
+        scale: scale,
+        onSwitchToInline: () {
+          Navigator.of(sheetCtx).pop();
+          if (onSwitchToInline != null) {
+            onSwitchToInline();
+          } else {
+            LocalJsonStore.write('m3clover_lyrics_sheet_v1', false);
+          }
+        },
+        onOpenFullLyrics: () {
+          Navigator.of(sheetCtx).pop();
+          onOpenFullLyrics?.call();
+        },
+        useProviderFallbackForInline: onSwitchToInline == null,
+      );
+    },
   );
 }
 
@@ -6814,198 +6843,187 @@ class _M3CloverLyricsPopupSheetState
     final maxH = MediaQuery.sizeOf(context).height * 0.76;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
 
-    return Container(
-      constraints: BoxConstraints(maxHeight: maxH),
-      decoration: BoxDecoration(
-        color: const Color(0xFF232320),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28 * s)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
-            blurRadius: 36,
-            offset: const Offset(0, -10),
-          ),
-        ],
-      ),
-      padding: EdgeInsets.fromLTRB(20 * s, 12 * s, 20 * s, 20 * s + bottomPad),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 38 * s,
-            height: 4 * s,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
-          SizedBox(height: 14 * s),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l10n.lyrics,
-                  style: TextStyle(
-                    fontFamily: 'Playfair Display',
-                    fontStyle: FontStyle.italic,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 22 * s,
-                    color: const Color(0xFFF5F5F2),
+    return SheetSurface(
+      child: Container(
+        constraints: BoxConstraints(maxHeight: maxH),
+        padding: EdgeInsets.fromLTRB(
+          20 * s,
+          AppSpacing.s15,
+          20 * s,
+          20 * s + bottomPad,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SheetDragHandle(),
+            SizedBox(height: 14 * s),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.lyrics,
+                    style: TextStyle(
+                      fontFamily: 'Playfair Display',
+                      fontStyle: FontStyle.italic,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 22 * s,
+                      color: const Color(0xFFF5F5F2),
+                    ),
                   ),
                 ),
-              ),
-              Container(
-                padding: EdgeInsets.all(3 * s),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 10 * s,
-                        vertical: 5 * s,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF0F0EE),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        'Sheet',
-                        style: TextStyle(
-                          fontFamily: 'JetBrains Mono',
-                          fontSize: 10.5 * s,
-                          fontWeight: FontWeight.w600,
-                          color: const Color(0xFF222220),
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        AppHaptics.selection();
-                        if (widget.useProviderFallbackForInline) {
-                          ref
-                              .read(settingsProvider.notifier)
-                              .updatePlayerLyricLine(true);
-                        }
-                        widget.onSwitchToInline();
-                      },
-                      child: Padding(
+                Container(
+                  padding: EdgeInsets.all(3 * s),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
                         padding: EdgeInsets.symmetric(
                           horizontal: 10 * s,
                           vertical: 5 * s,
                         ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0F0EE),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                         child: Text(
-                          'Inline',
+                          'Sheet',
                           style: TextStyle(
                             fontFamily: 'JetBrains Mono',
                             fontSize: 10.5 * s,
-                            color: Colors.white.withValues(alpha: 0.72),
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF222220),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(width: 8 * s),
-              GestureDetector(
-                onTap: () => Navigator.of(context).pop(),
-                child: Container(
-                  width: 32 * s,
-                  height: 32 * s,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.10),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 16 * s,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 14 * s),
-          Flexible(
-            child: lines.isEmpty
-                ? Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32 * s),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          l10n.noLyrics,
-                          style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
-                            fontSize: 12 * s,
-                            color: Colors.white.withValues(alpha: 0.55),
-                          ),
-                        ),
-                        SizedBox(height: 12 * s),
-                        TextButton(
-                          onPressed: widget.onOpenFullLyrics,
-                          child: Text(
-                            l10n.lyrics,
-                            style: const TextStyle(color: Color(0xFFF0F0EE)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.builder(
-                    controller: _scroll,
-                    shrinkWrap: true,
-                    itemCount: lines.length,
-                    itemBuilder: (context, i) {
-                      final line = lines[i];
-                      final isActive = i == activeIdx;
-                      final key = _lineKeys.putIfAbsent(i, GlobalKey.new);
-                      return GestureDetector(
-                        key: key,
-                        onTap: synced
-                            ? () {
-                                AppHaptics.selection();
-                                ref
-                                    .read(playbackProvider.notifier)
-                                    .seek(line.startTime);
-                              }
-                            : null,
-                        child: AnimatedContainer(
-                          duration: AppDurations.short4,
+                      GestureDetector(
+                        onTap: () {
+                          AppHaptics.selection();
+                          if (widget.useProviderFallbackForInline) {
+                            ref
+                                .read(settingsProvider.notifier)
+                                .updatePlayerLyricLine(true);
+                          }
+                          widget.onSwitchToInline();
+                        },
+                        child: Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: 10 * s,
-                            vertical: 8 * s,
-                          ),
-                          margin: EdgeInsets.only(bottom: 4 * s),
-                          decoration: BoxDecoration(
-                            color: isActive
-                                ? Colors.white.withValues(alpha: 0.08)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(12 * s),
+                            vertical: 5 * s,
                           ),
                           child: Text(
-                            line.text.isEmpty ? '♪' : line.text,
+                            'Inline',
                             style: TextStyle(
-                              fontSize: (isActive ? 19 : 16.5) * s,
-                              fontWeight: isActive
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                              height: 1.4,
-                              color: isActive
-                                  ? Colors.white
-                                  : Colors.white.withValues(alpha: 0.44),
+                              fontFamily: 'JetBrains Mono',
+                              fontSize: 10.5 * s,
+                              color: Colors.white.withValues(alpha: 0.72),
                             ),
                           ),
                         ),
-                      );
-                    },
+                      ),
+                    ],
                   ),
-          ),
-        ],
+                ),
+                SizedBox(width: 8 * s),
+                GestureDetector(
+                  onTap: () => Navigator.of(context).pop(),
+                  child: Container(
+                    width: 32 * s,
+                    height: 32 * s,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.10),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 16 * s,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 14 * s),
+            Flexible(
+              child: lines.isEmpty
+                  ? Padding(
+                      padding: EdgeInsets.symmetric(vertical: 32 * s),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            l10n.noLyrics,
+                            style: TextStyle(
+                              fontFamily: 'JetBrains Mono',
+                              fontSize: 12 * s,
+                              color: Colors.white.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          SizedBox(height: 12 * s),
+                          TextButton(
+                            onPressed: widget.onOpenFullLyrics,
+                            child: Text(
+                              l10n.lyrics,
+                              style: const TextStyle(color: Color(0xFFF0F0EE)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.builder(
+                      controller: _scroll,
+                      shrinkWrap: true,
+                      itemCount: lines.length,
+                      itemBuilder: (context, i) {
+                        final line = lines[i];
+                        final isActive = i == activeIdx;
+                        final key = _lineKeys.putIfAbsent(i, GlobalKey.new);
+                        return GestureDetector(
+                          key: key,
+                          onTap: synced
+                              ? () {
+                                  AppHaptics.selection();
+                                  ref
+                                      .read(playbackProvider.notifier)
+                                      .seek(line.startTime);
+                                }
+                              : null,
+                          child: AnimatedContainer(
+                            duration: AppDurations.short4,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 10 * s,
+                              vertical: 8 * s,
+                            ),
+                            margin: EdgeInsets.only(bottom: 4 * s),
+                            decoration: BoxDecoration(
+                              color: isActive
+                                  ? Colors.white.withValues(alpha: 0.08)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(12 * s),
+                            ),
+                            child: Text(
+                              line.text.isEmpty ? '♪' : line.text,
+                              style: TextStyle(
+                                fontSize: (isActive ? 19 : 16.5) * s,
+                                fontWeight: isActive
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                height: 1.4,
+                                color: isActive
+                                    ? Colors.white
+                                    : Colors.white.withValues(alpha: 0.44),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }

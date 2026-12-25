@@ -35,6 +35,17 @@ class AppIcons {
   static const String back = '${_base}back.svg';
   static const String close = '${_base}close.svg';
 
+  // Looper Connect (Figma "iPhone 17 - 688"), in their own colors
+  static const String connectPhone = '${_base}connect_phone.svg';
+  static const String connectHeadphones = '${_base}connect_headphones.svg';
+  static const String connectSelected = '${_base}connect_selected.svg';
+  static const String connectUnselected = '${_base}connect_unselected.svg';
+  static const String connectInUse = '${_base}connect_in_use.svg';
+  static const String connectOnline = '${_base}connect_online.svg';
+  static const String connectOfflineLocal = '${_base}connect_offline_local.svg';
+  static const String connectSettings = '${_base}connect_settings.svg';
+  static const String connectRefresh = '${_base}connect_refresh.svg';
+
   // Icon Sizes (Raw values, will be scaled using .s extension in UI)
   static const double sizeTiny = 14.0;
   static const double sizeSmall = 18.0;

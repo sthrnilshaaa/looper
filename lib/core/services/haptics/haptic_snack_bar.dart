@@ -1,3 +1,5 @@
+import 'package:looper_player/core/services/haptics/app_haptics.dart';
+import 'package:looper_player/ui/widgets/common/notice_messenger.dart';
 import 'package:flutter/material.dart';
 
 extension HapticSnackBar on ScaffoldMessengerState {
@@ -12,7 +14,12 @@ extension HapticSnackBar on ScaffoldMessengerState {
   void showHapticSnackBar(VoidCallback haptic, SnackBar snackBar) {
     clearSnackBars();
     removeCurrentSnackBar();
-    showSnackBar(snackBar);
+    final messenger = this;
+    if (messenger is NoticeMessengerState) {
+      messenger.showSnackBar(snackBar, isError: haptic == AppHaptics.error);
+    } else {
+      showSnackBar(snackBar);
+    }
     haptic();
   }
 }

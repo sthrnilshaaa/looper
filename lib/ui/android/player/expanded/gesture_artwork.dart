@@ -185,7 +185,7 @@ class _GestureArtworkWithFeedbackState
     final l10n = AppLocalizations.of(context)!;
     final settings = ref.watch(settingsProvider);
     final enableSlide = settings.enableSlideGesture;
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
     final double targetPadding = GestureArtworkWithFeedback.inset(
       isPlaying: isPlaying,
     );

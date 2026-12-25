@@ -73,13 +73,29 @@ class Library extends _$Library {
   }
 
   Future<void> _init() async {
-    // Wait for settings to load
-    await ref.read(settingsProvider.notifier).initialization;
+    // Wait for settings to load. Whatever goes wrong here, the songs below
+    // still load: this runs unawaited, so an error would leave a spinner.
+    try {
+      await ref
+          .read(settingsProvider.notifier)
+          .initialization
+          .timeout(const Duration(seconds: 10));
+    } catch (e, s) {
+      LoggerHelper.write(
+        'Library: settings not ready, using what is there',
+        e,
+        s,
+      );
+    }
 
     // Load initial sort strategy and order from persisted settings
     final initialSettings = ref.read(settingsProvider);
     state = state.copyWith(
-      sortStrategy: SongSortStrategy.values[initialSettings.sortStrategyIndex],
+      sortStrategy:
+          SongSortStrategy.values[initialSettings.sortStrategyIndex.clamp(
+            0,
+            SongSortStrategy.values.length - 1,
+          )],
       isAscending: initialSettings.sortAscending,
     );
 
@@ -89,12 +105,15 @@ class Library extends _$Library {
     // every saved folder, even seconds after the last one. Restoring it
     // from disk here means refreshIfStale's freshness window actually
     // spans across app restarts, not just within one running process.
-    final rawLastScan = await LocalJsonStore.read(_lastScanAtKey);
+    final rawLastScan = await LocalJsonStore.read(_lastScanAtKey)
+        .then<Object?>((value) => value)
+        .timeout(const Duration(seconds: 5), onTimeout: () => null)
+        .catchError((Object _) => null);
     if (rawLastScan is int) {
       _lastScanAt = DateTime.fromMillisecondsSinceEpoch(rawLastScan);
     }
 
-    _loadLibrary();
+    retryLoad();
 
     // Both jobs below read and write the database, so they wait until the
     // song list is on screen instead of slowing its load down.
@@ -114,6 +133,16 @@ class Library extends _$Library {
     // nothing's pending) and runs every launch regardless, so leftover work
     // always gets retried instead of only on the next real rescan.
     unawaited(_enrichPendingSongs());
+  }
+
+  /// Starts the song list load, again if the last one never finished.
+  void retryLoad() {
+    if (state.isInitialized) return;
+    try {
+      _loadLibrary();
+    } catch (e, s) {
+      LoggerHelper.write('Library: could not load', e, s);
+    }
   }
 
   void _loadLibrary() {
@@ -724,8 +753,9 @@ class Library extends _$Library {
 
     int sdkInt = 0;
     try {
-      final sdkMatch = RegExp(r'API\s+(\d+)')
-          .firstMatch(Platform.operatingSystemVersion);
+      final sdkMatch = RegExp(
+        r'API\s+(\d+)',
+      ).firstMatch(Platform.operatingSystemVersion);
       if (sdkMatch != null) {
         sdkInt = int.parse(sdkMatch.group(1)!);
       }
@@ -781,8 +811,9 @@ class Library extends _$Library {
       if (fullStorageDiscovery) {
         if (Platform.isAndroid) {
           try {
-            const MethodChannel('com.looper.player/broadcast')
-                .invokeMethod('rescanMedia', {'path': '/storage/emulated/0'});
+            const MethodChannel(
+              'com.looper.player/broadcast',
+            ).invokeMethod('rescanMedia', {'path': '/storage/emulated/0'});
           } catch (_) {}
 
           // With All Files Access (github flavor only - see
@@ -1144,22 +1175,27 @@ class Library extends _$Library {
     bool first = true;
     _songsSubscription = _buildSongsQuery()
         .watch(fireImmediately: fireImmediately)
-        .listen((songs) {
-          if (first || !state.isInitialized) {
-            first = false;
+        .listen(
+          (songs) {
+            if (first || !state.isInitialized) {
+              first = false;
+              _songsDebounce?.cancel();
+              _pendingSongs = null;
+              _applySongs(songs);
+              return;
+            }
+            _pendingSongs = songs;
             _songsDebounce?.cancel();
-            _pendingSongs = null;
-            _applySongs(songs);
-            return;
-          }
-          _pendingSongs = songs;
-          _songsDebounce?.cancel();
-          _songsDebounce = Timer(_songsSettle, () {
-            final List<Song>? pending = _pendingSongs;
-            _pendingSongs = null;
-            if (pending != null) _applySongs(pending);
-          });
-        });
+            _songsDebounce = Timer(_songsSettle, () {
+              final List<Song>? pending = _pendingSongs;
+              _pendingSongs = null;
+              if (pending != null) _applySongs(pending);
+            });
+          },
+          onError: (Object e, StackTrace s) {
+            LoggerHelper.write('Library: song list query failed', e, s);
+          },
+        );
   }
 
   void _applySongs(List<Song> songs) {
@@ -1335,9 +1371,13 @@ int songsNeedingEnrichment(Ref ref) {
 class ExcludedFolders extends _$ExcludedFolders {
   static const _storeKey = 'excluded_folders';
 
+  /// Every change waits for this: changing the still-empty list first would
+  /// save it over the folders excluded earlier.
+  late Future<void> _loaded;
+
   @override
   List<String> build() {
-    _load();
+    _loaded = _load();
     return [];
   }
 
@@ -1350,6 +1390,7 @@ class ExcludedFolders extends _$ExcludedFolders {
   Future<void> _persist() => LocalJsonStore.write(_storeKey, state);
 
   Future<void> add(String folder) async {
+    await _loaded;
     if (state.contains(folder)) return;
     state = [...state, folder];
     await _persist();
@@ -1376,6 +1417,7 @@ class ExcludedFolders extends _$ExcludedFolders {
   /// always works, instead of the folder staying silently excluded forever
   /// because [remove]'s own scan would recurse right back into this call).
   Future<void> removeQuietly(String folder) async {
+    await _loaded;
     if (!state.contains(folder)) return;
     state = state.where((f) => f != folder).toList();
     await _persist();
@@ -1402,6 +1444,7 @@ class ExcludedFolders extends _$ExcludedFolders {
   /// rescanning itself - used by backup restore, which already triggers one
   /// rescan of its own after every section is merged.
   Future<void> mergeFrom(List<String> imported) async {
+    await _loaded;
     final merged = {...state, ...imported}.toList();
     if (merged.length == state.length) return;
     state = merged;

@@ -45,7 +45,7 @@ void showSongSortSheet(
               style: TextButton.styleFrom(
                 // The song menu's 5%-white tile look.
                 foregroundColor: Colors.white,
-                backgroundColor: Colors.white.withValues(alpha: 0.05),
+                backgroundColor: AppColors.sheetCard,
                 textStyle: const TextStyle(
                   fontFamily: 'Stack Sans Text',
                   fontWeight: FontWeight.w500,

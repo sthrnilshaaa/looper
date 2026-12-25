@@ -188,7 +188,10 @@ class _TabHeaderFadeState extends ConsumerState<TabHeaderFade> {
     );
     // shortcut: no fade over Blur / Gradient backgrounds (a ShaderMask of
     // the rows washed the list grey on device); rows end at a clean edge.
-    if (seeThrough) return widget.child;
+    // Keep the Stack and NotificationListener mounted so toggling Dark <->
+    // Blur/Gradient doesn't recreate the child list while its
+    // ScrollController is still attached (FastScroller read positions.single
+    // and threw "Bad state: Too many elements").
     final surface = Theme.of(context).colorScheme.surface;
     return Stack(
       children: [
@@ -196,37 +199,38 @@ class _TabHeaderFadeState extends ConsumerState<TabHeaderFade> {
           onNotification: _onScroll,
           child: widget.child,
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          height: 40,
-          child: IgnorePointer(
-            child: ValueListenableBuilder<bool>(
-              valueListenable: _scrolled,
-              builder: (context, scrolled, child) => AnimatedOpacity(
-                opacity: scrolled ? 1 : 0,
-                duration: AppDurations.short4,
-                child: child,
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    // Solid at the top so the rows' clipped edge hides in
-                    // black, then an eased fade: a plain linear ramp left a
-                    // visible line where it met the header.
-                    colors: [
-                      for (final f in _fade) surface.withValues(alpha: f),
-                    ],
-                    stops: _stops,
+        if (!seeThrough)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: 40,
+            child: IgnorePointer(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _scrolled,
+                builder: (context, scrolled, child) => AnimatedOpacity(
+                  opacity: scrolled ? 1 : 0,
+                  duration: AppDurations.short4,
+                  child: child,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      // Solid at the top so the rows' clipped edge hides in
+                      // black, then an eased fade: a plain linear ramp left a
+                      // visible line where it met the header.
+                      colors: [
+                        for (final f in _fade) surface.withValues(alpha: f),
+                      ],
+                      stops: _stops,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
       ],
     );
   }

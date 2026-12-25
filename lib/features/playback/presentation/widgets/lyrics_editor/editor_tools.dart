@@ -3,7 +3,7 @@ part of 'lyrics_editor_bottom_sheet.dart';
 extension _LyricsEditorTools on _LyricsEditorBottomSheetState {
   Widget _buildPlaybackTools(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
     final accentColor = Theme.of(context).colorScheme.primary;
 
     return Container(

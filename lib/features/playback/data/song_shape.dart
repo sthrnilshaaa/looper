@@ -9,6 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+/// Local file paths can be analyzed ahead of playback.
+bool canAnalyzeSongPath(String path) =>
+    Platform.isAndroid && p.isAbsolute(path);
+
 /// What a whole song looks like: how loud each moment is, and where its
 /// parts (verse, chorus...) change. The song-drawn seek bars use it.
 @immutable

@@ -8,22 +8,38 @@ import 'package:cryptography/cryptography.dart';
 import 'package:isar_community/isar.dart';
 import 'package:looper_player/core/services/storage/db_service.dart';
 
+import 'connect_media_share.dart';
 import 'connect_peer.dart';
 import 'device_identity_service.dart';
 
+/// An authenticated link to a paired device: a WebSocket on the local
+/// network.
+abstract class ConnectSessionChannel {
+  Stream<dynamic> get messages;
+  bool get isOpen;
+
+  void add(Object? message);
+
+  Future<void> close([int? code, String? reason]);
+}
+
 /// An authenticated WebSocket session whose underlying socket has exactly one
 /// listener for the entire handshake and message lifetime.
-class ConnectWebSocketSession {
+class ConnectWebSocketSession implements ConnectSessionChannel {
   const ConnectWebSocketSession._(this._socket, this._pump);
 
   final WebSocket _socket;
   final _WebSocketMessagePump _pump;
 
+  @override
   Stream<dynamic> get messages => _pump.messages;
+  @override
   bool get isOpen => _socket.readyState == WebSocket.open;
 
+  @override
   void add(Object? message) => _socket.add(message);
 
+  @override
   Future<void> close([int? code, String? reason]) =>
       _pump.close(code: code, reason: reason);
 }
@@ -150,6 +166,8 @@ class ConnectPairingService {
   Future<void> Function(String deviceId, Map<String, dynamic> message)?
   onAuthenticatedMessage;
   Future<void> Function(String deviceId)? onAuthenticatedSession;
+  void Function(String deviceId)? onAuthenticatedSessionClosed;
+  void Function()? onTrustedDevicesChanged;
 
   HttpServer? _server;
   StreamSubscription<HttpRequest>? _requests;
@@ -181,6 +199,7 @@ class ConnectPairingService {
       onError: (_) {},
     );
     rotatePin();
+    await ConnectMediaShare.instance.start(server.port);
     return server.port;
   }
 
@@ -194,25 +213,11 @@ class ConnectPairingService {
     if (!isRunning) {
       throw StateError('Enable Looper Connect before showing a pairing code.');
     }
-    final addresses = await NetworkInterface.list(
-      type: InternetAddressType.IPv4,
-      includeLoopback: false,
-    );
-    final hostAddresses = [
-      for (final interface in addresses)
-        for (final address in interface.addresses)
-          if (!address.isLoopback) address.address,
-    ];
-    final host = hostAddresses.firstWhere(
-      (address) =>
-          address.startsWith('192.168.') ||
-          address.startsWith('10.') ||
-          _isPrivate172(address),
-      orElse: () => hostAddresses.firstOrNull ?? Platform.localHostname,
-    );
+    final host = await ConnectMediaShare.lanAddress() ?? Platform.localHostname;
     return {
       'deviceId': identity.deviceId,
       'name': identity.name,
+      'platform': identity.platform,
       'host': host,
       'port': port,
       'pin': pin ?? '',
@@ -250,7 +255,7 @@ class ConnectPairingService {
           'pin': pin,
         }),
       );
-      final challengeData = await _nextMessage(iterator);
+      final challengeData = await _nextMessage(iterator, socket: socket);
       if (challengeData['type'] != 'challenge') {
         throw const FormatException('The device rejected the pairing request.');
       }
@@ -290,7 +295,7 @@ class ConnectPairingService {
           'signature': base64Encode(await _identityService.sign(transcript)),
         }),
       );
-      final result = await _nextMessage(iterator);
+      final result = await _nextMessage(iterator, socket: socket);
       if (result['type'] != 'paired') {
         throw const FormatException('The device could not complete pairing.');
       }
@@ -309,6 +314,7 @@ class ConnectPairingService {
         ..pairedAt = DateTime.now()
         ..lastSeenAt = DateTime.now();
       await _saveTrustedDevice(device);
+      onTrustedDevicesChanged?.call();
       return device;
     } finally {
       await iterator.cancel();
@@ -425,12 +431,23 @@ class ConnectPairingService {
     _sockets.clear();
     _authenticatedSockets.clear();
     _authenticatedMessageTails.clear();
+    ConnectMediaShare.instance.stop();
     final server = _server;
     _server = null;
     await server?.close(force: true);
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
+    if (ConnectMediaShare.isRoute(request.uri.path)) {
+      try {
+        await ConnectMediaShare.instance.serve(request);
+      } catch (_) {
+        try {
+          await request.response.close();
+        } catch (_) {}
+      }
+      return;
+    }
     if (!WebSocketTransformer.isUpgradeRequest(request)) {
       request.response
         ..statusCode = HttpStatus.badRequest
@@ -498,12 +515,18 @@ class ConnectPairingService {
           clientPlatform.length > 40 ||
           !_validPublicKey(clientEdKey) ||
           !_validPublicKey(clientXKey) ||
-          _pairingInProgress ||
-          _pin == null ||
+          _pairingInProgress) {
+        await socket.close(WebSocketStatus.policyViolation, 'Pairing denied');
+        return;
+      }
+      if (_pin == null ||
           _pinExpiresAt == null ||
           DateTime.now().isAfter(_pinExpiresAt!) ||
           presentedPin != _pin) {
-        await socket.close(WebSocketStatus.policyViolation, 'Pairing denied');
+        await socket.close(
+          WebSocketStatus.policyViolation,
+          'Wrong or expired PIN',
+        );
         return;
       }
 
@@ -562,6 +585,7 @@ class ConnectPairingService {
         ..lastSeenAt = now;
       await _saveTrustedDevice(trusted);
       socket.add(jsonEncode({'type': 'paired'}));
+      onTrustedDevicesChanged?.call();
       // Consume a PIN only after the client proved possession of its signing
       // key and the trusted-device record has been persisted.
       _pin = null;
@@ -665,11 +689,13 @@ class ConnectPairingService {
           _authenticatedSockets.remove(socket);
           _authenticatedMessageTails.remove(socket);
           _sockets.remove(socket);
+          onAuthenticatedSessionClosed?.call(deviceId);
         },
         onError: (_) {
           _authenticatedSockets.remove(socket);
           _authenticatedMessageTails.remove(socket);
           _sockets.remove(socket);
+          onAuthenticatedSessionClosed?.call(deviceId);
         },
         cancelOnError: true,
       );
@@ -713,6 +739,12 @@ class ConnectPairingService {
       operation: 'saving a trusted device',
       action: (database) async {
         await database.writeTxn(() async {
+          // Linked again: it keeps its place in the device lists, which are
+          // ordered by when a device was first paired.
+          final known = await database.trustedDevices.where().findAll();
+          for (final old in known) {
+            if (old.deviceId == device.deviceId) device.pairedAt = old.pairedAt;
+          }
           await database.trustedDevices.put(device);
         });
       },
@@ -797,9 +829,14 @@ class ConnectPairingService {
   }
 
   static Future<Map<String, dynamic>> _nextMessage(
-    StreamIterator<dynamic> iterator,
-  ) async {
+    StreamIterator<dynamic> iterator, {
+    WebSocket? socket,
+  }) async {
     if (!await iterator.moveNext().timeout(const Duration(seconds: 15))) {
+      final reason = socket?.closeReason;
+      if (reason != null && reason.isNotEmpty) {
+        throw FormatException(reason);
+      }
       throw const FormatException('The connection closed unexpectedly.');
     }
     if (iterator.current is! String ||
@@ -821,12 +858,5 @@ class ConnectPairingService {
       throw const FormatException('Invalid WebSocket message.');
     }
     return data;
-  }
-
-  static bool _isPrivate172(String address) {
-    final octets = address.split('.');
-    if (octets.length != 4 || octets.first != '172') return false;
-    final second = int.tryParse(octets[1]);
-    return second != null && second >= 16 && second <= 31;
   }
 }

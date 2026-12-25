@@ -401,7 +401,7 @@ class _DesktopSongRowState extends ConsumerState<_DesktopSongRow> {
     final showAlbum = watchShowAlbum(ref);
     final l10n = AppLocalizations.of(context)!;
     final song = widget.song;
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
     final lit = _hovered || widget.isCurrent;
     return MouseRegion(
       cursor: SystemMouseCursors.click,

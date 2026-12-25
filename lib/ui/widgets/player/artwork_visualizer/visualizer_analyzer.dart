@@ -1,7 +1,14 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
+import 'package:looper_player/ui/widgets/player/player_spectrum.dart';
+
+/// Number of downsampled mono samples attached to each [VisualizerFrame] for
+/// real oscilloscope rendering.
+const int kVisualizerWaveSamples = 37;
 
 /// One analysed moment of the song, the input of `VisualizerLevels`.
 class VisualizerFrame {
@@ -22,6 +29,14 @@ class VisualizerFrame {
   /// The main note (the voice's while singing) as a MIDI number, 0 = none.
   final int note;
 
+  /// Stereo RMS levels (post-DSP), normalized `[0, 1]` over `-60..0 dB`.
+  final double left;
+  final double right;
+
+  /// Downsampled mono waveform snapshot in `[-1, 1]`, length
+  /// [kVisualizerWaveSamples].
+  final Float32List? wave;
+
   const VisualizerFrame({
     required this.at,
     required this.bands,
@@ -30,6 +45,9 @@ class VisualizerFrame {
     this.voice = 0,
     this.voiceLevel = 0,
     this.note = 0,
+    this.left = 0,
+    this.right = 0,
+    this.wave,
   });
 }
 
@@ -51,7 +69,8 @@ class VisualizerFrame {
 /// right). A lead instrument in the centre can still pass for a voice.
 class VisualizerAnalyzer {
   VisualizerAnalyzer(SpectrumSettings bands, {this.hearsVoice = true})
-    : _bands = BandProcessor(bands),
+    : _bandsSettings = bands,
+      _bands = BandProcessor(bands),
       _mid = BandProcessor(_fine),
       _side = BandProcessor(_fine);
 
@@ -67,11 +86,12 @@ class VisualizerAnalyzer {
 
   /// Off for listeners that only follow the beat: the voice is most of the
   /// work.
-  final bool hearsVoice;
+  bool hearsVoice;
 
-  final BandProcessor _bands;
-  final BandProcessor _mid;
-  final BandProcessor _side;
+  final SpectrumSettings _bandsSettings;
+  BandProcessor _bands;
+  BandProcessor _mid;
+  BandProcessor _side;
   final Float32List _centre = Float32List(2048);
 
   static const int _step = 1024;
@@ -79,6 +99,17 @@ class VisualizerAnalyzer {
   // The steady clock: when the piece before went out, and its length (s).
   double _out = 0;
   double _length = 0;
+
+  /// Drops buffered audio and timing state (e.g. on song change or player swap).
+  void reset() {
+    _bands = BandProcessor(_bandsSettings);
+    _mid = BandProcessor(_fine);
+    _side = BandProcessor(_fine);
+    _last = null;
+    _out = 0;
+    _length = 0;
+    _voice = (likely: 0, level: 0, note: 0);
+  }
 
   /// The frames for the audio in [pcm] that wasn't there last time, oldest
   /// first. Empty while there is too little audio yet.
@@ -98,13 +129,14 @@ class VisualizerAnalyzer {
     int to = fresh == total ? math.min(total, 2 * _step) : from + _step;
     while (from < total) {
       to = math.min(to, total);
+      final Float32List slice = Float32List.sublistView(
+        pcm.samples,
+        from * pcm.channels,
+        to * pcm.channels,
+      );
       final FftFrame? fft = _bands.process(
         PcmFrame(
-          samples: Float32List.sublistView(
-            pcm.samples,
-            from * pcm.channels,
-            to * pcm.channels,
-          ),
+          samples: slice,
           // The same time for all: each step is new audio.
           timestamp: Duration.zero,
           sampleRate: pcm.sampleRate,
@@ -113,6 +145,10 @@ class VisualizerAnalyzer {
       );
       if (fft != null) {
         final double at = _out + _length - (total - to) / pcm.sampleRate;
+        final (double left, double right, Float32List wave) = _metersOf(
+          slice,
+          pcm.channels,
+        );
         frames.add(
           VisualizerFrame(
             at: Duration(microseconds: (at * 1e6).round()),
@@ -122,6 +158,9 @@ class VisualizerAnalyzer {
             voice: voice.likely,
             voiceLevel: voice.level,
             note: voice.note,
+            left: left,
+            right: right,
+            wave: wave,
           ),
         );
       }
@@ -129,6 +168,43 @@ class VisualizerAnalyzer {
       to += _step;
     }
     return frames;
+  }
+
+  /// True stereo L/R RMS (normalized over `-60..0 dB`) and a compact mono
+  /// waveform snapshot for oscilloscope drawing.
+  static (double, double, Float32List) _metersOf(
+    Float32List samples,
+    int channels,
+  ) {
+    final int n = channels <= 0 ? 0 : samples.length ~/ channels;
+    final Float32List wave = Float32List(kVisualizerWaveSamples);
+    if (n <= 0) return (0, 0, wave);
+    double sumL = 0, sumR = 0;
+    for (int i = 0; i < n; i++) {
+      final int base = i * channels;
+      final double l = samples[base].isFinite ? samples[base] : 0;
+      final double r = channels >= 2
+          ? (samples[base + 1].isFinite ? samples[base + 1] : 0)
+          : l;
+      sumL += l * l;
+      sumR += r * r;
+    }
+    double norm(double sumSq) {
+      final double db = 10 * math.log(sumSq / n + 1e-12) / math.ln10;
+      return ((db + 60) / 60).clamp(0.0, 1.0);
+    }
+
+    for (int k = 0; k < kVisualizerWaveSamples; k++) {
+      final int idx = (k * (n - 1) / (kVisualizerWaveSamples - 1)).round();
+      final int base = idx * channels;
+      double mono = 0;
+      for (int c = 0; c < channels; c++) {
+        final double s = samples[base + c];
+        if (s.isFinite) mono += s;
+      }
+      wave[k] = (mono / channels).clamp(-1.0, 1.0);
+    }
+    return (norm(sumL), norm(sumR), wave);
   }
 
   /// How many samples at the end of [pcm] the frame before didn't have.
@@ -140,7 +216,8 @@ class VisualizerAnalyzer {
         last.sampleRate != pcm.sampleRate) {
       return total;
     }
-    final double elapsed = (pcm.timestamp - last.timestamp).inMicroseconds / 1e6;
+    final double elapsed =
+        (pcm.timestamp - last.timestamp).inMicroseconds / 1e6;
     final int guess = (elapsed * pcm.sampleRate).round();
     if (elapsed == 0) return 0; // read again, as after a reopening
     if (elapsed < 0 || guess >= 2 * total) return total;
@@ -230,11 +307,15 @@ class VisualizerAnalyzer {
       }
     }
 
-    // Mono has no sides at all; past 25 dB wider says nothing more.
-    final double width = math.min(
-      25,
-      _db(centreSum / (split - lo) + 1e-9) - _db(sideSum / (split - lo) + 1e-9),
-    );
+    // True mono has no stereo width signal; avoid slamming width to 25 dB
+    // (which biases harmonic instruments toward "voice").
+    final double width = side == null
+        ? 0
+        : math.min(
+            25,
+            _db(centreSum / (split - lo) + 1e-9) -
+                _db(sideSum / (split - lo) + 1e-9),
+          );
     final double level = _db(presenceSum / (hi - lo));
     final double voice = level < -75
         ? 0
@@ -271,3 +352,133 @@ class VisualizerAnalyzer {
 
 /// What [VisualizerFrame] says about the voice.
 typedef _Voice = ({double likely, double level, int note});
+
+/// One shared PCM subscription and [VisualizerAnalyzer] per [Player], so the
+/// artwork visualizer, seek bar, beat-reactive buttons, and preview sheet
+/// don't duplicate FFT/voice work on the UI isolate.
+class VisualizerAudioFeed {
+  VisualizerAudioFeed._(this._player, this._settings);
+
+  static final Expando<VisualizerAudioFeed> _byPlayer =
+      Expando<VisualizerAudioFeed>('visualizerAudioFeed');
+
+  static VisualizerAudioFeed of(Player player, SpectrumSettings settings) =>
+      _byPlayer[player] ??= VisualizerAudioFeed._(player, settings);
+
+  final Player _player;
+  final SpectrumSettings _settings;
+  final Set<VisualizerAudioSubscription> _subs = {};
+  final Stopwatch _clock = Stopwatch()..start();
+  StreamSubscription<PcmFrame>? _pcmSub;
+  VisualizerAnalyzer? _analyzer;
+  Duration? _clockGap;
+  int _largeGapCount = 0;
+
+  Duration get elapsed => _clock.elapsed;
+  Duration get clockGap => _clockGap ?? Duration.zero;
+
+  VisualizerAudioSubscription subscribe({
+    required bool wantsVoice,
+    required void Function(VisualizerFrame frame) onFrame,
+  }) {
+    final sub = VisualizerAudioSubscription._(this, wantsVoice, onFrame);
+    _subs.add(sub);
+    _syncVoice();
+    if (_pcmSub == null) {
+      PlayerSpectrum.ensureConfigured(_player);
+      _pcmSub = _player.stream.pcm.listen(_onPcm);
+    }
+    return sub;
+  }
+
+  void _unsubscribe(VisualizerAudioSubscription sub) {
+    _subs.remove(sub);
+    _syncVoice();
+    if (_subs.isEmpty) {
+      _pcmSub?.cancel();
+      _pcmSub = null;
+      _analyzer?.reset();
+      _clockGap = null;
+      _largeGapCount = 0;
+    }
+  }
+
+  void _syncVoice() {
+    final bool anyVoice = _subs.any((s) => s.wantsVoice);
+    _analyzer?.hearsVoice = anyVoice;
+  }
+
+  /// Drops buffered analysis state on track switch without cancelling listeners.
+  void reset() {
+    _analyzer?.reset();
+    _clockGap = null;
+    _largeGapCount = 0;
+  }
+
+  void _onPcm(PcmFrame pcm) {
+    final Duration gap = _clock.elapsed - pcm.timestamp;
+    final Duration? known = _clockGap;
+    if (known == null || gap < known) {
+      _clockGap = gap;
+      _largeGapCount = 0;
+    } else if (gap - known > const Duration(milliseconds: 300)) {
+      // Recover if system suspend / clock skew leaves the old minimum stale.
+      if (++_largeGapCount >= 6) {
+        _clockGap = gap;
+        _largeGapCount = 0;
+      }
+    } else {
+      _largeGapCount = 0;
+    }
+    final analyzer = _analyzer ??= VisualizerAnalyzer(
+      _settings,
+      hearsVoice: _subs.any((s) => s.wantsVoice),
+    );
+    final List<VisualizerFrame> frames = analyzer.process(pcm);
+    if (frames.isEmpty) return;
+    for (final sub in List<VisualizerAudioSubscription>.of(_subs)) {
+      for (final f in frames) {
+        sub._onFrame(f);
+      }
+    }
+  }
+
+  /// Drains due frames from [pending] using **audio timestamp deltas**
+  /// (`frame.at`) instead of wall-clock burst arrival time.
+  static Duration? releaseDue(
+    Queue<VisualizerFrame> pending,
+    Duration now,
+    Duration clockGap,
+    Duration heardAfter,
+    Duration? lastAt,
+    void Function(VisualizerFrame frame, double dt) consume,
+  ) {
+    final Duration out = now - clockGap - heardAfter;
+    while (pending.isNotEmpty && pending.first.at <= out) {
+      final VisualizerFrame f = pending.removeFirst();
+      final double dt = lastAt == null || f.at <= lastAt
+          ? 0.025
+          : ((f.at - lastAt).inMicroseconds / 1e6).clamp(0.01, 0.2);
+      lastAt = f.at;
+      consume(f, dt);
+    }
+    return lastAt;
+  }
+}
+
+class VisualizerAudioSubscription {
+  VisualizerAudioSubscription._(this._feed, this.wantsVoice, this._onFrame);
+
+  final VisualizerAudioFeed _feed;
+  final bool wantsVoice;
+  final void Function(VisualizerFrame frame) _onFrame;
+  bool _cancelled = false;
+
+  VisualizerAudioFeed get feed => _feed;
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    _feed._unsubscribe(this);
+  }
+}

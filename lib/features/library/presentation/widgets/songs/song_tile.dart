@@ -87,7 +87,7 @@ class SongTile extends ConsumerWidget {
       playbackProvider.select((s) => s.currentSong?.path == song.path),
     );
     final isPlaying =
-        isCurrent && ref.watch(playbackProvider.select((s) => s.isPlaying));
+        isCurrent && ref.watch(playbackProvider.select((s) => s.isPlayingHere));
     final isCollection = collectionIndex != null || playlist != null;
     final songSubtitle = artistAlbumLabel(
       song,

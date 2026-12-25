@@ -12,6 +12,7 @@ import 'package:looper_player/ui/widgets/player/quality_badge.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 
 import 'style_sheet_controls.dart';
+
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 
 import 'package:looper_player/core/theme/app_tokens.dart';
@@ -264,7 +265,7 @@ class _IconOption extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected
               ? accent.withValues(alpha: 0.16)
-              : Colors.white.withValues(alpha: 0.04),
+              : AppColors.sheetCard,
           borderRadius: BorderRadius.circular(AppRadius.lg),
           border: Border.all(
             color: selected ? accent : Colors.white10,

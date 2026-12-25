@@ -89,11 +89,39 @@ class _AndroidHomeTabState extends ConsumerState<AndroidHomeTab>
   int _pointers = 0;
   // How far Home is pulled past its top; the hero artwork stretches to fill it.
   final _overscroll = ValueNotifier<double>(0);
-  // How far Home is scrolled down; the pinned buttons tuck up with it.
+  // How far Home is scrolled down (clamped to HomeTopBar.tuckDistance so
+  // HomeTopBar stops rebuilding once fully tucked).
   final _scrolled = ValueNotifier<double>(0);
+
+  // Memoized sorted sections so unrelated rebuilds (e.g. playlists, online
+  // feed, accent, reorder toggle) don't re-iterate or re-sort the library.
+  List<Song>? _cachedSongsForGenres;
+  GenreSortOption? _cachedGenreSort;
+  String? _cachedUnknownLabel;
+  Map<String, List<Song>> _cachedGenresMap = const {};
+  List<String> _cachedGenres = const [];
+
+  List<Artist>? _cachedRawArtists;
+  List<Song>? _cachedSongsForArtists;
+  ArtistSortOption? _cachedArtistSort;
+  List<Artist> _cachedArtists = const [];
+
+  List<Album>? _cachedRawAlbums;
+  List<Song>? _cachedSongsForAlbums;
+  AlbumSortOption? _cachedAlbumSort;
+  List<Album> _cachedAlbums = const [];
+
+  // First show: Home waits (briefly) for its small queries, then fades in
+  // whole. Without it the hero, Recent and Playlists each popped in a moment
+  // after the page and pushed the rows below them down.
+  static const _firstShowLimit = Duration(milliseconds: 800);
+  bool _shown = false;
+  bool _waitedEnough = false;
+  Timer? _firstShowTimer;
 
   @override
   void dispose() {
+    _firstShowTimer?.cancel();
     _overscroll.dispose();
     _scrolled.dispose();
     _holdTimer?.cancel();
@@ -302,8 +330,10 @@ class _AndroidHomeTabState extends ConsumerState<AndroidHomeTab>
         ),
       ),
     );
-    final recentSongs = ref.watch(dashboardRecentlyPlayedProvider).value ?? [];
-    final playlists = ref.watch(dashboardPlaylistsProvider).value ?? [];
+    final recentAsync = ref.watch(dashboardRecentlyPlayedProvider);
+    final playlistsAsync = ref.watch(dashboardPlaylistsProvider);
+    final recentSongs = recentAsync.value ?? [];
+    final playlists = playlistsAsync.value ?? [];
 
     final albumSort =
         AlbumSortOption.values[albumSortOptionIndex.clamp(
@@ -321,20 +351,58 @@ class _AndroidHomeTabState extends ConsumerState<AndroidHomeTab>
           GenreSortOption.values.length - 1,
         )];
 
-    final genresMap = <String, List<Song>>{};
-    for (var song in songs) {
-      final genre = song.genre ?? l10n.unknown;
-      genresMap.putIfAbsent(genre, () => []).add(song);
+    Map<String, List<Song>> genresMap = const {};
+    List<String> genres = const [];
+    if (showHomeGenres) {
+      if (!identical(_cachedSongsForGenres, songs) ||
+          _cachedGenreSort != genreSort ||
+          _cachedUnknownLabel != l10n.unknown) {
+        final map = <String, List<Song>>{};
+        for (var song in songs) {
+          final genre = song.genre ?? l10n.unknown;
+          map.putIfAbsent(genre, () => []).add(song);
+        }
+        final list = map.keys.toList();
+        sortGenresList(list, map, genreSort);
+        _cachedSongsForGenres = songs;
+        _cachedGenreSort = genreSort;
+        _cachedUnknownLabel = l10n.unknown;
+        _cachedGenresMap = map;
+        _cachedGenres = list;
+      }
+      genresMap = _cachedGenresMap;
+      genres = _cachedGenres;
     }
 
-    final genres = genresMap.keys.toList();
-    sortGenresList(genres, genresMap, genreSort);
+    List<Artist> artists = const [];
+    if (showHomeArtists) {
+      if (!identical(_cachedRawArtists, rawArtists) ||
+          !identical(_cachedSongsForArtists, songs) ||
+          _cachedArtistSort != artistSort) {
+        final list = List<Artist>.from(rawArtists);
+        sortArtistsList(list, songs, artistSort);
+        _cachedRawArtists = rawArtists;
+        _cachedSongsForArtists = songs;
+        _cachedArtistSort = artistSort;
+        _cachedArtists = list;
+      }
+      artists = _cachedArtists;
+    }
 
-    final artists = List<Artist>.from(rawArtists);
-    sortArtistsList(artists, songs, artistSort);
-
-    final albums = List<Album>.from(rawAlbums);
-    sortAlbumsList(albums, songs, albumSort);
+    List<Album> albums = const [];
+    if (showHomeAlbums) {
+      if (!identical(_cachedRawAlbums, rawAlbums) ||
+          !identical(_cachedSongsForAlbums, songs) ||
+          _cachedAlbumSort != albumSort) {
+        final list = List<Album>.from(rawAlbums);
+        sortAlbumsList(list, songs, albumSort);
+        _cachedRawAlbums = rawAlbums;
+        _cachedSongsForAlbums = songs;
+        _cachedAlbumSort = albumSort;
+        _cachedAlbums = list;
+      }
+      albums = _cachedAlbums;
+    }
 
     // Reopening the app: the saved library is still loading from the
     // database - show the layout it's about to fill.
@@ -373,6 +441,23 @@ class _AndroidHomeTabState extends ConsumerState<AndroidHomeTab>
     ref.listen(appNavigationProvider.select((s) => s.activeItem), (_, item) {
       if (item != NavItem.home) _cancelReorder();
     });
+
+    if (!_shown) {
+      final waitingForRecent =
+          showHomeRecent && recentAsync.isLoading && !recentAsync.hasValue;
+      final waitingForPlaylists =
+          showHomePlaylists &&
+          playlistsAsync.isLoading &&
+          !playlistsAsync.hasValue;
+      if (!_waitedEnough && (waitingForRecent || waitingForPlaylists)) {
+        _firstShowTimer ??= Timer(_firstShowLimit, () {
+          if (mounted) setState(() => _waitedEnough = true);
+        });
+        return const LoadStateSwitcher(state: 'loading', child: HomeSkeleton());
+      }
+      _firstShowTimer?.cancel();
+      _shown = true;
+    }
 
     final header = HomeHero(
       key: const ValueKey('header'),
@@ -740,9 +825,9 @@ class _AndroidHomeTabState extends ConsumerState<AndroidHomeTab>
                         0.0,
                         m.minScrollExtent - m.pixels,
                       );
-                      _scrolled.value = math.max(
+                      _scrolled.value = (m.pixels - m.minScrollExtent).clamp(
                         0.0,
-                        m.pixels - m.minScrollExtent,
+                        HomeTopBar.tuckDistance,
                       );
                     }
                     return false;

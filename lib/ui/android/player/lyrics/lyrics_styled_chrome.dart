@@ -378,7 +378,7 @@ Widget buildLyricsStyledHeader({
                   playbackProvider.select((s) => s.position),
                 );
                 final isPlaying = ref.watch(
-                  playbackProvider.select((s) => s.isPlaying),
+                  playbackProvider.select((s) => s.isPlayingHere),
                 );
                 final (cur, total) = _activeLineIndex(lines, pos);
                 return Container(
@@ -720,7 +720,7 @@ Widget buildLyricsStyledControls({
     builder: (context, ref, _) {
       final pos = ref.watch(playbackProvider.select((s) => s.position));
       final dur = ref.watch(playbackProvider.select((s) => s.duration));
-      final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+      final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
       final lines = ref.watch(lyricsProvider.select((s) => s.parsedLines));
       final totalMs = dur.inMilliseconds;
       final progress = totalMs > 0
@@ -1538,7 +1538,7 @@ class _PosterHeroHeader extends ConsumerWidget {
 
     final pos = ref.watch(playbackProvider.select((s) => s.position));
     final dur = ref.watch(playbackProvider.select((s) => s.duration));
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
     final progress = dur.inMilliseconds > 0
         ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
         : 0.0;
@@ -1853,7 +1853,7 @@ class _ZenBreathingBgState extends ConsumerState<_ZenBreathingBg>
 
   @override
   Widget build(BuildContext context) {
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
     if (isPlaying && !_ctrl.isAnimating) {
       _ctrl.repeat(reverse: true);
     } else if (!isPlaying && _ctrl.isAnimating) {
@@ -2002,7 +2002,7 @@ class _SpinningVinylThumbState extends ConsumerState<_SpinningVinylThumb>
 
   @override
   Widget build(BuildContext context) {
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
     if (isPlaying && !_ctrl.isAnimating) {
       _ctrl.repeat();
     } else if (!isPlaying && _ctrl.isAnimating) {

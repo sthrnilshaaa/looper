@@ -57,7 +57,7 @@ class _PremiumPlayerBar extends ConsumerWidget {
     );
     final isShuffle = ref.watch(playbackProvider.select((s) => s.isShuffle));
     final repeatMode = ref.watch(playbackProvider.select((s) => s.repeatMode));
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
     final volume = ref.watch(playbackProvider.select((s) => s.volume));
 
     final isLyricsActive = ref.watch(
@@ -153,7 +153,7 @@ class _PremiumPlayerBar extends ConsumerWidget {
                               playbackProvider.select((s) => s.duration),
                             );
                             final isPlayingVal = ref.watch(
-                              playbackProvider.select((s) => s.isPlaying),
+                              playbackProvider.select((s) => s.isPlayingHere),
                             );
                             final buffer = ref.watch(
                               playbackProvider.select((s) => s.buffer),
@@ -554,7 +554,11 @@ class _PremiumPlayerBar extends ConsumerWidget {
           },
           tooltip: l10n.equalizer,
         ),
-        const ConnectDevicePickerButton(iconOnly: true),
+        const ConnectDevicePickerButton(
+          iconOnly: true,
+          iconSize: 16,
+          inactiveColor: Colors.white54,
+        ),
       ],
     );
   }

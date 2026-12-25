@@ -14,7 +14,6 @@ extension _CollectionPlaylistOptions on CollectionDetailView {
       isScrollControlled: true,
       builder: (context) {
         final l10n = AppLocalizations.of(context)!;
-        final isWide = Responsive.isLandscape(MediaQuery.sizeOf(context));
 
         Widget surface({
           required double height,
@@ -22,7 +21,7 @@ extension _CollectionPlaylistOptions on CollectionDetailView {
           required Widget child,
           BoxBorder? border,
         }) => Material(
-          color: Colors.white.withValues(alpha: 0.05),
+          color: AppColors.sheetCard,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.ml),
             side: border is Border ? border.top : BorderSide.none,
@@ -99,11 +98,7 @@ extension _CollectionPlaylistOptions on CollectionDetailView {
           ),
         );
 
-        Widget body = Container(
-          decoration: const BoxDecoration(
-            color: AppColors.grey08,
-            borderRadius: AppRadius.sheetTop,
-          ),
+        return SheetSurface(
           child: SafeArea(
             top: false,
             child: Column(
@@ -303,17 +298,6 @@ extension _CollectionPlaylistOptions on CollectionDetailView {
             ),
           ),
         );
-
-        if (isWide) {
-          body = Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: body,
-            ),
-          );
-        }
-
-        return body;
       },
     );
   }
@@ -415,9 +399,7 @@ extension _CollectionPlaylistOptions on CollectionDetailView {
                 );
                 await PlaylistService.deleteCoverFile(playlist.coverPath);
                 Navigator.pop(context); // Close dialog
-                ref
-                    .read(appNavigationProvider.notifier)
-                    .goBack(); // Go back using appNavigationProvider to stay in sync
+                ref.read(appNavigationProvider.notifier).goBack(); // Go back using appNavigationProvider to stay in sync
               },
               child: Text(
                 l10n.delete,
