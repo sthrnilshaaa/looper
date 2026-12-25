@@ -76,10 +76,8 @@ String connectModeLabel(ConnectDirection mode) => switch (mode) {
 };
 
 /// The icon on the right of a device: in use, online, or offline.
-String connectStateIcon({
-  required bool available,
-  required bool inUse,
-}) => !available
+String connectStateIcon({required bool available, required bool inUse}) =>
+    !available
     ? AppIcons.connectOfflineLocal
     : inUse
     ? AppIcons.connectInUse
@@ -395,6 +393,7 @@ class ConnectButton extends StatelessWidget {
     this.primary = true,
     this.busy = false,
     this.height = 50,
+    this.horizontalPadding = AppSpacing.s20,
   });
 
   final String label;
@@ -403,6 +402,7 @@ class ConnectButton extends StatelessWidget {
   final bool primary;
   final bool busy;
   final double height;
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -424,7 +424,7 @@ class ConnectButton extends StatelessWidget {
           child: SizedBox(
             height: height,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,

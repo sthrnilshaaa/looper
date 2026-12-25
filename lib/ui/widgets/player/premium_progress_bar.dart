@@ -42,6 +42,12 @@ class ExpressiveSlider extends ConsumerStatefulWidget {
     this.style,
   });
 
+  /// Whether this is the desktop bar: times beside the line, and its own
+  /// default look. Overridable so tests (which run on Linux) can reach the
+  /// Android bar.
+  @visibleForTesting
+  static bool useDesktopLayout = UiUtils.isDesktop;
+
   @override
   ConsumerState<ExpressiveSlider> createState() => _ExpressiveSliderState();
 }
@@ -56,6 +62,9 @@ class _ExpressiveSliderState extends ConsumerState<ExpressiveSlider> {
     );
   }
 
+  FontWeight get _timeWeight =>
+      ExpressiveSlider.useDesktopLayout ? FontWeight.w300 : FontWeight.w600;
+
   Widget _buildAnimatedDuration(String durationStr, bool isRightAligned) {
     final settings = ref.watch(settingsProvider);
     if (settings.disableAnimatedDuration) {
@@ -63,7 +72,7 @@ class _ExpressiveSliderState extends ConsumerState<ExpressiveSlider> {
         durationStr,
         style: AppFonts.jostStyle(
           color: Colors.white,
-          fontWeight: FontWeight.w600,
+          fontWeight: _timeWeight,
           fontSize: 14,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
@@ -100,7 +109,7 @@ class _ExpressiveSliderState extends ConsumerState<ExpressiveSlider> {
               key: ValueKey(char),
               style: AppFonts.jostStyle(
                 color: Colors.white,
-                fontWeight: FontWeight.w600,
+                fontWeight: _timeWeight,
                 fontSize: 12,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -131,6 +140,46 @@ class _ExpressiveSliderState extends ConsumerState<ExpressiveSlider> {
   /// off), then grows in over the next 6% instead of popping in at 12%.
   static double _startRamp(double progress) =>
       AppCurves.inOut.transform(((progress - 0.12) / 0.06).clamp(0.0, 1.0));
+
+  /// The desktop bar while its style is untouched: a thin line with a light
+  /// wave. Any change in Progress Bar settings switches to the styled bar.
+  Widget _buildDesktopSlider(double displayValue, double? secondaryTrackValue) {
+    final disableSquiggle = ref.watch(
+      settingsProvider.select((s) => s.disableSquiggle),
+    );
+    final targetAmplitude = disableSquiggle || !widget.isPlaying
+        ? 0.0
+        : 2.0 * _startRamp(displayValue);
+    return SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        trackHeight: 3.0,
+        activeTrackColor: widget.color,
+        inactiveTrackColor: Colors.white10,
+        secondaryActiveTrackColor: Colors.white.withValues(alpha: 0.2),
+        thumbShape: const LineThumbShape(thumbHeight: 12, thumbWidth: 3),
+        overlayShape: SliderComponentShape.noOverlay,
+      ),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0.0, end: targetAmplitude),
+        duration: AppDurations.medium3,
+        curve: AppCurves.inOutCubic,
+        builder: (context, amplitude, child) => SquigglySlider(
+          value: displayValue,
+          secondaryTrackValue: secondaryTrackValue,
+          onChanged: _onChanged,
+          onChangeStart: _onChangeStart,
+          onChangeEnd: _onChangeEnd,
+          activeColor: widget.color,
+          inactiveColor: Colors.white10,
+          secondaryActiveColor: Colors.white.withValues(alpha: 0.2),
+          squiggleAmplitude: amplitude,
+          squiggleWavelength: 4.5,
+          squiggleSpeed: 0.08,
+          useLineThumb: false,
+        ),
+      ),
+    );
+  }
 
   Widget _buildStyledSlider(
     double displayValue,
@@ -253,16 +302,52 @@ class _ExpressiveSliderState extends ConsumerState<ExpressiveSlider> {
               .clamp(0.0, 1.0)
         : null;
 
-    final sliderWidget = _buildStyledSlider(
-      displayValue,
-      secondaryTrackValue,
-      widget.style ??
-          ref.watch(settingsProvider.select(ProgressBarStyle.fromSettings)),
-    );
+    final desktop = ExpressiveSlider.useDesktopLayout;
+    final ProgressBarStyle style =
+        widget.style ??
+        ref.watch(settingsProvider.select(ProgressBarStyle.fromSettings));
+    // The wave switch alone keeps the desktop bar: it has a flat form.
+    final untouched =
+        widget.style == null &&
+        style.copyWith(wave: true) == ProgressBarStyle.defaults;
+    final sliderWidget = desktop && untouched
+        ? _buildDesktopSlider(displayValue, secondaryTrackValue)
+        : _buildStyledSlider(displayValue, secondaryTrackValue, style);
 
     final showRemaining = ref.watch(
       settingsProvider.select((s) => s.showRemainingTime ?? false),
     );
+    if (desktop) {
+      // In a narrow window the two times alone are wider than the bar's
+      // slot: drop them and keep the slider.
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final showTimes =
+              widget.showTimestamps && constraints.maxWidth >= 180;
+          return Row(
+            children: [
+              if (showTimes) ...[
+                _buildAnimatedDuration(_formatDuration(displayPosition), false),
+                const SizedBox(width: AppSpacing.s12),
+              ],
+              Expanded(child: sliderWidget),
+              if (showTimes) ...[
+                const SizedBox(width: AppSpacing.s12),
+                _buildAnimatedDuration(
+                  UiUtils.formatTotalOrRemaining(
+                    displayPosition,
+                    widget.duration,
+                    showRemaining: showRemaining,
+                    showHours: widget.duration.inHours > 0,
+                  ),
+                  true,
+                ),
+              ],
+            ],
+          );
+        },
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

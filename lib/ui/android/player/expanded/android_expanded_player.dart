@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/desktop/shell/desktop_player_scope.dart';
 import 'package:looper_player/ui/android/player/close_without_song.dart';
 import 'package:looper_player/ui/widgets/player/artwork_visualizer/artwork_visualizer.dart';
 import 'package:looper_player/ui/android/player/expanded/visualizer_full_screen.dart';
@@ -97,7 +98,13 @@ class AndroidExpandedPlayer extends ConsumerStatefulWidget {
   /// Set by the style picker: draw this style as a static, non-routed
   /// preview (no Fluid Player shell, no back handling).
   final PlayerLayoutStyle? previewStyle;
-  const AndroidExpandedPlayer({super.key, this.previewStyle});
+  final bool inDesktopShell;
+
+  const AndroidExpandedPlayer({
+    super.key,
+    this.previewStyle,
+    this.inDesktopShell = false,
+  });
 
   @override
   ConsumerState<AndroidExpandedPlayer> createState() =>
@@ -225,7 +232,29 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
 
   void _showLyrics(BuildContext context) {
     AppHaptics.light();
+    if (widget.inDesktopShell) {
+      ref.read(appNavigationProvider.notifier)
+        ..setPlayerExpansion(false)
+        ..setItem(NavItem.lyrics);
+      return;
+    }
     Navigator.of(context).push(lyricsRoute());
+  }
+
+  void _showQueue(BuildContext context) {
+    if (widget.inDesktopShell) {
+      ref.read(appNavigationProvider.notifier)
+        ..setPlayerExpansion(false)
+        ..setItem(NavItem.queue);
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => const QueueBottomSheet(),
+    );
   }
 
   void _showMoreOptionsBottomSheet(BuildContext context, WidgetRef ref) {
@@ -247,15 +276,20 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
     final song = ref.watch(playbackProvider.select((s) => s.currentSong));
     final l10n = AppLocalizations.of(context)!;
 
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
+    final isPlaying = ref.watch(
+      playbackProvider.select((s) => s.isPlayingHere),
+    );
     final isExpandedOpen =
         widget.previewStyle == null && TickerMode.valuesOf(context).enabled;
     ScreenAwake.set(this, isExpandedOpen && isPlaying && song != null);
-    _maybeScheduleGesturesTutorial(isExpandedOpen && song != null);
+    _maybeScheduleGesturesTutorial(
+      !UiUtils.isDesktop && isExpandedOpen && song != null,
+    );
 
     if (song == null) {
       // The sliding player is part of the music bar, which closes it.
-      if (widget.previewStyle == null &&
+      if (!widget.inDesktopShell &&
+          widget.previewStyle == null &&
           !ref.watch(settingsProvider.select((s) => s.enableSlideGesture))) {
         closePageWithoutSong(context, ref);
       }
@@ -287,7 +321,9 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
     final useBlur =
         settings.enableDynamicTheming || settings.playerDynamicBackground;
     final enableSlide =
-        widget.previewStyle == null && settings.enableSlideGesture;
+        !widget.inDesktopShell &&
+        widget.previewStyle == null &&
+        settings.enableSlideGesture;
     final layoutStyle =
         widget.previewStyle ??
         PlayerLayoutStyle.fromSetting(settings.playerStyle);
@@ -300,6 +336,16 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
     // setting: on with animated artwork off too (then the still cover).
     final immersive = motionSettings.immersiveBackground;
     final showArtBackground = useBlur && song.artPath != null;
+    // Desktop: the window's own artwork blur shows through, unless another
+    // background was picked for the player.
+    final onShellBackdrop =
+        widget.inDesktopShell &&
+        settings.enableDynamicTheming &&
+        song.artPath != null &&
+        settings.playerStyleBlur &&
+        !settings.cardBlackBackground &&
+        !settings.cardAccentBackground &&
+        ArtBlurStyle.fromSetting(settings.playerBlurStylePref) == null;
     final classicBlur =
         playerBlurOverride(ref, ArtBlurStyle.classic) ?? ArtBlurStyle.classic;
 
@@ -313,7 +359,9 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
     final PlayerPortraitMetrics? portrait = !landscape
         ? PlayerPortraitMetrics.of(
             screenSize,
-            uiScale: UiScaleSteps.normalize(settings.desktopUiScale),
+            uiScale: widget.inDesktopShell
+                ? 1.0
+                : UiScaleSteps.normalize(settings.desktopUiScale),
           )
         : null;
     final double k = portrait?.scale ?? 1.0;
@@ -404,7 +452,11 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
               useBlur: true,
               onTap: () {
                 AppHaptics.light();
-                if (enableSlide) {
+                if (widget.inDesktopShell) {
+                  ref
+                      .read(appNavigationProvider.notifier)
+                      .setPlayerExpansion(false);
+                } else if (enableSlide) {
                   ref.read(playerCollapseTriggerProvider.notifier).bump();
                 } else {
                   Navigator.of(context).pop();
@@ -1365,14 +1417,14 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                 fadeHeight: 160 * k,
                 scenesOnly: true,
                 child: RepaintBoundary(
-                child: !enableSlide
-                    ? Hero(
-                        tag: 'album_art',
-                        flightShuttleBuilder: artworkFlightShuttle,
-                        child: buildImmersiveArtwork(),
-                      )
-                    : buildImmersiveArtwork(),
-              ),
+                  child: !enableSlide
+                      ? Hero(
+                          tag: 'album_art',
+                          flightShuttleBuilder: artworkFlightShuttle,
+                          child: buildImmersiveArtwork(),
+                        )
+                      : buildImmersiveArtwork(),
+                ),
               ),
             ),
           ),
@@ -1437,7 +1489,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
       // In the Fluid Player the surface fill is a layer below that fades in
       // with the content, since this player is kept mounted (and would
       // otherwise cover the mini bar) while collapsed.
-      backgroundColor: !enableSlide
+      backgroundColor: !enableSlide && !widget.inDesktopShell
           ? Theme.of(context).colorScheme.surface
           : Colors.transparent,
       body: Stack(
@@ -1445,7 +1497,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
           // Positioned so it can never size the Stack: in landscape every
           // other child is positioned, and as the only non-positioned child
           // this 0x0 probe shrank the Stack (and the whole player) to 0x0.
-          if (!enableSlide)
+          if (!enableSlide && !widget.inDesktopShell)
             Positioned(
               left: 0,
               top: 0,
@@ -1465,7 +1517,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
               ),
             ),
           // Background stack (Only active when slide gesture is disabled, since the parent panel draws it otherwise)
-          if (!enableSlide)
+          if (!enableSlide && !onShellBackdrop)
             // One switcher for art and gradient, so a song without a cover
             // fades in and out instead of cutting.
             Positioned.fill(
@@ -1500,233 +1552,230 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
             Positioned.fill(child: VisualizerBackdrop(song: song)),
           if (landscape)
             Positioned.fill(
-              child: controls(StyledLandscapeLayout(
-                style: layoutStyle,
-                song: song,
-                enableSlide: enableSlide,
-                fadeWithSlide: fadeWithSlide,
-                onShowLyrics: () => _showLyrics(context),
-                onShowOptions: () => _showMoreOptionsBottomSheet(context, ref),
-                onShowSongInfo: () => showNowPlayingSongSheet(
-                  context: context,
-                  ref: ref,
+              child: controls(
+                StyledLandscapeLayout(
+                  style: layoutStyle,
                   song: song,
                   enableSlide: enableSlide,
+                  fadeWithSlide: fadeWithSlide,
+                  onShowLyrics: () => _showLyrics(context),
+                  onShowOptions: () =>
+                      _showMoreOptionsBottomSheet(context, ref),
+                  onShowSongInfo: () => showNowPlayingSongSheet(
+                    context: context,
+                    ref: ref,
+                    song: song,
+                    enableSlide: enableSlide,
+                  ),
+                  onShowQueue: () => _showQueue(context),
                 ),
-                onShowQueue: () => showModalBottomSheet(
-                  context: context,
-                  useRootNavigator: true,
-                  isScrollControlled: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (context) => const QueueBottomSheet(),
-                ),
-              )),
+              ),
             )
           else if (layoutStyle != PlayerLayoutStyle.classic)
             Positioned.fill(
-              child: controls(StyledPlayerLayout(
-                style: layoutStyle,
-                song: song,
-                playerRootKey: _playerRootKey,
-                enableSlide: enableSlide,
-                fadeWithSlide: fadeWithSlide,
-                onShowLyrics: () => _showLyrics(context),
-                onShowOptions: () => _showMoreOptionsBottomSheet(context, ref),
-                onShowSongInfo: () => showNowPlayingSongSheet(
-                  context: context,
-                  ref: ref,
+              child: controls(
+                StyledPlayerLayout(
+                  style: layoutStyle,
                   song: song,
+                  playerRootKey: _playerRootKey,
                   enableSlide: enableSlide,
+                  fadeWithSlide: fadeWithSlide,
+                  onShowLyrics: () => _showLyrics(context),
+                  onShowOptions: () =>
+                      _showMoreOptionsBottomSheet(context, ref),
+                  onShowSongInfo: () => showNowPlayingSongSheet(
+                    context: context,
+                    ref: ref,
+                    song: song,
+                    enableSlide: enableSlide,
+                  ),
+                  onShowQueue: () => _showQueue(context),
                 ),
-                onShowQueue: () => showModalBottomSheet(
-                  context: context,
-                  useRootNavigator: true,
-                  isScrollControlled: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (context) => const QueueBottomSheet(),
-                ),
-              )),
+              ),
             )
           else
-            controls(SafeArea(
-              top: !immersive,
-              child: Column(
-                children: [
-                  if (immersive)
-                    Expanded(child: buildImmersiveTop())
-                  else ...[
-                    // Top Bar
-                    capWidth(
-                      fadeWithSlide(
-                        scaled(
-                          buildTopBar(
-                            const EdgeInsets.fromLTRB(
-                              AppSpacing.s16,
-                              AppSpacing.s8,
-                              AppSpacing.s16,
-                              0,
+            controls(
+              SafeArea(
+                top: !immersive,
+                child: Column(
+                  children: [
+                    if (immersive)
+                      Expanded(child: buildImmersiveTop())
+                    else ...[
+                      // Top Bar
+                      capWidth(
+                        fadeWithSlide(
+                          scaled(
+                            buildTopBar(
+                              const EdgeInsets.fromLTRB(
+                                AppSpacing.s16,
+                                AppSpacing.s8,
+                                AppSpacing.s16,
+                                0,
+                              ),
                             ),
                           ),
+                          FluidSectionMotion.topBar,
                         ),
-                        FluidSectionMotion.topBar,
                       ),
-                    ),
 
-                    // Large Album Art. The largest square that fits: a
-                    // Column + AspectRatio here always took the full width, so
-                    // on short (16:9) windows the controls overflowed below.
-                    Expanded(
-                      child: capWidth(
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: AppSpacing.s20 * k,
-                          ),
-                          child: !settings.playerLyricLine
-                              ? LayoutBuilder(
-                                  builder: (context, box) => Center(
-                                    child: SizedBox.square(
-                                      dimension: math.min(
-                                        box.maxWidth,
-                                        box.maxHeight,
+                      // Large Album Art. The largest square that fits: a
+                      // Column + AspectRatio here always took the full width, so
+                      // on short (16:9) windows the controls overflowed below.
+                      Expanded(
+                        child: capWidth(
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: AppSpacing.s20 * k,
+                            ),
+                            child: !settings.playerLyricLine
+                                ? LayoutBuilder(
+                                    builder: (context, box) => Center(
+                                      child: SizedBox.square(
+                                        dimension: math.min(
+                                          box.maxWidth,
+                                          box.maxHeight,
+                                        ),
+                                        child: buildPortraitArtwork(),
                                       ),
-                                      child: buildPortraitArtwork(),
                                     ),
-                                  ),
-                                )
-                              : Consumer(
-                                  builder: (context, ref, _) {
-                                    final hasLine = ref
-                                        .watch(playerLyricLinesProvider)
-                                        .isNotEmpty;
-                                    // The cover makes room for the line as it
-                                    // appears instead of jumping.
-                                    return TweenAnimationBuilder<double>(
-                                      tween: Tween(end: hasLine ? 1.0 : 0.0),
-                                      duration: const Duration(
-                                        milliseconds: 320,
-                                      ),
-                                      curve: AppCurves.standard,
-                                      builder: (context, reveal, _) => LayoutBuilder(
-                                        builder: (context, box) {
-                                          final room =
-                                              PlayerLyricLine.rowHeight *
-                                              k *
-                                              reveal;
-                                          final dimension = math.max(
-                                            0.0,
-                                            math.min(
-                                              box.maxWidth,
-                                              box.maxHeight - room,
-                                            ),
-                                          );
-                                          return Center(
-                                            child: Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                SizedBox.square(
-                                                  dimension: dimension,
-                                                  child: buildPortraitArtwork(),
-                                                ),
-                                                SizedBox(
-                                                  width: dimension,
-                                                  height: room,
-                                                  child: reveal <= 0
-                                                      ? null
-                                                      : OverflowBox(
-                                                          alignment: Alignment
-                                                              .topCenter,
-                                                          maxHeight:
-                                                              PlayerLyricLine
-                                                                  .rowHeight *
-                                                              k,
-                                                          child: Opacity(
-                                                            opacity: reveal,
-                                                            child: fadeWithSlide(
-                                                              PlayerLyricLine(
-                                                                width:
-                                                                    dimension,
-                                                                scale: k,
-                                                                // Title starts 32 in
-                                                                // (scaled); the cover
-                                                                // 20 plus its centring.
-                                                                edgeInset:
-                                                                    32 * k -
-                                                                    (20 * k +
-                                                                        (box.maxWidth -
-                                                                                dimension) /
-                                                                            2),
-                                                                onTap: () =>
-                                                                    _showLyrics(
-                                                                      context,
-                                                                    ),
+                                  )
+                                : Consumer(
+                                    builder: (context, ref, _) {
+                                      final hasLine = ref
+                                          .watch(playerLyricLinesProvider)
+                                          .isNotEmpty;
+                                      // The cover makes room for the line as it
+                                      // appears instead of jumping.
+                                      return TweenAnimationBuilder<double>(
+                                        tween: Tween(end: hasLine ? 1.0 : 0.0),
+                                        duration: const Duration(
+                                          milliseconds: 320,
+                                        ),
+                                        curve: AppCurves.standard,
+                                        builder: (context, reveal, _) => LayoutBuilder(
+                                          builder: (context, box) {
+                                            final room =
+                                                PlayerLyricLine.rowHeight *
+                                                k *
+                                                reveal;
+                                            final dimension = math.max(
+                                              0.0,
+                                              math.min(
+                                                box.maxWidth,
+                                                box.maxHeight - room,
+                                              ),
+                                            );
+                                            return Center(
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  SizedBox.square(
+                                                    dimension: dimension,
+                                                    child:
+                                                        buildPortraitArtwork(),
+                                                  ),
+                                                  SizedBox(
+                                                    width: dimension,
+                                                    height: room,
+                                                    child: reveal <= 0
+                                                        ? null
+                                                        : OverflowBox(
+                                                            alignment: Alignment
+                                                                .topCenter,
+                                                            maxHeight:
+                                                                PlayerLyricLine
+                                                                    .rowHeight *
+                                                                k,
+                                                            child: Opacity(
+                                                              opacity: reveal,
+                                                              child: fadeWithSlide(
+                                                                PlayerLyricLine(
+                                                                  width:
+                                                                      dimension,
+                                                                  scale: k,
+                                                                  // Title starts 32 in
+                                                                  // (scaled); the cover
+                                                                  // 20 plus its centring.
+                                                                  edgeInset:
+                                                                      32 * k -
+                                                                      (20 * k +
+                                                                          (box.maxWidth -
+                                                                                  dimension) /
+                                                                              2),
+                                                                  onTap: () =>
+                                                                      _showLyrics(
+                                                                        context,
+                                                                      ),
+                                                                ),
+                                                                FluidSectionMotion
+                                                                    .songInfo,
                                                               ),
-                                                              FluidSectionMotion
-                                                                  .songInfo,
                                                             ),
                                                           ),
-                                                        ),
-                                                ),
-                                              ],
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    );
-                                  },
-                                ),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+
+                    capWidth(
+                      scaled(
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (!immersive)
+                              fadeWithSlide(
+                                buildSongInfo(32),
+                                FluidSectionMotion.songInfo,
+                              ),
+                            const SizedBox(height: AppSpacing.s32),
+                            fadeWithSlide(
+                              buildSeekBar(28),
+                              FluidSectionMotion.seekBar,
+                            ),
+                            const SizedBox(height: AppSpacing.s24),
+                            fadeWithSlide(
+                              buildTransportRow(
+                                height: 80,
+                                horizontalPadding: 24,
+                              ),
+                              FluidSectionMotion.transportRow,
+                            ),
+                            const SizedBox(height: AppSpacing.s24),
+                            fadeWithSlide(
+                              settings.segmentedUtilityButtons
+                                  ? SegmentedUtilityRow(
+                                      height: 56,
+                                      horizontalPadding: 24,
+                                      useBlur: useBlur,
+                                      onLyrics: () => _showLyrics(context),
+                                    )
+                                  : buildUtilityRow(24),
+                              FluidSectionMotion.utilityRow,
+                            ),
+                            const SizedBox(height: AppSpacing.s32),
+                          ],
                         ),
                       ),
                     ),
                   ],
-
-                  capWidth(
-                    scaled(
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (!immersive)
-                            fadeWithSlide(
-                              buildSongInfo(32),
-                              FluidSectionMotion.songInfo,
-                            ),
-                          const SizedBox(height: AppSpacing.s32),
-                          fadeWithSlide(
-                            buildSeekBar(28),
-                            FluidSectionMotion.seekBar,
-                          ),
-                          const SizedBox(height: AppSpacing.s24),
-                          fadeWithSlide(
-                            buildTransportRow(
-                              height: 80,
-                              horizontalPadding: 24,
-                            ),
-                            FluidSectionMotion.transportRow,
-                          ),
-                          const SizedBox(height: AppSpacing.s24),
-                          fadeWithSlide(
-                            settings.segmentedUtilityButtons
-                                ? SegmentedUtilityRow(
-                                    height: 56,
-                                    horizontalPadding: 24,
-                                    useBlur: useBlur,
-                                    onLyrics: () => _showLyrics(context),
-                                  )
-                                : buildUtilityRow(24),
-                            FluidSectionMotion.utilityRow,
-                          ),
-                          const SizedBox(height: AppSpacing.s32),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            )),
+            ),
         ],
       ),
     );
 
-    final mainContent = enableSlide
+    final mainContent = enableSlide || UiUtils.isDesktop
         ? child
         : GestureDetector(
             onVerticalDragEnd: (details) {
@@ -1749,7 +1798,15 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
     // The Fluid Player lives inside the main screen's route and stays mounted
     // while collapsed; AndroidMainScreen's own PopScope already collapses it
     // on back, so registering a second handler here would only double-fire.
-    if (enableSlide || widget.previewStyle != null) return mainContent;
+    if (widget.inDesktopShell) {
+      return DesktopPlayerScope(
+        usesShellBackdrop: onShellBackdrop,
+        child: mainContent,
+      );
+    }
+    if (enableSlide || widget.previewStyle != null) {
+      return mainContent;
+    }
 
     return PopScope(
       canPop: false,

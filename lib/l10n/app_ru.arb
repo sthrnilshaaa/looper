@@ -2399,5 +2399,12 @@
   "progressThumbNative": "Native",
   "progressTune": "Tune",
   "resetBadgePosition": "Сбросить положение значка",
-  "resetBadgePositionDesc": "Удерживайте значок качества на экране плеера, чтобы переместить его"
+  "resetBadgePositionDesc": "Удерживайте значок качества на экране плеера, чтобы переместить его",
+  "connectChat": "Чат",
+  "connectChatHint": "Сообщение",
+  "connectChatEmpty": "Сообщений пока нет. Поздоровайтесь или включите что-нибудь вместе.",
+  "connectChatNobody": "Подключите устройство, чтобы общаться",
+  "connectChatSend": "Отправить",
+  "connectChatYou": "Вы",
+  "desktopPlaybackDevices": "Устройства воспроизведения"
 }

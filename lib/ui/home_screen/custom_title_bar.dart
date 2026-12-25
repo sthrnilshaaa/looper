@@ -5,7 +5,12 @@ import 'package:window_manager/window_manager.dart';
 
 class CustomTitleBar extends StatelessWidget {
   final bool showMenu;
-  const CustomTitleBar({super.key, this.showMenu = false});
+  final List<Widget> nowPlayingControls;
+  const CustomTitleBar({
+    super.key,
+    this.showMenu = false,
+    this.nowPlayingControls = const [],
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -17,6 +22,7 @@ class CustomTitleBar extends StatelessWidget {
       backgroundColor: Colors.transparent,
       title: Row(
         children: [
+          ...nowPlayingControls,
           if (showMenu)
             IconButton(
               icon: const Icon(LucideIcons.menu, color: Colors.white),

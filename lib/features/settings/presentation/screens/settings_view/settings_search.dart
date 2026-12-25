@@ -10,10 +10,7 @@ extension _SettingsSearch on _SettingsViewState {
     final query = _searchController.text.toLowerCase();
     final allSearchItems = _getSearchItems(context, ref, settings, l10n)
         .where(
-          (item) =>
-              !UiUtils.isDesktop ||
-              (!item.category.startsWith(l10n.nowPlaying) &&
-                  !isAndroidOnlySetting(item.widget)),
+          (item) => !UiUtils.isDesktop || !isAndroidOnlySetting(item.widget),
         )
         .toList();
     final filteredItems = allSearchItems.where((item) {

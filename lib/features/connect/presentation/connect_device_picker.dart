@@ -1,3 +1,5 @@
+import 'package:looper_player/core/utils/ui_utils.dart';
+import 'desktop_connect_state.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -89,25 +91,35 @@ class ConnectDevicePickerButton extends StatelessWidget {
   }
 }
 
-Future<void> showConnectDevicePicker(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => const _ConnectDevicePickerSheet(),
-    );
+Future<void> showConnectDevicePicker(BuildContext context) async {
+  if (UiUtils.isDesktop) {
+    ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(desktopConnectOpenProvider.notifier).open();
+    return;
+  }
+  await showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (context) => const ConnectDevicePicker(),
+  );
+}
 
-class _ConnectDevicePickerSheet extends ConsumerStatefulWidget {
-  const _ConnectDevicePickerSheet();
+class ConnectDevicePicker extends ConsumerStatefulWidget {
+  const ConnectDevicePicker({super.key, this.inDesktopPane = false});
+
+  final bool inDesktopPane;
 
   @override
-  ConsumerState<_ConnectDevicePickerSheet> createState() =>
+  ConsumerState<ConnectDevicePicker> createState() =>
       _ConnectDevicePickerSheetState();
 }
 
 class _ConnectDevicePickerSheetState
-    extends ConsumerState<_ConnectDevicePickerSheet> {
+    extends ConsumerState<ConnectDevicePicker> {
   final ConnectRuntime _runtime = ConnectRuntime.instance;
   String? _error;
   bool _discovering = true;
@@ -122,13 +134,15 @@ class _ConnectDevicePickerSheetState
   @override
   void initState() {
     super.initState();
-    unawaited(_readOutput());
-    // ponytail: asks every 2 s while the sheet is open; an AudioDeviceCallback
-    // event channel would be instant if the buds row ever feels late.
-    _outputTimer = Timer.periodic(
-      const Duration(seconds: 2),
-      (_) => unawaited(_readOutput()),
-    );
+    if (!widget.inDesktopPane) {
+      unawaited(_readOutput());
+      // ponytail: asks every 2 s while the sheet is open; an AudioDeviceCallback
+      // event channel would be instant if the buds row ever feels late.
+      _outputTimer = Timer.periodic(
+        const Duration(seconds: 2),
+        (_) => unawaited(_readOutput()),
+      );
+    }
     unawaited(_startLiveDiscovery());
   }
 
@@ -289,14 +303,27 @@ class _ConnectDevicePickerSheetState
   /// Closes this sheet, unless it is already closing: a second pop would
   /// take the home screen with it and leave a black one.
   void _close() {
-    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    if (!mounted) return;
+    if (widget.inDesktopPane) {
+      ref.read(desktopConnectOpenProvider.notifier).close();
+      return;
+    }
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     Navigator.of(context, rootNavigator: true).pop();
   }
 
   /// Settings open in the main screen, so the player and anything over it
   /// closes too, or they would open hidden behind it.
   void _openSettings() {
-    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    if (!mounted) return;
+    if (widget.inDesktopPane) {
+      ref.read(desktopConnectOpenProvider.notifier).close();
+      ref.read(appNavigationProvider.notifier)
+        ..setPlayerExpansion(false)
+        ..showSettingsCategory(id: 'connect', title: 'Looper Connect');
+      return;
+    }
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     // This sheet, the lyrics page, and the player when it is a page.
     Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
     if (ref.read(playerExpandProgressProvider).value > 0.01) {
@@ -317,8 +344,10 @@ class _ConnectDevicePickerSheetState
   );
 
   Widget _card(Widget child) => Material(
-    color: ConnectColors.card,
-    borderRadius: BorderRadius.circular(15),
+    color: widget.inDesktopPane ? AppColors.white6 : ConnectColors.card,
+    borderRadius: BorderRadius.circular(
+      widget.inDesktopPane ? AppRadius.xxl : 15,
+    ),
     clipBehavior: Clip.antiAlias,
     child: child,
   );
@@ -362,6 +391,7 @@ class _ConnectDevicePickerSheetState
         children: [
           _OutputRow(
             icon: AppIcons.connectPhone,
+            materialIcon: UiUtils.isDesktop ? LucideIcons.monitor : null,
             title: l10n.connectThisDevice,
             subtitle: subtitle(name, playsHere && !external),
             selected: playsHere && !external,
@@ -499,6 +529,7 @@ class _ConnectDevicePickerSheetState
     children: [
       Expanded(
         child: _FooterButton(
+          compact: widget.inDesktopPane,
           onTap: _connecting ? null : _openSettings,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -523,6 +554,7 @@ class _ConnectDevicePickerSheetState
         child: Tooltip(
           message: context.l10n.connectSearchAgain,
           child: _FooterButton(
+            compact: widget.inDesktopPane,
             onTap: _discovering || _connecting ? null : _discover,
             child: Center(child: _BusyIcon(busy: _discovering || _connecting)),
           ),
@@ -555,6 +587,60 @@ class _ConnectDevicePickerSheetState
             ),
           if (_error != null) ConnectNotice(text: _error!, error: true),
         ];
+        final content = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: AppSpacing.s2),
+                    _thisDeviceCard(context),
+                    if (targets.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: AppSpacing.s2,
+                          top: AppSpacing.s20,
+                          bottom: AppSpacing.s8,
+                        ),
+                        child: Text(
+                          context.l10n.connectDevicesHeading,
+                          style: connectText(
+                            weight: 500,
+                            tracking: -1,
+                            color: ConnectColors.secondary,
+                            height: 18 / 14,
+                          ),
+                        ),
+                      ),
+                      _devicesCard(context, targets),
+                    ],
+                    for (final notice in notices) ...[
+                      const SizedBox(height: AppSpacing.s10),
+                      notice,
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s20),
+            _footer(context),
+          ],
+        );
+        if (widget.inDesktopPane) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.s16,
+              AppSpacing.s6,
+              AppSpacing.s16,
+              AppSpacing.s16,
+            ),
+            child: content,
+          );
+        }
         final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
         return AppBottomSheetContainer(
           overrideUseBlur: false,
@@ -563,56 +649,13 @@ class _ConnectDevicePickerSheetState
             19,
             AppSpacing.s15,
             18,
-            // 27 below the buttons, the system bar included.
             (27 - bottomInset).clamp(AppSpacing.s8, 27).toDouble(),
           ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxHeight: MediaQuery.sizeOf(context).height * 0.8,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SizedBox(height: AppSpacing.s2),
-                        _thisDeviceCard(context),
-                        if (targets.isNotEmpty) ...[
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(
-                              start: AppSpacing.s2,
-                              top: AppSpacing.s20,
-                              bottom: AppSpacing.s8,
-                            ),
-                            child: Text(
-                              context.l10n.connectDevicesHeading,
-                              style: connectText(
-                                weight: 500,
-                                tracking: -1,
-                                color: ConnectColors.secondary,
-                                height: 18 / 14,
-                              ),
-                            ),
-                          ),
-                          _devicesCard(context, targets),
-                        ],
-                        for (final notice in notices) ...[
-                          const SizedBox(height: AppSpacing.s10),
-                          notice,
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.s20),
-                _footer(context),
-              ],
-            ),
+            child: content,
           ),
         );
       },
@@ -668,6 +711,7 @@ class _RowText extends StatelessWidget {
 class _OutputRow extends StatelessWidget {
   const _OutputRow({
     required this.icon,
+    this.materialIcon,
     required this.title,
     required this.subtitle,
     required this.selected,
@@ -676,6 +720,9 @@ class _OutputRow extends StatelessWidget {
   });
 
   final String icon;
+
+  /// Drawn instead of [icon] when set.
+  final IconData? materialIcon;
   final String title;
   final String subtitle;
   final bool selected;
@@ -699,7 +746,10 @@ class _OutputRow extends StatelessWidget {
           padding: const EdgeInsetsDirectional.only(start: 26, end: 25),
           child: Row(
             children: [
-              SvgPicture.asset(icon, width: 28, height: 28),
+              if (materialIcon != null)
+                Icon(materialIcon, size: 26, color: Colors.white)
+              else
+                SvgPicture.asset(icon, width: 28, height: 28),
               const SizedBox(width: AppSpacing.s21),
               Expanded(
                 child: _RowText(title: title, subtitle: subtitle),
@@ -797,10 +847,7 @@ class _DeviceRow extends StatelessWidget {
             const _RowSpinner()
           else
             SvgPicture.asset(
-              connectStateIcon(
-                available: available,
-                inUse: mode != null,
-              ),
+              connectStateIcon(available: available, inUse: mode != null),
               width: 24,
             ),
         ],
@@ -829,14 +876,21 @@ class _DeviceRow extends StatelessWidget {
 }
 
 class _FooterButton extends StatelessWidget {
-  const _FooterButton({required this.onTap, required this.child});
+  const _FooterButton({
+    required this.onTap,
+    required this.child,
+    this.compact = false,
+  });
+
+  /// The desktop pane's size and fill.
+  final bool compact;
 
   final VoidCallback? onTap;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Material(
-    color: ConnectColors.card,
+    color: compact ? AppColors.white6 : ConnectColors.card,
     borderRadius: BorderRadius.circular(32.5),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -846,7 +900,7 @@ class _FooterButton extends StatelessWidget {
               AppHaptics.light();
               onTap!();
             },
-      child: SizedBox(height: 65, child: child),
+      child: SizedBox(height: compact ? 48 : 65, child: child),
     ),
   );
 }

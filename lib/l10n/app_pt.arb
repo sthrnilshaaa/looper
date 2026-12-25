@@ -2399,5 +2399,12 @@
   "progressThumbNative": "Native",
   "progressTune": "Tune",
   "resetBadgePosition": "Redefinir posição do selo",
-  "resetBadgePositionDesc": "Segure o selo de qualidade na tela de reprodução para arrastá-lo"
+  "resetBadgePositionDesc": "Segure o selo de qualidade na tela de reprodução para arrastá-lo",
+  "connectChat": "Chat",
+  "connectChatHint": "Mensagem",
+  "connectChatEmpty": "Ainda não há mensagens. Diga oi ou ouçam algo juntos.",
+  "connectChatNobody": "Conecte um dispositivo para conversar",
+  "connectChatSend": "Enviar",
+  "connectChatYou": "Você",
+  "desktopPlaybackDevices": "Dispositivos de reprodução"
 }

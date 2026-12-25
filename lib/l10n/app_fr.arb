@@ -2399,5 +2399,12 @@
   "progressThumbNative": "Native",
   "progressTune": "Tune",
   "resetBadgePosition": "Réinitialiser la position du badge",
-  "resetBadgePositionDesc": "Maintenez le badge de qualité sur l’écran de lecture pour le déplacer"
+  "resetBadgePositionDesc": "Maintenez le badge de qualité sur l’écran de lecture pour le déplacer",
+  "connectChat": "Discussion",
+  "connectChatHint": "Message",
+  "connectChatEmpty": "Aucun message. Dites bonjour ou écoutez quelque chose ensemble.",
+  "connectChatNobody": "Connectez un appareil pour discuter",
+  "connectChatSend": "Envoyer",
+  "connectChatYou": "Vous",
+  "desktopPlaybackDevices": "Périphériques de lecture"
 }

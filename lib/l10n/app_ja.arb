@@ -2399,5 +2399,12 @@
   "progressThumbNative": "Native",
   "progressTune": "Tune",
   "resetBadgePosition": "バッジの位置をリセット",
-  "resetBadgePositionDesc": "再生画面の音質バッジを長押しすると、好きな場所に移動できます"
+  "resetBadgePositionDesc": "再生画面の音質バッジを長押しすると、好きな場所に移動できます",
+  "connectChat": "チャット",
+  "connectChatHint": "メッセージ",
+  "connectChatEmpty": "まだメッセージはありません。あいさつするか、一緒に何か聴きましょう。",
+  "connectChatNobody": "チャットするにはデバイスを接続してください",
+  "connectChatSend": "送信",
+  "connectChatYou": "あなた",
+  "desktopPlaybackDevices": "再生デバイス"
 }

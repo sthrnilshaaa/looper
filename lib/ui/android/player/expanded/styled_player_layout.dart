@@ -77,6 +77,7 @@ import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/features/settings/domain/progress_bar_style.dart';
 import 'package:looper_player/ui/widgets/player/seek/song_pulse.dart';
 import 'package:looper_player/ui/widgets/player/styled_seek_track.dart';
+import 'package:looper_player/ui/desktop/shell/desktop_player_scope.dart';
 part 'studio_player_layout.dart';
 part 'art_blur_background.dart';
 
@@ -2810,6 +2811,8 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
             fade(
               blackBg
                   ? const ColoredBox(color: Colors.black)
+                  : DesktopPlayerScope.shellBackdropOf(context)
+                  ? const SizedBox.expand()
                   // Accent / Gradient: the same background the other styles draw.
                   : accentBg
                   ? _buildStyledBackground(context, ref, song, widget.style)
@@ -2894,6 +2897,7 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
   Widget _cardArt(double sx, double s, double w) {
     final double artW = 346.735 * s;
     final double artH = 351 * s;
+    final double coverR = DesktopPlayerScope.coverRadiusOf(context, 5 * s);
     return Positioned(
       left: (w - artW) / 2,
       top: 68 * s,
@@ -2905,7 +2909,7 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
             _wrapVisualizer(
               DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(5 * s),
+                  borderRadius: BorderRadius.circular(coverR),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.2),
@@ -2915,11 +2919,11 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                   ],
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(5 * s),
+                  borderRadius: BorderRadius.circular(coverR),
                   child: _artImage(swipe: true),
                 ),
               ),
-              borderRadius: 5 * s,
+              borderRadius: coverR,
             ),
           ),
         ),
@@ -3260,9 +3264,11 @@ Widget _buildStyledBackground(
   WidgetRef ref,
   Song song,
   PlayerLayoutStyle style,
-) => PlayerBackgroundSwitcher(
-  child: _styledBackgroundFor(context, ref, song, style),
-);
+) => DesktopPlayerScope.shellBackdropOf(context)
+    ? const SizedBox.expand()
+    : PlayerBackgroundSwitcher(
+        child: _styledBackgroundFor(context, ref, song, style),
+      );
 
 /// The Now Playing screen's background for [style], for screens that mirror
 /// it (lyrics with Follow Now Playing Background on). Classic matches the
@@ -5407,6 +5413,7 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
   }
 
   Widget _art(PlayerLayoutStyle style, double s, {double artScale = 1.0}) {
+    final double coverR = DesktopPlayerScope.coverRadiusOf(context, 5 * s);
     final shadow = [
       BoxShadow(
         color: Colors.black.withValues(alpha: 0.2),
@@ -5484,11 +5491,11 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
       ),
       _ => DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(5 * s),
+          borderRadius: BorderRadius.circular(coverR),
           boxShadow: shadow,
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(5 * s),
+          borderRadius: BorderRadius.circular(coverR),
           child: _artImage(swipe: true),
         ),
       ),
@@ -5515,7 +5522,7 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
         content,
         borderRadius: 102 * s * artScale,
       ),
-      _ => _wrapVisualizer(content, borderRadius: 5 * s),
+      _ => _wrapVisualizer(content, borderRadius: coverR),
     };
     return _artGestures(_hero(wrapped));
   }
@@ -5669,6 +5676,8 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
             fade(
               blackBg
                   ? const ColoredBox(color: Colors.black)
+                  : DesktopPlayerScope.shellBackdropOf(context)
+                  ? const SizedBox.expand()
                   // Accent / Gradient: the same background the other styles draw.
                   : accentBg
                   ? _buildStyledBackground(context, ref, song, style)

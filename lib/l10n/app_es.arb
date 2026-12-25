@@ -2399,5 +2399,12 @@
   "progressThumbNative": "Native",
   "progressTune": "Tune",
   "resetBadgePosition": "Restablecer posición de la insignia",
-  "resetBadgePositionDesc": "Mantén pulsada la insignia de calidad en la pantalla de reproducción para moverla"
+  "resetBadgePositionDesc": "Mantén pulsada la insignia de calidad en la pantalla de reproducción para moverla",
+  "connectChat": "Chat",
+  "connectChatHint": "Mensaje",
+  "connectChatEmpty": "Aún no hay mensajes. Saluda o pon algo para escuchar juntos.",
+  "connectChatNobody": "Conecta un dispositivo para chatear",
+  "connectChatSend": "Enviar",
+  "connectChatYou": "Tú",
+  "desktopPlaybackDevices": "Dispositivos de reproducción"
 }

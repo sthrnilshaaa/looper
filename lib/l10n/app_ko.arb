@@ -2399,5 +2399,12 @@
   "progressThumbNative": "Native",
   "progressTune": "Tune",
   "resetBadgePosition": "배지 위치 초기화",
-  "resetBadgePositionDesc": "재생 화면의 음질 배지를 길게 눌러 원하는 곳으로 옮기세요"
+  "resetBadgePositionDesc": "재생 화면의 음질 배지를 길게 눌러 원하는 곳으로 옮기세요",
+  "connectChat": "채팅",
+  "connectChatHint": "메시지",
+  "connectChatEmpty": "아직 메시지가 없습니다. 인사하거나 함께 음악을 들어 보세요.",
+  "connectChatNobody": "채팅하려면 기기를 연결하세요",
+  "connectChatSend": "보내기",
+  "connectChatYou": "나",
+  "desktopPlaybackDevices": "재생 기기"
 }

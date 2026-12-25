@@ -1,3 +1,6 @@
+import 'package:looper_player/features/connect/presentation/desktop_connect_state.dart';
+import 'package:looper_player/ui/android/player/expanded/player_style_picker.dart';
+import 'package:looper_player/ui/android/player/expanded/visualizer_full_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,6 +52,32 @@ class _KeyboardHandlerState extends ConsumerState<KeyboardHandler> {
   bool _handleKeyEvent(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
 
+    final key = event.logicalKey;
+    if (UiUtils.isDesktop) {
+      final focus = FocusManager.instance.primaryFocus?.context;
+      if (focus?.findAncestorWidgetOfExactType<PlayerStylePickerScreen>() !=
+          null) {
+        return false;
+      }
+      if (key == LogicalKeyboardKey.escape) {
+        final navigator = Navigator.of(context);
+        if (navigator.canPop()) return false;
+        if (ref.read(desktopConnectOpenProvider)) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          ref.read(desktopConnectOpenProvider.notifier).close();
+          return true;
+        }
+        if (ref.read(visualizerFullScreenProvider).isOn) {
+          ref.read(visualizerFullScreenProvider.notifier).exit();
+          return true;
+        }
+        if (ref.read(appNavigationProvider).isPlayerExpanded) {
+          ref.read(appNavigationProvider.notifier).setPlayerExpansion(false);
+          return true;
+        }
+      }
+    }
+
     // If we're typing, ignore all playback shortcuts so they can reach the text field
     if (_isEditing()) {
       // Exception: Escape key should still work to unfocus
@@ -64,7 +93,6 @@ class _KeyboardHandlerState extends ConsumerState<KeyboardHandler> {
 
     final playback = ref.read(playbackProvider.notifier);
     final nav = ref.read(appNavigationProvider.notifier);
-    final key = event.logicalKey;
 
     // Desktop sizing: Ctrl +/-/0 for the whole UI, plain +/- for the lyrics
     // text while the lyrics view is open.
@@ -144,6 +172,7 @@ class _KeyboardHandlerState extends ConsumerState<KeyboardHandler> {
     if (key == LogicalKeyboardKey.slash ||
         (key == LogicalKeyboardKey.keyF &&
             HardwareKeyboard.instance.isControlPressed)) {
+      if (UiUtils.isDesktop) nav.setPlayerExpansion(false);
       nav.setItem(NavItem.search);
       ref.read(searchFocusNodeProvider).requestFocus();
       return true;
@@ -161,10 +190,12 @@ class _KeyboardHandlerState extends ConsumerState<KeyboardHandler> {
       return true;
     }
     if (key == LogicalKeyboardKey.keyL) {
+      if (UiUtils.isDesktop) nav.setPlayerExpansion(false);
       nav.toggleItem(NavItem.lyrics);
       return true;
     }
     if (key == LogicalKeyboardKey.keyQ) {
+      if (UiUtils.isDesktop) nav.setPlayerExpansion(false);
       nav.toggleItem(NavItem.queue);
       return true;
     }

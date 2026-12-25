@@ -2399,5 +2399,12 @@
   "progressThumbNative": "Native",
   "progressTune": "Tune",
   "resetBadgePosition": "बैज की जगह रीसेट करें",
-  "resetBadgePositionDesc": "क्वालिटी बैज को दबाकर रखें और कहीं भी खींचें"
+  "resetBadgePositionDesc": "क्वालिटी बैज को दबाकर रखें और कहीं भी खींचें",
+  "connectChat": "चैट",
+  "connectChatHint": "संदेश",
+  "connectChatEmpty": "अभी कोई संदेश नहीं। नमस्ते कहें या साथ में कुछ सुनें।",
+  "connectChatNobody": "चैट के लिए कोई डिवाइस कनेक्ट करें",
+  "connectChatSend": "भेजें",
+  "connectChatYou": "आप",
+  "desktopPlaybackDevices": "प्लेबैक डिवाइस"
 }

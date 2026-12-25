@@ -2399,5 +2399,12 @@
   "progressThumbNative": "Native",
   "progressTune": "Tune",
   "resetBadgePosition": "重置徽标位置",
-  "resetBadgePositionDesc": "在播放界面长按音质徽标即可拖动到任意位置"
+  "resetBadgePositionDesc": "在播放界面长按音质徽标即可拖动到任意位置",
+  "connectChat": "聊天",
+  "connectChatHint": "消息",
+  "connectChatEmpty": "还没有消息。打个招呼,或一起听点什么吧。",
+  "connectChatNobody": "连接设备即可聊天",
+  "connectChatSend": "发送",
+  "connectChatYou": "你",
+  "desktopPlaybackDevices": "播放设备"
 }

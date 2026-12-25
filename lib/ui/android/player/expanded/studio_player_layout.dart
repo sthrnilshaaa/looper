@@ -319,7 +319,7 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout>
         // Lyrics / queue panels end 17 above the seek bar.
         final double panelBottomY = seekY - 17;
         // Vista rounds its artwork like Studio.
-        final double artR = 5 * s;
+        final double artR = DesktopPlayerScope.coverRadiusOf(context, 5 * s);
         final songRowContent = v
             ? Row(
                 children: [
@@ -1497,6 +1497,9 @@ class _VistaBackground extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (DesktopPlayerScope.shellBackdropOf(context)) {
+      return const SizedBox.expand();
+    }
     final blur = ref.watch(settingsProvider.select((s) => s.playerStyleBlur));
     final override = playerBlurOverride(ref, ArtBlurStyle.vista);
     if (blur && override != null) {

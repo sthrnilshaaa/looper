@@ -107,14 +107,12 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
           LucideIcons.palette,
           SettingsIcons.palette,
         ),
-        // The desktop player reads none of the Now Playing options.
-        if (!UiUtils.isDesktop)
-          entry(
-            'now_playing',
-            l10n.nowPlaying,
-            l10n.nowPlayingSettingsDesc,
-            LucideIcons.disc3,
-          ),
+        entry(
+          'now_playing',
+          l10n.nowPlaying,
+          l10n.nowPlayingSettingsDesc,
+          LucideIcons.disc3,
+        ),
         entry(
           'lyrics',
           l10n.lyrics,

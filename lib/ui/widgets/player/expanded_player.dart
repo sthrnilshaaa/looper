@@ -24,11 +24,16 @@ class ExpandedPlayer extends ConsumerWidget {
     if (Platform.isAndroid) {
       return const AndroidExpandedPlayer();
     }
+    if (UiUtils.isDesktop) {
+      return const AndroidExpandedPlayer(inDesktopShell: true);
+    }
 
     final song = ref.watch(playbackProvider.select((s) => s.currentSong));
     if (song == null) return const SizedBox.shrink();
 
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
+    final isPlaying = ref.watch(
+      playbackProvider.select((s) => s.isPlayingHere),
+    );
     final isShuffle = ref.watch(playbackProvider.select((s) => s.isShuffle));
     final repeatMode = ref.watch(playbackProvider.select((s) => s.repeatMode));
 

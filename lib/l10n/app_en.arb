@@ -2486,5 +2486,12 @@
   "progressThumbNative": "Native",
   "progressTune": "Tune",
   "resetBadgePosition": "Reset badge position",
-  "resetBadgePositionDesc": "Hold the quality badge on Now Playing to drag it anywhere"
+  "resetBadgePositionDesc": "Hold the quality badge on Now Playing to drag it anywhere",
+  "connectChat": "Chat",
+  "connectChatHint": "Message",
+  "connectChatEmpty": "No messages yet. Say hi, or play something together.",
+  "connectChatNobody": "Connect a device to chat",
+  "connectChatSend": "Send",
+  "connectChatYou": "You",
+  "desktopPlaybackDevices": "Playback Devices"
 }

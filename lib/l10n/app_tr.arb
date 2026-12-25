@@ -2399,5 +2399,12 @@
   "progressThumbNative": "Native",
   "progressTune": "Tune",
   "resetBadgePosition": "Rozet konumunu sıfırla",
-  "resetBadgePositionDesc": "Oynatma ekranındaki kalite rozetini basılı tutup istediğiniz yere sürükleyin"
+  "resetBadgePositionDesc": "Oynatma ekranındaki kalite rozetini basılı tutup istediğiniz yere sürükleyin",
+  "connectChat": "Sohbet",
+  "connectChatHint": "Mesaj",
+  "connectChatEmpty": "Henüz mesaj yok. Selam verin veya birlikte bir şey dinleyin.",
+  "connectChatNobody": "Sohbet için bir cihaz bağlayın",
+  "connectChatSend": "Gönder",
+  "connectChatYou": "Sen",
+  "desktopPlaybackDevices": "Çalma cihazları"
 }

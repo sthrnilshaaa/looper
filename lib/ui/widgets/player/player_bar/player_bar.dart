@@ -1,5 +1,4 @@
-import 'dart:ui';
-import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/core/utils/song_metadata.dart';
@@ -18,6 +17,7 @@ import '../../../android/player/equalizer/android_equalizer_screen.dart';
 import '../premium_progress_bar.dart';
 import 'equal_height_track_shape.dart';
 import 'package:looper_player/core/theme/app_assets.dart';
+import 'package:looper_player/ui/desktop/shell/desktop_panel.dart';
 import 'package:looper_player/ui/desktop/equalizer/desktop_equalizer_dialog.dart';
 import 'package:looper_player/features/connect/presentation/connect_device_picker.dart';
 part 'bouncy_tap.dart';
@@ -57,7 +57,9 @@ class _PremiumPlayerBar extends ConsumerWidget {
     );
     final isShuffle = ref.watch(playbackProvider.select((s) => s.isShuffle));
     final repeatMode = ref.watch(playbackProvider.select((s) => s.repeatMode));
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
+    final isPlaying = ref.watch(
+      playbackProvider.select((s) => s.isPlayingHere),
+    );
     final volume = ref.watch(playbackProvider.select((s) => s.volume));
 
     final isLyricsActive = ref.watch(
@@ -65,9 +67,6 @@ class _PremiumPlayerBar extends ConsumerWidget {
     );
     final isQueueActive = ref.watch(
       appNavigationProvider.select((s) => s.activeItem == NavItem.queue),
-    );
-    final isDynamic = ref.watch(
-      settingsProvider.select((s) => s.enableDynamicTheming),
     );
 
     final title = song.title;
@@ -80,136 +79,128 @@ class _PremiumPlayerBar extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final bool isNarrow = constraints.maxWidth < 900;
-        final bool isVeryNarrow = constraints.maxWidth < 600;
+        final bool isVeryNarrow = constraints.maxWidth < 720;
 
-        return Container(
+        return SizedBox(
           height: 80.s,
-          margin: Platform.isAndroid || Platform.isIOS
-              ? EdgeInsets.zero
-              : EdgeInsets.only(left: 48.s, right: 48.s, bottom: 32.sp, top: 0),
-          decoration: BoxDecoration(
-            color: isDynamic
-                ? colorScheme.primary.withValues(alpha: 0.04)
-                : colorScheme.surfaceContainer,
-            borderRadius: Platform.isAndroid || Platform.isIOS
-                ? BorderRadius.zero
-                : BorderRadius.circular(6),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 24,
-                spreadRadius: -4,
-              ),
-            ],
-          ),
-          child: RepaintBoundary(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 1, sigmaY: 1),
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 14),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: isVeryNarrow ? 3 : 4,
-                        child: _buildSongInfo(
-                          context,
-                          title,
-                          artist,
-                          song,
-                          isVeryNarrow,
+          child: DesktopPanel(
+            child: RepaintBoundary(
+              child: Padding(
+                padding: EdgeInsets.only(left: 12.s, right: 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: isVeryNarrow ? 3 : 4,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(
+                          kDesktopPanelRadius - 12,
+                        ),
+                        onTap: UiUtils.isDesktop
+                            ? () => ref
+                                  .read(appNavigationProvider.notifier)
+                                  .setPlayerExpansion(true)
+                            : null,
+                        child: Semantics(
+                          button: UiUtils.isDesktop,
+                          label: UiUtils.isDesktop ? l10n.nowPlaying : null,
+                          child: _buildSongInfo(
+                            context,
+                            title,
+                            artist,
+                            song,
+                            isVeryNarrow,
+                          ),
                         ),
                       ),
+                    ),
 
-                      if (!isVeryNarrow)
-                        Container(
-                          height: 40,
-                          width: 1,
-                          margin: const EdgeInsets.symmetric(horizontal: 12),
-                          color: Colors.white10,
-                        ),
-
-                      _buildControls(
-                        context,
-                        ref,
-                        colorScheme,
-                        isPlaying,
-                        isShuffle,
-                        repeatMode,
-                        isVeryNarrow,
+                    if (!isVeryNarrow)
+                      Container(
+                        height: 40,
+                        width: 1,
+                        margin: const EdgeInsets.symmetric(horizontal: 12),
+                        color: Colors.white10,
                       ),
 
+                    _buildControls(
+                      context,
+                      ref,
+                      colorScheme,
+                      isPlaying,
+                      isShuffle,
+                      repeatMode,
+                      isVeryNarrow,
+                    ),
+
+                    const SizedBox(width: 12),
+
+                    Expanded(
+                      flex: isNarrow ? 4 : 6,
+                      child: Consumer(
+                        builder: (context, ref, child) {
+                          final position = ref.watch(
+                            playbackProvider.select((s) => s.position),
+                          );
+                          final duration = ref.watch(
+                            playbackProvider.select((s) => s.duration),
+                          );
+                          final isPlayingVal = ref.watch(
+                            playbackProvider.select((s) => s.isPlayingHere),
+                          );
+                          final buffer = ref.watch(
+                            playbackProvider.select((s) => s.buffer),
+                          );
+                          final isStreaming = ref.watch(
+                            playbackProvider.select((s) => s.isStreaming),
+                          );
+                          return ExpressiveSlider(
+                            position: position,
+                            duration: duration,
+                            isPlaying: isPlayingVal,
+                            buffer: buffer,
+                            isStreaming: isStreaming,
+                            onSeek: (pos) =>
+                                ref.read(playbackProvider.notifier).seek(pos),
+                            onSeekStart: () => ref
+                                .read(playbackProvider.notifier)
+                                .startScrubbing(),
+                            onSeekEnd: () => ref
+                                .read(playbackProvider.notifier)
+                                .stopScrubbing(),
+                            color: colorScheme.primary,
+                          );
+                        },
+                      ),
+                    ),
+
+                    if (!isVeryNarrow) ...[
+                      const SizedBox(width: 24),
+                      Container(
+                        height: 40,
+                        width: 1,
+                        margin: const EdgeInsets.symmetric(horizontal: 12),
+                        color: Colors.white10,
+                      ),
                       const SizedBox(width: 12),
-
-                      Expanded(
-                        flex: isNarrow ? 4 : 6,
-                        child: Consumer(
-                          builder: (context, ref, child) {
-                            final position = ref.watch(
-                              playbackProvider.select((s) => s.position),
-                            );
-                            final duration = ref.watch(
-                              playbackProvider.select((s) => s.duration),
-                            );
-                            final isPlayingVal = ref.watch(
-                              playbackProvider.select((s) => s.isPlayingHere),
-                            );
-                            final buffer = ref.watch(
-                              playbackProvider.select((s) => s.buffer),
-                            );
-                            final isStreaming = ref.watch(
-                              playbackProvider.select((s) => s.isStreaming),
-                            );
-                            return ExpressiveSlider(
-                              position: position,
-                              duration: duration,
-                              isPlaying: isPlayingVal,
-                              buffer: buffer,
-                              isStreaming: isStreaming,
-                              onSeek: (pos) =>
-                                  ref.read(playbackProvider.notifier).seek(pos),
-                              onSeekStart: () => ref
-                                  .read(playbackProvider.notifier)
-                                  .startScrubbing(),
-                              onSeekEnd: () => ref
-                                  .read(playbackProvider.notifier)
-                                  .stopScrubbing(),
-                              color: colorScheme.primary,
-                            );
-                          },
-                        ),
-                      ),
-
-                      if (!isVeryNarrow) ...[
-                        const SizedBox(width: 24),
-                        Container(
-                          height: 40,
-                          width: 1,
-                          margin: const EdgeInsets.symmetric(horizontal: 12),
-                          color: Colors.white10,
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      if (!isNarrow) ...[
-                        const SizedBox(width: 16),
-                        _buildVolumeControl(context, ref, volume),
-                        const SizedBox(width: 16),
-                      ],
-
-                      const Spacer(),
-
-                      _buildActions(
-                        context,
-                        ref,
-                        colorScheme,
-                        isFavorite,
-                        isLyricsActive,
-                        isQueueActive,
-                        isVeryNarrow,
-                      ),
                     ],
-                  ),
+                    if (!isNarrow) ...[
+                      const SizedBox(width: 16),
+                      _buildVolumeControl(context, ref, volume),
+                      const SizedBox(width: 16),
+                    ],
+
+                    const Spacer(),
+
+                    _buildActions(
+                      context,
+                      ref,
+                      colorScheme,
+                      isFavorite,
+                      isLyricsActive,
+                      isQueueActive,
+                      isVeryNarrow,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -239,13 +230,13 @@ class _PremiumPlayerBar extends ConsumerWidget {
             Container(
               width: art,
               height: art,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-              ),
               child: SongArtwork(
                 song: song,
                 size: art,
-                borderRadius: BorderRadius.circular(6),
+                // Follows the pane's corner, 12 further in.
+                borderRadius: BorderRadius.circular(
+                  math.min(kDesktopPanelRadius - 12, art * 0.36),
+                ),
                 placeholder: Icon(
                   LucideIcons.music,
                   color: Colors.white24,

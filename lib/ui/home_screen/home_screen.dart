@@ -1,3 +1,8 @@
+import 'package:looper_player/core/providers/player_expand_provider.dart';
+import 'package:looper_player/features/connect/presentation/desktop_connect_pane.dart';
+import 'package:looper_player/ui/desktop/shell/desktop_panel.dart';
+import 'package:looper_player/ui/desktop/shell/desktop_transitions.dart';
+import 'package:looper_player/ui/android/player/expanded/visualizer_full_screen.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:looper_player/core/theme/app_fonts.dart';
@@ -128,6 +133,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final currentSong = ref.watch(
       playbackProvider.select((s) => s.currentSong),
     );
+    final playerOpen = nav.isPlayerExpanded && currentSong != null;
+    ref.listen(
+      appNavigationProvider.select((state) => state.isPlayerExpanded),
+      (_, expanded) {
+        ref.read(playerExpandProgressProvider).value = expanded ? 1 : 0;
+        if (!expanded && ref.read(visualizerFullScreenProvider).isOn) {
+          ref.read(visualizerFullScreenProvider.notifier).exit();
+        }
+      },
+    );
+    ref.listen(playerCollapseTriggerProvider, (_, _) {
+      ref.read(appNavigationProvider.notifier).setPlayerExpansion(false);
+    });
+    ref.listen(playbackProvider.select((state) => state.currentSong == null), (
+      _,
+      gone,
+    ) {
+      if (gone)
+        ref.read(appNavigationProvider.notifier).setPlayerExpansion(false);
+    });
     final settings = ref.watch(settingsProvider);
     final isDynamic = settings.enableDynamicTheming;
     final l10n = AppLocalizations.of(context)!;
@@ -139,7 +164,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // The setup screen runs its own scan, so it stays up while scanning.
     final bool showWelcome = !isSetupComplete;
     final bool isNarrow =
-        Responsive.windowClass(MediaQuery.of(context).size.width) ==
+        Responsive.windowClass(
+          MediaQuery.of(context).size.width - desktopConnectInset(context, ref),
+        ) ==
         WindowClass.compact;
 
     final isOverlayMode = ref.watch(overlayModeProvider);
@@ -327,215 +354,210 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 // Custom Title Bar always at the top
                 SizedBox(
                   height: 36,
-                  child: CustomTitleBar(showMenu: isNarrow && !showWelcome),
+                  child: CustomTitleBar(
+                    showMenu:
+                        useSidebar && isNarrow && !showWelcome && !playerOpen,
+                    nowPlayingControls: playerOpen
+                        ? [
+                            IconButton(
+                              tooltip: l10n.close,
+                              iconSize: 20,
+                              color: Colors.white70,
+                              onPressed: () => ref
+                                  .read(appNavigationProvider.notifier)
+                                  .setPlayerExpansion(false),
+                              icon: const Icon(LucideIcons.chevronDown),
+                            ),
+                          ]
+                        : const [],
+                  ),
                 ),
                 Expanded(
                   child: showWelcome
                       ? const DesktopWelcomeScreen()
-                      : _withFloatingNav(
-                          show:
-                              !useSidebar &&
-                              !lyricsOnly &&
-                              !nav.isPlayerExpanded,
-                          autoHide: nav.activeItem == NavItem.lyrics,
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final bool isNarrowLayout =
-                                  Responsive.windowClass(
-                                    constraints.maxWidth,
-                                  ) ==
-                                  WindowClass.compact;
-
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                      : Padding(
+                          padding: lyricsOnly
+                              ? EdgeInsets.zero
+                              : const EdgeInsets.fromLTRB(
+                                  kDesktopPanelGap,
+                                  0,
+                                  kDesktopPanelGap,
+                                  kDesktopPanelGap,
+                                ),
+                          child: DesktopConnectHost(
+                            child: DesktopPlayerReveal(
+                              open: playerOpen,
+                              player: DesktopPanel(
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) => MediaQuery(
+                                    data: MediaQuery.of(
+                                      context,
+                                    ).copyWith(size: constraints.biggest),
+                                    child: const ExpandedPlayer(),
+                                  ),
+                                ),
+                              ),
+                              child: Column(
                                 children: [
-                                  // Sidebar (Settings opt-in) - hidden on
-                                  // narrow screens
-                                  if (useSidebar &&
-                                      !isNarrowLayout &&
-                                      !lyricsOnly)
-                                    Container(
-                                      width: 240.s,
-                                      // No divider: the app's screens start
-                                      // right at the sidebar's edge.
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainerHighest
-                                          .withValues(alpha: 0.01),
-                                      child: Sidebar(l10n: l10n),
-                                    ),
-
-                                  // Main Content Area
                                   Expanded(
-                                    child: Padding(
-                                      // The app's screens pad themselves.
-                                      padding: EdgeInsets.zero,
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          if (!lyricsOnly &&
-                                              DesktopShellRules.showTopBar(
-                                                nav.activeItem,
-                                                libraryEmpty:
-                                                    library.songs.isEmpty,
-                                              ))
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 24,
-                                                  ),
-                                              child: Row(
-                                                children: [
-                                                  AnimatedContainer(
-                                                    duration: const Duration(
-                                                      milliseconds: 300,
-                                                    ),
-                                                    curve:
-                                                        Curves.easeInOutCubic,
-                                                    width: nav.history.isEmpty
-                                                        ? 0
-                                                        : 120,
-                                                    child: ClipRect(
-                                                      // Lay the button out at its full width while the slot
-                                                      // animates, so it is clipped instead of overflowing.
-                                                      child: SizedBox(
-                                                        height: 55.s,
-                                                        child: OverflowBox(
-                                                          alignment: Alignment
-                                                              .centerLeft,
-                                                          minWidth: 120,
-                                                          maxWidth: 120,
-                                                          child: AnimatedScale(
-                                                            scale:
-                                                                nav
-                                                                    .history
-                                                                    .isEmpty
-                                                                ? 0.0
-                                                                : 1.0,
-                                                            duration:
-                                                                const Duration(
-                                                                  milliseconds:
-                                                                      300,
-                                                                ),
-                                                            curve: Curves
-                                                                .easeOutBack,
-                                                            child: Padding(
-                                                              padding:
-                                                                  const EdgeInsets.only(
-                                                                    right: 16,
-                                                                  ),
-                                                              child: _HeaderButton(
-                                                                onTap: () => ref
-                                                                    .read(
-                                                                      appNavigationProvider
-                                                                          .notifier,
-                                                                    )
-                                                                    .goBack(),
-                                                                icon: LucideIcons
-                                                                    .arrowLeft,
-                                                                label:
-                                                                    l10n.back,
-                                                                isDynamic:
-                                                                    isDynamic,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  // The search bar takes the
-                                                  // row but stops growing at
-                                                  // 640px, so on a wide window
-                                                  // it doesn't stretch to half
-                                                  // the screen.
-                                                  Expanded(
-                                                    child: Align(
-                                                      alignment:
-                                                          Alignment.centerLeft,
-                                                      child: ConstrainedBox(
-                                                        constraints:
-                                                            const BoxConstraints(
-                                                              maxWidth: 640,
-                                                            ),
-                                                        child:
-                                                            const GlobalSearchBar(),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  if (DesktopShellRules.showAddFolder(
-                                                    nav.activeItem,
-                                                    libraryEmpty:
-                                                        library.songs.isEmpty,
-                                                  )) ...[
-                                                    const SizedBox(width: 16),
-                                                    _HeaderButton(
-                                                      onTap: () {
-                                                        FolderPickerHelper.pickFolder(
-                                                          context,
-                                                          ref,
-                                                        );
-                                                      },
-                                                      icon: LucideIcons.plus,
-                                                      label: l10n.addFolder,
-                                                      isDynamic: isDynamic,
-                                                      compact: isNarrowLayout,
-                                                    ),
-                                                  ],
-                                                ],
-                                              ),
-                                            ),
-                                          Expanded(
-                                            child: _buildMainContent(
-                                              nav,
-                                              library,
-                                              context,
-                                              l10n,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                    child: _shellPanes(
+                                      nav: nav,
+                                      library: library,
+                                      l10n: l10n,
+                                      isDynamic: isDynamic,
+                                      useSidebar: useSidebar && !isNarrow,
+                                      floatingNav: !useSidebar && !lyricsOnly,
+                                      lyricsOnly: lyricsOnly,
                                     ),
                                   ),
+                                  // Global Player Bar always at the bottom
+                                  if (!lyricsOnly) ...[
+                                    const SizedBox(height: kDesktopPanelGap),
+                                    const PlayerBar(),
+                                  ],
                                 ],
-                              );
-                            },
+                              ),
+                            ),
                           ),
                         ),
                 ),
-                // Global Player Bar always at the bottom
-                if (!nav.isPlayerExpanded && !lyricsOnly)
-                  GestureDetector(
-                    onVerticalDragUpdate: (details) {
-                      if (Platform.isAndroid || Platform.isIOS) {
-                        if (details.delta.dy < -10) {
-                          ref
-                              .read(appNavigationProvider.notifier)
-                              .setPlayerExpansion(true);
-                        }
-                      }
-                    },
-                    child: const PlayerBar(),
-                  ),
               ],
             ),
-            // Expanded Player View
-            if (nav.isPlayerExpanded)
-              Positioned.fill(
-                child: WillPopScope(
-                  onWillPop: () async {
-                    ref
-                        .read(appNavigationProvider.notifier)
-                        .setPlayerExpansion(false);
-                    return false;
-                  },
-                  child: const ExpandedPlayer(),
-                ),
-              ),
           ],
         ),
       ),
+    );
+  }
+
+  /// The sidebar (when on) beside the current page.
+  Widget _shellPanes({
+    required NavigationState nav,
+    required LibraryState library,
+    required AppLocalizations l10n,
+    required bool isDynamic,
+    required bool useSidebar,
+    required bool floatingNav,
+    required bool lyricsOnly,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Sidebar (Settings opt-in) - hidden on narrow screens
+        if (useSidebar && !lyricsOnly) ...[
+          SizedBox(
+            width: 240.s,
+            child: DesktopPanel(child: Sidebar(l10n: l10n)),
+          ),
+          const SizedBox(width: kDesktopPanelGap),
+        ],
+        Expanded(
+          child: DesktopPanel(
+            flat: lyricsOnly,
+            child: _withFloatingNav(
+              show: floatingNav,
+              autoHide: nav.activeItem == NavItem.lyrics,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final bool isNarrowLayout =
+                      Responsive.windowClass(constraints.maxWidth) ==
+                      WindowClass.compact;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (!lyricsOnly &&
+                          DesktopShellRules.showTopBar(
+                            nav.activeItem,
+                            libraryEmpty: library.songs.isEmpty,
+                          ))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: Row(
+                            children: [
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 300),
+                                curve: Curves.easeInOutCubic,
+                                width: nav.history.isEmpty ? 0 : 120,
+                                child: ClipRect(
+                                  // Lay the button out at its full width while the slot
+                                  // animates, so it is clipped instead of overflowing.
+                                  child: SizedBox(
+                                    height: 55.s,
+                                    child: OverflowBox(
+                                      alignment: Alignment.centerLeft,
+                                      minWidth: 120,
+                                      maxWidth: 120,
+                                      child: AnimatedScale(
+                                        scale: nav.history.isEmpty ? 0.0 : 1.0,
+                                        duration: const Duration(
+                                          milliseconds: 300,
+                                        ),
+                                        curve: Curves.easeOutBack,
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: 16,
+                                          ),
+                                          child: _HeaderButton(
+                                            onTap: () => ref
+                                                .read(
+                                                  appNavigationProvider
+                                                      .notifier,
+                                                )
+                                                .goBack(),
+                                            icon: LucideIcons.arrowLeft,
+                                            label: l10n.back,
+                                            isDynamic: isDynamic,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              // The search bar takes the
+                              // row but stops growing at
+                              // 640px, so on a wide window
+                              // it doesn't stretch to half
+                              // the screen.
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 640,
+                                    ),
+                                    child: const GlobalSearchBar(),
+                                  ),
+                                ),
+                              ),
+                              if (DesktopShellRules.showAddFolder(
+                                nav.activeItem,
+                                libraryEmpty: library.songs.isEmpty,
+                              )) ...[
+                                const SizedBox(width: 16),
+                                _HeaderButton(
+                                  onTap: () {
+                                    FolderPickerHelper.pickFolder(context, ref);
+                                  },
+                                  icon: LucideIcons.plus,
+                                  label: l10n.addFolder,
+                                  isDynamic: isDynamic,
+                                  compact: isNarrowLayout,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      Expanded(
+                        child: _buildMainContent(nav, library, context, l10n),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -564,12 +586,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     final childWidget = _getWidgetForNavItem(nav, library, context, l10n);
 
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 250),
-      switchInCurve: Curves.easeInOut,
-      switchOutCurve: Curves.easeInOut,
-      transitionBuilder: (child, animation) =>
-          FadeTransition(opacity: animation, child: child),
+    return DesktopPageSwitcher(
       // One key for all Settings pages: picking a category must not rebuild
       // or fade the list column.
       child: KeyedSubtree(
@@ -605,7 +622,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         );
       case NavItem.albums:
         return _appScreen(
-          CategoryDetailWrapper(title: l10n.albums, child: const AlbumsGridView()),
+          CategoryDetailWrapper(
+            title: l10n.albums,
+            child: const AlbumsGridView(),
+          ),
         );
       case NavItem.artists:
         return _appScreen(
@@ -663,7 +683,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             : _appScreen(const AndroidSongsTab());
       case NavItem.genres:
         return _appScreen(
-          CategoryDetailWrapper(title: l10n.genres, child: const GenresGridView()),
+          CategoryDetailWrapper(
+            title: l10n.genres,
+            child: const GenresGridView(),
+          ),
         );
       case NavItem.folders:
         return _appScreen(

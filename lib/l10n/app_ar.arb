@@ -2399,5 +2399,12 @@
   "progressThumbNative": "Native",
   "progressTune": "Tune",
   "resetBadgePosition": "إعادة ضبط موضع الشارة",
-  "resetBadgePositionDesc": "اضغط مطولًا على شارة الجودة في شاشة التشغيل لسحبها إلى أي مكان"
+  "resetBadgePositionDesc": "اضغط مطولًا على شارة الجودة في شاشة التشغيل لسحبها إلى أي مكان",
+  "connectChat": "الدردشة",
+  "connectChatHint": "رسالة",
+  "connectChatEmpty": "لا توجد رسائل بعد. ألقِ التحية أو شغّلوا شيئًا معًا.",
+  "connectChatNobody": "وصّل جهازًا للدردشة",
+  "connectChatSend": "إرسال",
+  "connectChatYou": "أنت",
+  "desktopPlaybackDevices": "أجهزة التشغيل"
 }

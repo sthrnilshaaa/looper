@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
@@ -9,8 +10,9 @@ import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 const _cardFill = Color(0x0DFFFFFF);
-final _cardRadius = BorderRadius.circular(10);
-final _artRadius = BorderRadius.circular(5);
+final _cardRadius = BorderRadius.circular(AppRadius.xxl);
+final _coverRadius = BorderRadius.circular(AppRadius.lg);
+final _artRadius = BorderRadius.circular(AppRadius.md);
 
 /// Real queue index of row [row] in Up Next, which starts after the current
 /// song and wraps around. With no current song ([current] -1) it is [row].
@@ -63,30 +65,29 @@ class DesktopQueueView extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Flexible(
-                child: Text(
-                  l10n.playQueue,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppFonts.jostStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w600,
-                  ),
+              Text(
+                l10n.playQueue,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.jostStyle(
+                  color: Colors.white,
+                  fontSize: 28,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(width: 12),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 5),
-                child: Text(
-                  l10n.songsCount(queue.length),
-                  style: AppFonts.jostStyle(
-                    color: Colors.white.withValues(alpha: 0.45),
-                    fontSize: 14,
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Text(
+                    l10n.songsCount(queue.length),
+                    style: AppFonts.jostStyle(
+                      color: Colors.white.withValues(alpha: 0.45),
+                      fontSize: 14,
+                    ),
                   ),
                 ),
               ),
-              const Spacer(),
               TextButton.icon(
                 onPressed: () =>
                     ref.read(playbackProvider.notifier).clearQueue(),
@@ -169,7 +170,7 @@ class _NowPlayingCard extends StatelessWidget {
               aspectRatio: 1,
               child: OptimizedImage(
                 imagePath: song.artPath,
-                borderRadius: _artRadius,
+                borderRadius: _coverRadius,
                 cacheWidth: 720,
               ),
             ),

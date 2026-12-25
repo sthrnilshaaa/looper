@@ -2399,5 +2399,12 @@
   "progressThumbNative": "Native",
   "progressTune": "Tune",
   "resetBadgePosition": "Badgepositie herstellen",
-  "resetBadgePositionDesc": "Houd de kwaliteitsbadge op het afspeelscherm vast om hem te verslepen"
+  "resetBadgePositionDesc": "Houd de kwaliteitsbadge op het afspeelscherm vast om hem te verslepen",
+  "connectChat": "Chat",
+  "connectChatHint": "Bericht",
+  "connectChatEmpty": "Nog geen berichten. Zeg hallo of luister samen naar iets.",
+  "connectChatNobody": "Verbind een apparaat om te chatten",
+  "connectChatSend": "Versturen",
+  "connectChatYou": "Jij",
+  "desktopPlaybackDevices": "Afspeelapparaten"
 }

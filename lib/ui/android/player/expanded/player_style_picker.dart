@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:looper_player/core/utils/ui_utils.dart';
 import 'dart:math' as math;
 
 import 'dart:async';
@@ -23,10 +25,7 @@ import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 
 /// Opens the full-screen Player Style picker.
 void openPlayerStylePicker(BuildContext context) {
-  Navigator.of(
-    context,
-    rootNavigator: true,
-  ).push(
+  Navigator.of(context, rootNavigator: true).push(
     fadeRoute<void>(
       const PlayerStylePickerScreen(),
       wrapInSheetBackdrop: false,
@@ -104,9 +103,8 @@ class PlayerStylePickerScreen extends ConsumerStatefulWidget {
 
 class _PlayerStylePickerScreenState
     extends ConsumerState<PlayerStylePickerScreen> {
-  // Studio is hidden from the picker; anyone already on it keeps it.
   static final _styles = PlayerLayoutStyle.values
-      .where((s) => s != PlayerLayoutStyle.studio)
+      .where((s) => UiUtils.isDesktop || s != PlayerLayoutStyle.studio)
       .toList();
   // Figma: 270-wide cards with 30 gaps on a 402 frame.
   static const double _cardFraction = 270 / 402;
@@ -188,184 +186,217 @@ class _PlayerStylePickerScreenState
     // Previews match the phone's current orientation & aspect ratio in real time.
     final Size frame = mq.size;
 
-    return SheetBackdrop(
+    final view = SheetBackdrop(
       child: Scaffold(
         backgroundColor: AppColors.grey08,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.s16,
-                isLandscape ? AppSpacing.s10 : AppSpacing.s16,
-                AppSpacing.s16,
-                0,
-              ),
-              child: Row(
-                children: [
-                  _CircleButton(
-                    icon: Icons.arrow_back_rounded,
-                    label: l10n.back,
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      l10n.playerStyleTitle(_name(l10n, _styles[_index])),
-                      textAlign: TextAlign.center,
-                      style: AppFonts.jostStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.s16,
+                  isLandscape ? AppSpacing.s10 : AppSpacing.s16,
+                  AppSpacing.s16,
+                  0,
+                ),
+                child: Row(
+                  children: [
+                    _CircleButton(
+                      icon: Icons.arrow_back_rounded,
+                      label: l10n.back,
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                    Expanded(
+                      child: Text(
+                        l10n.playerStyleTitle(_name(l10n, _styles[_index])),
+                        textAlign: TextAlign.center,
+                        style: AppFonts.jostStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  // Every nowPlaying option, in a sheet over the preview.
-                  _CircleButton(
-                    icon: Icons.more_vert_rounded,
-                    label: l10n.settings,
-                    onTap: () => showSettingsCategorySheet(
-                      context,
-                      categoryId: 'now_playing',
-                      title: l10n.nowPlaying,
-                      playerStyleOverride: _styles[_index].name,
+                    // Every nowPlaying option, in a sheet over the preview.
+                    _CircleButton(
+                      icon: Icons.more_vert_rounded,
+                      label: l10n.settings,
+                      onTap: () => showSettingsCategorySheet(
+                        context,
+                        categoryId: 'now_playing',
+                        title: l10n.nowPlaying,
+                        playerStyleOverride: _styles[_index].name,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            SizedBox(height: isLandscape ? 12 : 32),
-            Expanded(
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (n) {
-                  if (n.depth == 0) {
-                    if (n is ScrollStartNotification) {
-                      _scrolling.value = true;
-                    } else if (n is ScrollEndNotification) {
-                      _scrolling.value = false;
+              SizedBox(height: isLandscape ? 12 : 32),
+              Expanded(
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (n) {
+                    if (n.depth == 0) {
+                      if (n is ScrollStartNotification) {
+                        _scrolling.value = true;
+                      } else if (n is ScrollEndNotification) {
+                        _scrolling.value = false;
+                      }
                     }
-                  }
-                  return false;
-                },
-                child: PageView.builder(
-                key: ValueKey(isLandscape),
-                controller: pages,
-                itemCount: _styles.length,
-                onPageChanged: (i) {
-                  AppHaptics.selection();
-                  setState(() => _index = i);
-                },
-                itemBuilder: (context, i) {
-                  final isSelected = i == _index;
-                  final isAlreadySet = i == _initialStyleIndex;
-                  return Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal:
-                          mq.size.width *
-                          (isLandscape ? 0.025 : _gapFraction / 2),
-                    ),
-                    child: Center(
-                      child: AspectRatio(
-                        aspectRatio: frame.width / frame.height,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            if (_index != i) {
-                              AppHaptics.selection();
-                              pages.animateToPage(
-                                i,
-                                duration: AppDurations.medium2,
+                    return false;
+                  },
+                  child: PageView.builder(
+                    key: ValueKey(isLandscape),
+                    controller: pages,
+                    itemCount: _styles.length,
+                    onPageChanged: (i) {
+                      AppHaptics.selection();
+                      setState(() => _index = i);
+                    },
+                    itemBuilder: (context, i) {
+                      final isSelected = i == _index;
+                      final isAlreadySet = i == _initialStyleIndex;
+                      return Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal:
+                              mq.size.width *
+                              (isLandscape ? 0.025 : _gapFraction / 2),
+                        ),
+                        child: Center(
+                          child: AspectRatio(
+                            aspectRatio: frame.width / frame.height,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                if (_index != i) {
+                                  AppHaptics.selection();
+                                  pages.animateToPage(
+                                    i,
+                                    duration: AppDurations.medium2,
+                                    curve: AppCurves.standard,
+                                  );
+                                }
+                              },
+                              child: AnimatedScale(
+                                scale: isSelected || reduced ? 1.0 : 0.94,
+                                duration: duration,
                                 curve: AppCurves.standard,
-                              );
-                            }
-                          },
-                          child: AnimatedScale(
-                            scale: isSelected || reduced ? 1.0 : 0.94,
-                            duration: duration,
-                            curve: AppCurves.standard,
-                            child: AnimatedOpacity(
-                              opacity: isSelected || reduced ? 1.0 : 0.65,
-                              duration: duration,
-                              curve: AppCurves.standard,
-                              child: FreezeWhileMoving(
-                                moving: _scrolling,
-                                tickerEnabled: isSelected,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.xxl,
+                                child: AnimatedOpacity(
+                                  opacity: isSelected || reduced ? 1.0 : 0.65,
+                                  duration: duration,
+                                  curve: AppCurves.standard,
+                                  child: FreezeWhileMoving(
+                                    moving: _scrolling,
+                                    tickerEnabled: isSelected,
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.xxl,
+                                        ),
+                                      ),
+                                      foregroundDecoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.xxl,
+                                        ),
+                                        border: Border.all(
+                                          color: isAlreadySet
+                                              ? AppColors.grey88
+                                              : Colors.transparent,
+                                          width: 2.0,
+                                        ),
+                                      ),
+                                      child: _StylePreview(
+                                        style: _styles[i],
+                                        frame: frame,
+                                      ),
                                     ),
-                                  ),
-                                  foregroundDecoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.xxl,
-                                    ),
-                                    border: Border.all(
-                                      color: isAlreadySet
-                                          ? AppColors.grey88
-                                          : Colors.transparent,
-                                      width: 2.0,
-                                    ),
-                                  ),
-                                  child: _StylePreview(
-                                    style: _styles[i],
-                                    frame: frame,
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-              ),
-            ),
-            SizedBox(height: isLandscape ? 10 : 18),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (int i = 0; i < _styles.length; i++)
-                  AnimatedContainer(
-                    duration: duration,
-                    curve: AppCurves.standard,
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.s3,
-                    ),
-                    width: i == _index ? 16 : 8,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: i == _index
-                          ? Colors.white
-                          : Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(AppRadius.xxs),
-                    ),
+                      );
+                    },
                   ),
-              ],
-            ),
-            SizedBox(height: isLandscape ? 8 : 16),
-            FilledButton.icon(
-              onPressed: _save,
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.black,
-                minimumSize: const Size(140, 44),
-              ),
-              icon: const Icon(Icons.check_rounded, size: 20),
-              label: Text(
-                l10n.save,
-                style: AppFonts.jostStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
                 ),
               ),
-            ),
-            SizedBox(height: isLandscape ? 8 : 20),
-          ],
+              SizedBox(height: isLandscape ? 10 : 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (int i = 0; i < _styles.length; i++)
+                    AnimatedContainer(
+                      duration: duration,
+                      curve: AppCurves.standard,
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.s3,
+                      ),
+                      width: i == _index ? 16 : 8,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: i == _index
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(AppRadius.xxs),
+                      ),
+                    ),
+                ],
+              ),
+              SizedBox(height: isLandscape ? 8 : 16),
+              FilledButton.icon(
+                onPressed: _save,
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.black,
+                  minimumSize: const Size(140, 44),
+                ),
+                icon: const Icon(Icons.check_rounded, size: 20),
+                label: Text(
+                  l10n.save,
+                  style: AppFonts.jostStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              SizedBox(height: isLandscape ? 8 : 20),
+            ],
+          ),
         ),
       ),
-      ),
+    );
+    if (!UiUtils.isDesktop) return view;
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent || !pages.hasClients) {
+          return KeyEventResult.ignored;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          Navigator.of(context).pop();
+          return KeyEventResult.handled;
+        }
+        final delta = switch (event.logicalKey) {
+          LogicalKeyboardKey.arrowLeft => -1,
+          LogicalKeyboardKey.arrowRight => 1,
+          _ => 0,
+        };
+        if (delta == 0) return KeyEventResult.ignored;
+        final next = (_index + delta).clamp(0, _styles.length - 1).toInt();
+        if (duration == Duration.zero) {
+          pages.jumpToPage(next);
+        } else {
+          unawaited(
+            pages.animateToPage(
+              next,
+              duration: duration,
+              curve: AppCurves.standard,
+            ),
+          );
+        }
+        return KeyEventResult.handled;
+      },
+      child: view,
     );
   }
 }
