@@ -58,6 +58,90 @@ final class PlayEventsProvider
 
 String _$playEventsHash() => r'f11aa86418279250d0e533e390dce8da5c834d01';
 
+/// Year-bounded play-event stream for the year-in-review report.
+
+@ProviderFor(yearPlayEvents)
+final yearPlayEventsProvider = YearPlayEventsFamily._();
+
+/// Year-bounded play-event stream for the year-in-review report.
+
+final class YearPlayEventsProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<List<PlayEvent>>,
+          List<PlayEvent>,
+          Stream<List<PlayEvent>>
+        >
+    with $FutureModifier<List<PlayEvent>>, $StreamProvider<List<PlayEvent>> {
+  /// Year-bounded play-event stream for the year-in-review report.
+  YearPlayEventsProvider._({
+    required YearPlayEventsFamily super.from,
+    required int super.argument,
+  }) : super(
+         retry: null,
+         name: r'yearPlayEventsProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$yearPlayEventsHash();
+
+  @override
+  String toString() {
+    return r'yearPlayEventsProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $StreamProviderElement<List<PlayEvent>> $createElement(
+    $ProviderPointer pointer,
+  ) => $StreamProviderElement(pointer);
+
+  @override
+  Stream<List<PlayEvent>> create(Ref ref) {
+    final argument = this.argument as int;
+    return yearPlayEvents(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is YearPlayEventsProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$yearPlayEventsHash() => r'613effd3f5db86361da280fdb7a7bc01d57ff335';
+
+/// Year-bounded play-event stream for the year-in-review report.
+
+final class YearPlayEventsFamily extends $Family
+    with $FunctionalFamilyOverride<Stream<List<PlayEvent>>, int> {
+  YearPlayEventsFamily._()
+    : super(
+        retry: null,
+        name: r'yearPlayEventsProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// Year-bounded play-event stream for the year-in-review report.
+
+  YearPlayEventsProvider call(int year) =>
+      YearPlayEventsProvider._(argument: year, from: this);
+
+  @override
+  String toString() => r'yearPlayEventsProvider';
+}
+
 /// The full computed Looper Analyze report, recomputed whenever the library
 /// or play-event log changes. Reuses [libraryProvider] instead of watching
 /// songs a second time.
@@ -153,6 +237,65 @@ String _$analyzeTopSongsLimitHash() =>
 /// The Top Songs list toggle: 10 or 20 entries shown.
 
 abstract class _$AnalyzeTopSongsLimit extends $Notifier<int> {
+  int build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<int, int>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<int, int>,
+              int,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+/// Selected local-calendar year for the year-in-review report.
+
+@ProviderFor(AnalyzeSelectedYear)
+final analyzeSelectedYearProvider = AnalyzeSelectedYearProvider._();
+
+/// Selected local-calendar year for the year-in-review report.
+final class AnalyzeSelectedYearProvider
+    extends $NotifierProvider<AnalyzeSelectedYear, int> {
+  /// Selected local-calendar year for the year-in-review report.
+  AnalyzeSelectedYearProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'analyzeSelectedYearProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$analyzeSelectedYearHash();
+
+  @$internal
+  @override
+  AnalyzeSelectedYear create() => AnalyzeSelectedYear();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(int value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<int>(value),
+    );
+  }
+}
+
+String _$analyzeSelectedYearHash() =>
+    r'9ccc5c6c0fc04ad70aa62b025bfbf371feccb562';
+
+/// Selected local-calendar year for the year-in-review report.
+
+abstract class _$AnalyzeSelectedYear extends $Notifier<int> {
   int build();
   @$mustCallSuper
   @override
