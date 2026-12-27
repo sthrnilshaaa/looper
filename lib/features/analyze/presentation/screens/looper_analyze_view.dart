@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/desktop/shell/desktop_empty_state_layout.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'dart:io';
 import 'package:looper_player/core/utils/ui_utils.dart';
@@ -100,12 +101,7 @@ class LooperAnalyzeView extends ConsumerWidget {
                     Expanded(
                       child: snapshot.hasHistory
                           ? _AnalyzeBody(snapshot: snapshot, accent: accent)
-                          : EmptyStateCard(
-                              icon: LucideIcons.barChart3,
-                              title: context.l10n.noListeningHistoryYet,
-                              subtitle: context.l10n.noListeningHistoryYetDesc,
-                              accentColor: accent,
-                            ),
+                          : _emptyState(context, accent),
                     ),
                   ],
                 ),
@@ -115,6 +111,16 @@ class LooperAnalyzeView extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Widget _emptyState(BuildContext context, Color accent) {
+    final card = EmptyStateCard(
+      icon: LucideIcons.barChart3,
+      title: context.l10n.noListeningHistoryYet,
+      subtitle: context.l10n.noListeningHistoryYetDesc,
+      accentColor: accent,
+    );
+    return UiUtils.isDesktop ? DesktopEmptyStateLayout(child: card) : card;
   }
 }
 

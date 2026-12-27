@@ -28,7 +28,6 @@ import 'package:looper_player/core/services/update/apk_update_notifier.dart';
 import 'package:looper_player/ui/widgets/sheets/apk_update_sheet.dart';
 import 'package:looper_player/features/settings/presentation/widgets/lyrics_services_sheet.dart';
 import 'package:looper_player/features/settings/presentation/widgets/settings_widgets.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'package:looper_player/core/theme/app_tokens.dart';
 
@@ -658,7 +657,8 @@ class AboutHeroCard extends ConsumerWidget {
           const SizedBox(width: AppSpacing.s3),
           Text(
             'Looper Player',
-            style: GoogleFonts.pixelifySans(
+            style: TextStyle(
+              fontFamily: AppFonts.activeFontFamily,
               fontSize: 16,
               height: 13 / 16,
               fontWeight: FontWeight.w700,

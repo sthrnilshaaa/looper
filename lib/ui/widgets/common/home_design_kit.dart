@@ -131,7 +131,7 @@ class HomeViewAllPill extends StatelessWidget {
 /// Card and row text in the design: DM Sans at its regular weight, white
 /// titles over grey subtitles, whatever app font is picked.
 TextStyle homeCardTitle({double size = 16}) => AppFonts.familyStyle(
-  AppFonts.dmSans,
+  AppFonts.activeFontFamily,
   weightDelta: 0,
   color: Colors.white,
   fontSize: size,
@@ -139,7 +139,7 @@ TextStyle homeCardTitle({double size = 16}) => AppFonts.familyStyle(
 );
 
 TextStyle homeCardSub({double size = 14}) => AppFonts.familyStyle(
-  AppFonts.dmSans,
+  AppFonts.activeFontFamily,
   weightDelta: 0,
   color: kHomeGrey,
   fontSize: size,
@@ -154,7 +154,7 @@ TextStyle homeDisplay({
   FontWeight? fontWeight,
   double? height,
 }) => AppFonts.familyStyle(
-  AppFonts.stackSansText,
+  AppFonts.activeFontFamily,
   weightDelta: 0,
   color: color,
   fontSize: fontSize,

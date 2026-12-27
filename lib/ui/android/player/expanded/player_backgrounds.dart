@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/widgets/common/player_cover.dart';
 import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
 import 'dart:io';
 import 'dart:ui';
@@ -94,11 +95,7 @@ class ForegroundAlbumArt extends ConsumerWidget {
 
     final staticArt = AspectRatio(
       aspectRatio: 1.0,
-      child: SongArtworkImage(
-        song: song,
-        fit: BoxFit.cover,
-        cacheWidth: (decodeWidth * dpr).toInt(),
-      ),
+      child: PlayerCover(song: song, cacheWidth: (decodeWidth * dpr).toInt()),
     );
 
     final motionSettings = ref.watch(animatedArtworkSettingsProvider);
@@ -205,15 +202,9 @@ class ImmersiveHeroArt extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final double dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
-    final String? art = song.artPath;
     final int cacheWidth = (MediaQuery.sizeOf(context).width * dpr).toInt();
     final Widget staticArt = SizedBox.expand(
-      child: OptimizedImage(
-        imagePath: art != null && !art.startsWith('http') ? art : null,
-        imageUrl: art != null && art.startsWith('http') ? art : null,
-        fit: BoxFit.cover,
-        cacheWidth: cacheWidth,
-      ),
+      child: PlayerCover(song: song, cacheWidth: cacheWidth),
     );
     Widget place(Widget picture) => whole
         ? Align(
@@ -274,6 +265,10 @@ class ImmersiveHeroArt extends ConsumerWidget {
     required double fadeHeight,
     double topShade = 1.0,
   }) {
+    // The art stops short of the mask's edge. Scaled (the jelly) that edge
+    // falls between device pixels, where the mask only half applies: art
+    // reaching it showed as a thin line under the cover.
+    const edge = 2.0;
     return ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (rect) => LinearGradient(
@@ -285,26 +280,29 @@ class ImmersiveHeroArt extends ConsumerWidget {
           rect.height <= 0
               ? 0.0
               : (1 - fadeHeight / rect.height).clamp(0.0, 1.0),
-          1.0,
+          rect.height <= edge ? 1.0 : 1 - edge / rect.height,
         ],
       ).createShader(rect),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          art,
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: const Alignment(0, -0.5),
-                colors: [
-                  Colors.black.withValues(alpha: 0.45 * topShade),
-                  Colors.transparent,
-                ],
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: edge),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            art,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: const Alignment(0, -0.5),
+                  colors: [
+                    Colors.black.withValues(alpha: 0.45 * topShade),
+                    Colors.transparent,
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -334,16 +332,8 @@ class CoverSwipeCarousel extends StatelessWidget {
 
   /// Static art for a neighbour, decoded at the cover's own size so the
   /// handoff to the real cover hits the image cache.
-  static Widget cover(Song s, {required int cacheWidth}) {
-    final art = s.artPath;
-    return OptimizedImage(
-      key: ValueKey(s.path),
-      imagePath: art != null && !art.startsWith('http') ? art : null,
-      imageUrl: art != null && art.startsWith('http') ? art : null,
-      fit: BoxFit.cover,
-      cacheWidth: cacheWidth,
-    );
-  }
+  static Widget cover(Song s, {required int cacheWidth}) =>
+      PlayerCover(key: ValueKey(s.path), song: s, cacheWidth: cacheWidth);
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(

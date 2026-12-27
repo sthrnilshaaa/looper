@@ -21,6 +21,7 @@ import 'connect_profile.dart';
 import 'connect_room.dart';
 import 'connect_link.dart';
 import 'connect_group.dart';
+import 'connect_heartbeat.dart';
 import 'connect_history.dart';
 import 'connect_requests.dart';
 import 'connect_sync_math.dart';
@@ -121,7 +122,11 @@ class ConnectPresence {
 class ConnectRuntime extends ChangeNotifier {
   ConnectRuntime._() {
     pairing.onAuthenticatedMessage = _handleAuthenticatedMessage;
-    pairing.onAuthenticatedSession = _sendInitialAuthenticatedState;
+    pairing.onAuthenticatedSession = (deviceId) {
+      _heartbeat.heard(deviceId);
+      return _sendInitialAuthenticatedState(deviceId);
+    };
+    pairing.onHeard = _heardFrom;
     pairing.onAuthenticatedSessionClosed = _handleAuthenticatedSessionClosed;
     pairing.onTrustedDevicesChanged = () =>
         unawaited(notifyTrustedDevicesChanged());
@@ -155,6 +160,8 @@ class ConnectRuntime extends ChangeNotifier {
     'invite',
     'group',
     'typing',
+    'seen',
+    'alive',
   ];
 
   final DeviceIdentityService identity = DeviceIdentityService.instance;
@@ -238,6 +245,14 @@ class ConnectRuntime extends ChangeNotifier {
   void Function(TrustedDevice device, ConnectDirection? direction)?
   onModeChangedByPeer;
   final ConnectPresence _presence = ConnectPresence();
+
+  final ConnectHeartbeat _heartbeat = ConnectHeartbeat();
+  Timer? _aliveTimer;
+  int _aliveTurn = 0;
+
+  /// Devices whose build says "I'm online" by itself. An older one may be
+  /// quiet for minutes, so its silence means nothing.
+  final Set<String> _alivePeers = {};
   Timer? _goneTimer;
 
   /// Devices whose build has chat and activity; an older one answers a
@@ -245,6 +260,7 @@ class ConnectRuntime extends ChangeNotifier {
   final Set<String> _roomPeers = {};
 
   final Set<String> _typingPeers = {};
+  final Set<String> _seenPeers = {};
 
   /// Everyone in the group, and who is linked to whom.
   late final ConnectGroup group = ConnectGroup(
@@ -407,6 +423,10 @@ class ConnectRuntime extends ChangeNotifier {
       for (final id in _typingPeers)
         if (_isReachable(id)) id,
     },
+    seenPeers: () => {
+      for (final id in _seenPeers)
+        if (_isReachable(id)) id,
+    },
     nameOf: (deviceId, fallback) {
       final profile = profiles.peer(deviceId)?.name.trim() ?? '';
       if (profile.isNotEmpty) return profile;
@@ -431,6 +451,8 @@ class ConnectRuntime extends ChangeNotifier {
     if (features is! List) return;
     if (features.contains('invite')) _invitePeers.add(deviceId);
     if (features.contains('typing')) _typingPeers.add(deviceId);
+    if (features.contains('seen')) _seenPeers.add(deviceId);
+    if (features.contains('alive')) _alivePeers.add(deviceId);
     if (linkedNow && features.contains('group')) group.peerJoined(deviceId);
     if (!features.contains('room')) return;
     if (_roomPeers.add(deviceId) || linkedNow) await room.resendTo(deviceId);
@@ -493,8 +515,12 @@ class ConnectRuntime extends ChangeNotifier {
     return _mesh.hopsFor(deviceId, directPeerIds: direct);
   }
 
+  /// Direct peers that are really there: linked, and not gone silent.
+  Set<String> _directPeerIds() =>
+      _openPeerIds()..removeWhere(_heartbeat.isSilent);
+
   /// Direct peer IDs with an open authenticated socket (deduplicated).
-  Set<String> _directPeerIds() {
+  Set<String> _openPeerIds() {
     final ids = <String>{...pairing.authenticatedDeviceIds};
     for (final entry in _peerSessions.entries) {
       if (entry.value.socket.isOpen) ids.add(entry.key);
@@ -503,8 +529,9 @@ class ConnectRuntime extends ChangeNotifier {
   }
 
   bool _hasDirectConnection(String deviceId) =>
-      _peerSessions[deviceId]?.socket.isOpen == true ||
-      pairing.hasAuthenticatedDevice(deviceId);
+      !_heartbeat.isSilent(deviceId) &&
+      (_peerSessions[deviceId]?.socket.isOpen == true ||
+          pairing.hasAuthenticatedDevice(deviceId));
 
   bool _isReachable(String deviceId) =>
       _hasDirectConnection(deviceId) ||
@@ -595,8 +622,7 @@ class ConnectRuntime extends ChangeNotifier {
 
   /// Whether at least one peer is reachable (direct socket or mesh route).
   bool get hasConnectedPeers =>
-      pairing.hasAuthenticatedPeers ||
-      _peerSessions.values.any((session) => session.socket.isOpen) ||
+      _directPeerIds().isNotEmpty ||
       (meshEnabled &&
           _mesh.activeRoutes(directPeerIds: _directPeerIds()).isNotEmpty);
 
@@ -656,7 +682,6 @@ class ConnectRuntime extends ChangeNotifier {
 
   /// Commands to the device being followed or controlled can arrive.
   bool get isActiveReachable =>
-      _targetSocket?.isOpen == true ||
       (activeDevice != null && _isReachable(activeDevice!.deviceId));
   String? get activeDeviceId => activeDevice?.deviceId;
   String get activeDeviceName {
@@ -719,6 +744,89 @@ class ConnectRuntime extends ChangeNotifier {
     onPlayHere = null;
     onPausedHereChanged = null;
     localTrackFinder = null;
+  }
+
+  void _startHeartbeat() {
+    _aliveTimer?.cancel();
+    _aliveTimer = Timer.periodic(ConnectHeartbeat.tick, (_) => heartbeat());
+  }
+
+  /// Looper is on screen again: say so now, not at the next turn.
+  void cameToFront() {
+    if (isEnabled) _sayAlive(_openPeerIds());
+  }
+
+  void _sayAlive(Iterable<String> ids) {
+    for (final id in ids) {
+      if (!_alivePeers.contains(id)) continue;
+      unawaited(
+        _sendToDirectPeer(id, const {
+          'type': 'alive',
+        }).catchError((Object _) {}),
+      );
+    }
+  }
+
+  /// Says "I'm online" every other turn, and marks who didn't as offline.
+  @visibleForTesting
+  void heartbeat() {
+    final linked = _openPeerIds().where(_alivePeers.contains).toList();
+    final lost = _heartbeat.check(linked);
+    // A silent one is called every turn, so it is back sooner.
+    final all = _aliveTurn++ % 2 == 0;
+    _sayAlive(all ? linked : linked.where(_heartbeat.isSilent));
+    _noteSeen();
+    for (final id in lost) {
+      LoggerHelper.record('Connect: no sign of life, marked offline');
+      // A new link is made in a second, so drop the dead one.
+      pairing.dropDevice(id);
+      final session = _peerSessions[id];
+      if (session != null) {
+        unawaited(_peerDisconnected(session));
+        unawaited(
+          session.socket
+              .close(WebSocketStatus.goingAway, 'No sign of life')
+              .catchError((Object _) {}),
+        );
+      }
+      _handleAuthenticatedSessionClosed(id);
+    }
+  }
+
+  DateTime _seenSavedAt = DateTime(0);
+
+  /// "Last seen" is when a device was last linked, not when it was paired.
+  /// Saved once a minute: the app can be killed without a goodbye.
+  void _noteSeen() {
+    final now = DateTime.now();
+    if (now.difference(_seenSavedAt) < const Duration(minutes: 1)) return;
+    final here = _openPeerIds()..removeWhere(_heartbeat.isSilent);
+    if (here.isEmpty) return;
+    _seenSavedAt = now;
+    for (final target in availableTargets) {
+      if (here.contains(target.device.deviceId)) target.device.lastSeenAt = now;
+    }
+    unawaited(pairing.markSeen(here.toSet(), now));
+  }
+
+  void _heardFrom(String deviceId) {
+    if (_heartbeat.heard(deviceId)) unawaited(_cameBack(deviceId));
+  }
+
+  /// Silent, and now there again over the same link: it missed what was sent
+  /// meanwhile, and so did we.
+  Future<void> _cameBack(String deviceId) async {
+    LoggerHelper.record('Connect: online again');
+    final session = _peerSessions[deviceId];
+    if (session != null && session.socket.isOpen) {
+      final localId = (await identity.load()).deviceId;
+      if (activeDevice?.deviceId == deviceId) lastError = null;
+      _sendInitialStateToSession(session, localId, forceMedia: false);
+      session.socket.add(
+        jsonEncode({'type': 'request_snapshot', 'originDeviceId': localId}),
+      );
+    }
+    await refreshAvailableTargets();
   }
 
   final Set<String> _reaching = {};
@@ -1320,6 +1428,9 @@ class ConnectRuntime extends ChangeNotifier {
       if (value == ConnectDirection.bothWays) key,
   };
 
+  /// The [zoneMembers] that are linked right now.
+  Set<String> get liveZone => zoneMembers.where(_isReachable).toSet();
+
   /// At least one device playing in sync with this one is linked right now.
   bool get hasLiveZone => zoneMembers.any(_isReachable);
 
@@ -1521,6 +1632,35 @@ class ConnectRuntime extends ChangeNotifier {
     }
   }
 
+  /// Dials [device], or lets it dial us when that is its part. Null when
+  /// there is no link, or it came the other way round.
+  Future<_ConnectPeerSession?> _linkOverLan(
+    TrustedDevice device,
+    ConnectPeer peer,
+  ) async {
+    final id = device.deviceId;
+    final localId = (await identity.load()).deviceId;
+    try {
+      if (!_shouldInitiate(localId, id)) {
+        final session = await _waitForPeerSession(
+          id,
+          timeout: const Duration(seconds: 2),
+        );
+        if (session != null) return session;
+      }
+      return await _connectTrustedPeer(device, peer, ignoreBackoff: true);
+    } on TimeoutException catch (error) {
+      // A computer's firewall drops us without a word. It may have linked to
+      // us meanwhile; if not, say what to do instead of "TimeoutException".
+      LoggerHelper.write('Connect: no answer from the device', error);
+      if (_isReachable(id)) return null;
+      throw StateError(
+        '${device.deviceName} did not answer. If it is a computer, allow '
+        'Looper through its firewall.',
+      );
+    }
+  }
+
   /// Makes sure an authenticated route to [target] exists (direct socket, or
   /// via mesh relay when [meshEnabled]).
   Future<void> _ensurePeerConnection(ConnectDeviceTarget target) async {
@@ -1530,18 +1670,7 @@ class ConnectRuntime extends ChangeNotifier {
     if (peer == null || peer.port == 0) {
       throw StateError('${target.device.deviceName} is not available nearby.');
     }
-    final localId = (await identity.load()).deviceId;
-    final session = _shouldInitiate(localId, deviceId)
-        ? await _connectTrustedPeer(target.device, peer, ignoreBackoff: true)
-        : (await _waitForPeerSession(
-                deviceId,
-                timeout: const Duration(seconds: 2),
-              ) ??
-              await _connectTrustedPeer(
-                target.device,
-                peer,
-                ignoreBackoff: true,
-              ));
+    final session = await _linkOverLan(target.device, peer);
     if ((session == null || !session.socket.isOpen) &&
         !_isReachable(deviceId)) {
       throw StateError('Could not reach ${target.device.deviceName}.');
@@ -1708,6 +1837,7 @@ class ConnectRuntime extends ChangeNotifier {
       );
       _startPeerDiscovery();
       if (meshEnabled) _startMeshGossip();
+      _startHeartbeat();
       lastError = null;
       unawaited(refreshAvailableTargets());
       notifyListeners();
@@ -1721,6 +1851,10 @@ class ConnectRuntime extends ChangeNotifier {
     _connectionEpoch++;
     _peerDiscoveryTimer?.cancel();
     _peerDiscoveryTimer = null;
+    _aliveTimer?.cancel();
+    _aliveTimer = null;
+    _heartbeat.clear();
+    _alivePeers.clear();
     _stopMeshGossip();
     await _peerEventsSubscription?.cancel();
     _peerEventsSubscription = null;
@@ -1741,6 +1875,7 @@ class ConnectRuntime extends ChangeNotifier {
     _goneTimer?.cancel();
     _roomPeers.clear();
     _typingPeers.clear();
+    _seenPeers.clear();
     _invitePeers.clear();
     requests.clear();
     group.clear();
@@ -1749,7 +1884,8 @@ class ConnectRuntime extends ChangeNotifier {
   }
 
   Future<void> restoreIfEnabled() async {
-    if (await LocalJsonStore.read(_enabledKey) != true) return;
+    // On unless the user switched it off (nothing stored yet means on).
+    if (await LocalJsonStore.read(_enabledKey) == false) return;
     try {
       // Runs on its own after launch, so never prompt here. The saved choice
       // stays, and Connect comes back once access is allowed.
@@ -2018,7 +2154,7 @@ class ConnectRuntime extends ChangeNotifier {
         _latestPeers[peer.deviceId] = peer;
         final device = trustedById[peer.deviceId];
         if (device == null ||
-            !_shouldInitiate(localId, peer.deviceId) ||
+            !shouldDial(localId, peer.deviceId) ||
             pairing.hasAuthenticatedDevice(peer.deviceId)) {
           continue;
         }
@@ -2038,8 +2174,15 @@ class ConnectRuntime extends ChangeNotifier {
     }
   }
 
-  bool _shouldInitiate(String localDeviceId, String peerDeviceId) =>
+  static bool _shouldInitiate(String localDeviceId, String peerDeviceId) =>
       localDeviceId.compareTo(peerDeviceId) < 0;
+
+  /// After a scan, which gave the other device seconds to link to us. A
+  /// computer then dials whatever the order: its firewall may drop the other
+  /// device, and waiting for it meant never being linked at all.
+  @visibleForTesting
+  static bool shouldDial(String localId, String peerId, {bool? onComputer}) =>
+      (onComputer ?? !Platform.isAndroid) || _shouldInitiate(localId, peerId);
 
   Future<_ConnectPeerSession?> _connectTrustedPeer(
     TrustedDevice device,
@@ -2088,12 +2231,14 @@ class ConnectRuntime extends ChangeNotifier {
       socket: socket,
     );
     _peerSessions[device.deviceId] = session;
+    _heartbeat.heard(device.deviceId);
     if (activeDevice?.deviceId == device.deviceId) {
       _targetSocket = socket;
       lastError = null;
     }
     session.subscription = socket.messages.listen(
       (message) {
+        _heardFrom(device.deviceId);
         session.messageTail = session.messageTail
             .then((_) => _handlePeerMessage(session, message))
             .catchError((Object error, StackTrace stack) {
@@ -2460,6 +2605,7 @@ class ConnectRuntime extends ChangeNotifier {
     _ConnectPeerSession? session,
   }) async {
     final type = message['type'];
+    if (type == 'alive') return; // Heard when it arrived.
     final localId = (await identity.load()).deviceId;
     final rawOrigin = message['originDeviceId'];
     final originDeviceId = rawOrigin is String && rawOrigin.isNotEmpty
@@ -2972,7 +3118,7 @@ class ConnectRuntime extends ChangeNotifier {
       _latestPeers[peer.deviceId] = peer;
       final device = trustedById[peer.deviceId];
       if (device != null &&
-          _shouldInitiate(localId, peer.deviceId) &&
+          shouldDial(localId, peer.deviceId) &&
           !pairing.hasAuthenticatedDevice(peer.deviceId)) {
         unawaited(
           _connectTrustedPeer(device, peer).catchError((Object error) {
@@ -3118,21 +3264,7 @@ class ConnectRuntime extends ChangeNotifier {
       final localId = (await identity.load()).deviceId;
       Future<_ConnectPeerSession?> overLan() async {
         if (lanPeer == null) return null;
-        return _shouldInitiate(localId, targetId)
-            ? await _connectTrustedPeer(
-                target.device,
-                lanPeer,
-                ignoreBackoff: true,
-              )
-            : (await _waitForPeerSession(
-                    targetId,
-                    timeout: const Duration(seconds: 2),
-                  ) ??
-                  await _connectTrustedPeer(
-                    target.device,
-                    lanPeer,
-                    ignoreBackoff: true,
-                  ));
+        return _linkOverLan(target.device, lanPeer);
       }
 
       final session =
@@ -3186,7 +3318,7 @@ class ConnectRuntime extends ChangeNotifier {
     if (active == null) {
       throw StateError('The selected Looper Connect device is disconnected.');
     }
-    if (_targetSocket?.isOpen != true && !_isReachable(active.deviceId)) {
+    if (!_isReachable(active.deviceId)) {
       lastError =
           'The selected Looper Connect device is offline; reconnecting.';
       notifyListeners();

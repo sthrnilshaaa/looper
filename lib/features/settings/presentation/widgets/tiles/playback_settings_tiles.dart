@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/core/motion/app_routes.dart';
+import 'package:looper_player/ui/android/shell/music_bar/fluid_player_motion.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
@@ -503,6 +504,28 @@ TextStyle _tileTitleStyle() =>
 
 TextStyle _tileSubtitleStyle() =>
     AppFonts.settingsStyle(color: Colors.white54, fontSize: 12);
+
+class PlayerSlideUpTile extends StatelessWidget {
+  const PlayerSlideUpTile({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return ValueListenableBuilder<bool>(
+      valueListenable: playerSlideUp,
+      builder: (context, on, _) => SettingsSwitchTile(
+        secondary: const Icon(LucideIcons.arrowUp),
+        title: Text(l10n.playerSlideUp, style: _tileTitleStyle()),
+        subtitle: settingsDesc(
+          context,
+          Text(l10n.playerSlideUpDesc, style: _tileSubtitleStyle()),
+        ),
+        value: on,
+        onChanged: setPlayerSlideUp,
+      ),
+    );
+  }
+}
 
 class JellyPlayerTile extends StatelessWidget {
   const JellyPlayerTile({super.key});

@@ -1,3 +1,4 @@
+import 'package:looper_player/core/theme/app_fonts.dart';
 import 'dart:ui' as ui;
 
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
@@ -331,8 +332,8 @@ class _ProgressBarStyleSheetState extends ConsumerState<_ProgressBarStyleSheet>
                             l10n.progressBarStyle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: 'Space Grotesk',
+                            style: TextStyle(
+                              fontFamily: AppFonts.activeFontFamily,
                               fontWeight: FontWeight.w700,
                               fontSize: 17,
                               letterSpacing: -0.32,
@@ -346,7 +347,7 @@ class _ProgressBarStyleSheetState extends ConsumerState<_ProgressBarStyleSheet>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'DM Sans',
+                              fontFamily: AppFonts.activeFontFamily,
                               fontWeight: FontWeight.w500,
                               fontSize: 12.5,
                               color: Colors.white.withValues(alpha: 0.45),
@@ -772,7 +773,7 @@ class _ProgressBarStyleSheetState extends ConsumerState<_ProgressBarStyleSheet>
                                       ? l10n.progressSourceStreamed
                                       : l10n.progressSourceSaved),
                             style: TextStyle(
-                              fontFamily: 'DM Sans',
+                              fontFamily: AppFonts.activeFontFamily,
                               fontWeight: FontWeight.w600,
                               fontSize: 11.5,
                               color: Colors.white.withValues(alpha: 0.78),
@@ -789,7 +790,7 @@ class _ProgressBarStyleSheetState extends ConsumerState<_ProgressBarStyleSheet>
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'DM Sans',
+                          fontFamily: AppFonts.activeFontFamily,
                           fontSize: 11,
                           color: Colors.white.withValues(alpha: 0.48),
                         ),
@@ -822,7 +823,7 @@ class _SectionTag extends StatelessWidget {
     child: Text(
       text.toUpperCase(),
       style: TextStyle(
-        fontFamily: 'DM Sans',
+        fontFamily: AppFonts.activeFontFamily,
         fontWeight: FontWeight.w700,
         fontSize: 10.5,
         letterSpacing: 0.9,
@@ -886,7 +887,7 @@ class _QuickPill extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontFamily: 'DM Sans',
+                  fontFamily: AppFonts.activeFontFamily,
                   fontWeight: FontWeight.w700,
                   fontSize: 12,
                   color: fg,
@@ -946,7 +947,7 @@ class _TuneTabs extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: 'DM Sans',
+                      fontFamily: AppFonts.activeFontFamily,
                       fontWeight: FontWeight.w600,
                       fontSize: 11.5,
                       color: t == selected ? Colors.black : Colors.white60,
@@ -1025,7 +1026,7 @@ class _LivingBarRow extends StatelessWidget {
                   Text(
                     title,
                     style: TextStyle(
-                      fontFamily: 'Stack Sans Text',
+                      fontFamily: AppFonts.activeFontFamily,
                       fontWeight: FontWeight.w600,
                       fontSize: 13.5,
                       letterSpacing: -0.25,
@@ -1039,7 +1040,7 @@ class _LivingBarRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: 'DM Sans',
+                        fontFamily: AppFonts.activeFontFamily,
                         fontWeight: FontWeight.w400,
                         fontSize: 11.5,
                         color: Colors.white.withValues(alpha: 0.56),
@@ -1051,7 +1052,7 @@ class _LivingBarRow extends StatelessWidget {
                     Text(
                       activeLabel,
                       style: TextStyle(
-                        fontFamily: 'DM Sans',
+                        fontFamily: AppFonts.activeFontFamily,
                         fontWeight: FontWeight.w700,
                         fontSize: 10.5,
                         color: accent,
@@ -1293,7 +1294,7 @@ class _QuickPillPair extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontFamily: 'DM Sans',
+              fontFamily: AppFonts.activeFontFamily,
               fontWeight: FontWeight.w600,
               fontSize: 11.5,
               color: active ? Colors.black : Colors.white60,

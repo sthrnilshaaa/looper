@@ -757,6 +757,12 @@ class LibraryScanner {
   /// for a song whose first attempt reported `'transient': true` in its
   /// result - i.e. a tag or embedded-picture read timed out, which is not
   /// the same as the file having nothing to read - and uses longer timeouts.
+  /// Read embedded tags and artwork without scanning the cache as a folder.
+  Future<Song?> readCachedSong(File file) async {
+    final data = await _extractMetadata(file);
+    return data?['song'] as Song?;
+  }
+
   Future<Map<String, dynamic>?> _extractMetadata(
     File file, {
     Map<String, dynamic>? mediaStoreData,

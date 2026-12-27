@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'rubber_band.dart';
+import 'smooth_wheel_scroll.dart';
 
 /// The app's one scroll feel on Android: past either end of a list, content
 /// follows the finger through [rubberBand] (the same curve as the Fluid
@@ -143,7 +144,14 @@ class LooperScrollBehavior extends MaterialScrollBehavior {
     Widget child,
     ScrollableDetails details,
   ) {
-    if (getPlatform(context) == TargetPlatform.android) return child;
-    return super.buildOverscrollIndicator(context, child, details);
+    final platform = getPlatform(context);
+    if (platform == TargetPlatform.android) return child;
+    final indicator = super.buildOverscrollIndicator(context, child, details);
+    if (platform == TargetPlatform.iOS) return indicator;
+    return SmoothWheelScroll(
+      controller: details.controller,
+      axisDirection: details.direction,
+      child: indicator,
+    );
   }
 }

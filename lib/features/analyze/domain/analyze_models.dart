@@ -250,34 +250,60 @@ class AnalyzeSnapshot {
         trackedPlays[e.songPath] = (trackedPlays[e.songPath] ?? 0) + 1;
       }
     }
-    final scores = <String, double>{
-      for (final s in songs)
-        if (s.playCount > 0 || s.totalListenedMs > 0)
-          s.path: listenScore(s, trackedPlays: trackedPlays[s.path] ?? 0),
-    };
+    // One row per path: a cached online song comes in with the library list
+    // and again with the played online songs, and counted twice.
+    final rows = {for (final s in songs) s.path: s}.values.toList();
+
+    // Then one entry per track: the file, its download and the online song
+    // are separate rows but one song to the listener.
+    final groups = _sameTracks([
+      for (final s in rows)
+        if (s.playCount > 0 || s.totalListenedMs > 0) s,
+    ]);
+    final plays = <String, int>{};
+    final listened = <String, int>{};
+    final scores = <String, double>{};
+    final lastPlayed = <String, DateTime>{};
+    final playedSongs = <Song>[];
+    for (final group in groups) {
+      // The one shown and played: the most played.
+      group.sort((a, b) => b.playCount.compareTo(a.playCount));
+      final path = group.first.path;
+      playedSongs.add(group.first);
+      for (final s in group) {
+        plays[path] = (plays[path] ?? 0) + s.playCount;
+        listened[path] = (listened[path] ?? 0) + s.totalListenedMs;
+        scores[path] =
+            (scores[path] ?? 0) +
+            listenScore(s, trackedPlays: trackedPlays[s.path] ?? 0);
+        final at = s.lastPlayed;
+        if (at != null && at.isAfter(lastPlayed[path] ?? DateTime(0))) {
+          lastPlayed[path] = at;
+        }
+      }
+    }
     double scoreOf(Song s) => scores[s.path] ?? 0;
+    int playsOf(Song s) => plays[s.path] ?? 0;
 
     // Ranked by how much each song was actually listened to, not by how often
     // it was started: ten 5-second skips must not outrank three full listens.
     // Ties fall back to raw plays, then to the more recently played song.
-    final playedSongs =
-        songs.where((s) => s.playCount > 0 || s.totalListenedMs > 0).toList()
-          ..sort((a, b) {
-            final byScore = scoreOf(b).compareTo(scoreOf(a));
-            if (byScore != 0) return byScore;
-            final byPlays = b.playCount.compareTo(a.playCount);
-            if (byPlays != 0) return byPlays;
-            final aLast = a.lastPlayed ?? DateTime(0);
-            final bLast = b.lastPlayed ?? DateTime(0);
-            return bLast.compareTo(aLast);
-          });
+    playedSongs.sort((a, b) {
+      final byScore = scoreOf(b).compareTo(scoreOf(a));
+      if (byScore != 0) return byScore;
+      final byPlays = playsOf(b).compareTo(playsOf(a));
+      if (byPlays != 0) return byPlays;
+      return (lastPlayed[b.path] ?? DateTime(0)).compareTo(
+        lastPlayed[a.path] ?? DateTime(0),
+      );
+    });
 
-    final totalPlays = songs.fold<int>(0, (sum, s) => sum + s.playCount);
+    final totalPlays = rows.fold<int>(0, (sum, s) => sum + s.playCount);
     // Real, tracked listening time - a sum of Song.totalListenedMs, which is
     // topped up from actual mpv playback (see PlaybackNotifier's listen-
     // segment tracking), never assumed from playCount * duration. A song
     // played for 2 seconds then skipped only ever contributes ~2000ms here.
-    final totalListenedMs = songs.fold<int>(
+    final totalListenedMs = rows.fold<int>(
       0,
       (sum, s) => sum + s.totalListenedMs,
     );
@@ -288,8 +314,8 @@ class AnalyzeSnapshot {
         SongStat(
           rank: i + 1,
           song: playedSongs[i],
-          playCount: playedSongs[i].playCount,
-          listenedMs: playedSongs[i].totalListenedMs,
+          playCount: playsOf(playedSongs[i]),
+          listenedMs: listened[playedSongs[i].path] ?? 0,
           score: scoreOf(playedSongs[i]),
           share: topScore == 0 ? 0 : scoreOf(playedSongs[i]) / topScore,
         ),
@@ -299,7 +325,8 @@ class AnalyzeSnapshot {
     final topArtists = _rankBy<ArtistStat>(
       playedSongs,
       scoreOf: scoreOf,
-      keyOf: (s) => s.artist ?? 'Unknown Artist',
+      playsOf: playsOf,
+      keyOf: (s) => artistOf(s.artist, artistImages),
       cap: 8,
       build: (name, plays, count, share, rank, sample) => ArtistStat(
         rank: rank,
@@ -315,7 +342,8 @@ class AnalyzeSnapshot {
     final topAlbums = _rankBy<AlbumStat>(
       playedSongs,
       scoreOf: scoreOf,
-      keyOf: (s) => s.album ?? 'Unknown Album',
+      playsOf: playsOf,
+      keyOf: (s) => _named(s.album),
       cap: 8,
       build: (name, plays, count, share, rank, sample) => AlbumStat(
         rank: rank,
@@ -328,7 +356,12 @@ class AnalyzeSnapshot {
       ),
     );
 
-    final topGenres = _computeGenres(playedSongs, scoreOf, unknownLabel);
+    final topGenres = _computeGenres(
+      playedSongs,
+      scoreOf,
+      playsOf,
+      unknownLabel,
+    );
 
     final dailyCounts = _computeDailyCounts(events, now: now);
     final activityGrid = _computeActivityGrid(events);
@@ -376,6 +409,75 @@ class AnalyzeSnapshot {
         (untrackedPlays > 0 ? untrackedPlays * _untrackedPlayCredit : 0);
   }
 
+  static String? _named(String? value) {
+    final name = value?.trim() ?? '';
+    const blank = {
+      '',
+      '<unknown>',
+      'unknown',
+      'unknown artist',
+      'unknown album',
+    };
+    return blank.contains(name.toLowerCase()) ? null : name;
+  }
+
+  static final _guests = RegExp(
+    r'\s*[,;]\s*|\s+(?:feat\.?|ft\.?|featuring)\s+',
+    caseSensitive: false,
+  );
+
+  /// The main artist of a tag, so "A, B" doesn't rank beside "A". A name the
+  /// library knows stays whole ("Tyler, The Creator"), and so does "&".
+  static String? _primaryArtist(String? tag, Map<String, Artist> known) {
+    final name = _named(tag);
+    if (name == null || known.containsKey(name)) return name;
+    return _named(name.split(_guests).first);
+  }
+
+  /// The entry [tag]'s songs are ranked under in Top Artists.
+  static String artistOf(String? tag, Map<String, Artist> known) =>
+      _primaryArtist(tag, known) ?? 'Unknown Artist';
+
+  // "(From "Film")", "[Official Video]": the same recording under another name.
+  static final _titleNoise = RegExp(
+    r'[(\[][^)\]]*\b(?:from|feat|ft|official|video|audio|lyrics?)\b[^)\]]*[)\]]',
+    caseSensitive: false,
+  );
+  static final _notWord = RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true);
+
+  static String _plain(String text) =>
+      text.toLowerCase().replaceAll(_notWord, '');
+
+  /// [songs] grouped by track: same title and main artist, and lengths within
+  /// 10 s when both are known. Other takes (Remix, Live) keep their own title
+  /// and so their own entry. A song with no artist is never merged.
+  static List<List<Song>> _sameTracks(List<Song> songs) {
+    final byName = <String, List<List<Song>>>{};
+    final groups = <List<Song>>[];
+    for (final song in songs) {
+      final artist = _primaryArtist(song.artist, const {});
+      final title = _plain(song.title.replaceAll(_titleNoise, ''));
+      if (artist == null || title.isEmpty) {
+        groups.add([song]);
+        continue;
+      }
+      final same = byName.putIfAbsent('$title|${_plain(artist)}', () => []);
+      final length = song.duration ?? 0;
+      final group = same.where((g) {
+        final other = g.first.duration ?? 0;
+        return length == 0 || other == 0 || (length - other).abs() <= 10000;
+      }).firstOrNull;
+      if (group != null) {
+        group.add(song);
+      } else {
+        final created = [song];
+        same.add(created);
+        groups.add(created);
+      }
+    }
+    return groups;
+  }
+
   /// Groups [songs] by a string key, sums their play counts and listen
   /// scores, sorts by score descending, and hands each group (plus a
   /// representative "sample" song for art/metadata) to [build]. Shared by the
@@ -383,7 +485,9 @@ class AnalyzeSnapshot {
   static List<T> _rankBy<T>(
     List<Song> songs, {
     required double Function(Song) scoreOf,
-    required String Function(Song) keyOf,
+    required int Function(Song) playsOf,
+    // Null leaves the song out: "unknown" isn't an artist or an album.
+    required String? Function(Song) keyOf,
     required int cap,
     required T Function(
       String name,
@@ -399,9 +503,14 @@ class AnalyzeSnapshot {
     final scores = <String, double>{};
     final counts = <String, int>{};
     final samples = <String, Song>{};
+    final names = <String, String>{};
     for (final song in songs) {
-      final key = keyOf(song);
-      plays[key] = (plays[key] ?? 0) + song.playCount;
+      final name = keyOf(song);
+      if (name == null) continue;
+      // "Arijit Singh" and "arijit singh" are one entry.
+      final key = name.toLowerCase();
+      names.putIfAbsent(key, () => name);
+      plays[key] = (plays[key] ?? 0) + playsOf(song);
       scores[key] = (scores[key] ?? 0) + scoreOf(song);
       counts[key] = (counts[key] ?? 0) + 1;
       // Prefer a sample that has artwork, for a nicer thumbnail.
@@ -418,7 +527,7 @@ class AnalyzeSnapshot {
     return [
       for (var i = 0; i < keys.length && i < cap; i++)
         build(
-          keys[i],
+          names[keys[i]]!,
           plays[keys[i]]!,
           counts[keys[i]]!,
           topScore == 0 ? 0 : scores[keys[i]]! / topScore,
@@ -442,6 +551,7 @@ class AnalyzeSnapshot {
   static List<GenreStat> _computeGenres(
     List<Song> songs,
     double Function(Song) scoreOf,
+    int Function(Song) playsOf,
     String unknownLabel,
   ) {
     final plays = <String, int>{};
@@ -451,7 +561,7 @@ class AnalyzeSnapshot {
       final key = (song.genre == null || song.genre!.trim().isEmpty)
           ? unknownLabel
           : song.genre!;
-      plays[key] = (plays[key] ?? 0) + song.playCount;
+      plays[key] = (plays[key] ?? 0) + playsOf(song);
       scores[key] = (scores[key] ?? 0) + scoreOf(song);
       counts[key] = (counts[key] ?? 0) + 1;
     }

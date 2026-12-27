@@ -1,3 +1,4 @@
+import 'package:looper_player/core/theme/app_fonts.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide RepeatMode;
@@ -13,6 +14,7 @@ import 'package:looper_player/features/settings/presentation/providers/settings_
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/features/settings/domain/progress_bar_style.dart';
 import 'package:looper_player/ui/widgets/player/seek/song_pulse.dart';
+import 'package:looper_player/ui/widgets/player/seek_buffering.dart';
 import 'package:looper_player/ui/widgets/player/styled_seek_track.dart';
 
 /// Overridden by the style picker's preview cards so [PlayerControlIcon]
@@ -507,7 +509,7 @@ mixin _M3Scrubbing<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 }
 
 TextStyle _m3TimeStyle(double s, {bool spaceGrotesk = false}) => TextStyle(
-  fontFamily: spaceGrotesk ? 'Space Grotesk' : 'DM Sans',
+  fontFamily: AppFonts.activeFontFamily,
   fontSize: 12.5 * s,
   fontWeight: spaceGrotesk ? FontWeight.w500 : FontWeight.w600,
   color: Colors.white.withValues(alpha: 0.62),
@@ -554,7 +556,9 @@ class _M3WavySeekRowState extends ConsumerState<M3WavySeekRow>
   @override
   Widget build(BuildContext context) {
     final s = widget.scale;
-    final isPlaying = ref.watch(playbackProvider.select((p) => p.isPlayingHere));
+    final isPlaying = ref.watch(
+      playbackProvider.select((p) => p.isPlayingHere),
+    );
     final position = ref.watch(playbackProvider.select((p) => p.position));
     final duration = ref.watch(playbackProvider.select((p) => p.duration));
     final reduced = Motion.reducedOf(context);
@@ -601,47 +605,51 @@ class _M3WavySeekRowState extends ConsumerState<M3WavySeekRow>
           )
         else
           SizedBox(
-          height: 28 * s,
-          child: LayoutBuilder(
-            builder: (context, box) {
-              double at(Offset p) => (p.dx / box.maxWidth).clamp(0.0, 1.0);
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (d) => tapSeek(at(d.localPosition)),
-                onHorizontalDragStart: (d) => scrubStart(at(d.localPosition)),
-                onHorizontalDragUpdate: (d) => scrubUpdate(at(d.localPosition)),
-                onHorizontalDragEnd: (_) => scrubEnd(),
-                onHorizontalDragCancel: scrubEnd,
-                child: RepaintBoundary(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(
-                      end: (isPlaying && !reduced) ? 4.0 * s : 0.6 * s,
-                    ),
-                    duration: AppDurations.medium1,
-                    curve: AppCurves.standard,
-                    builder: (_, amp, _) => BeatBuilder(
-                      enabled: pbStyle.wave,
-                      builder: (_, beat) => AnimatedBuilder(
-                      animation: _wave,
-                      builder: (_, _) => CustomPaint(
-                        size: Size(box.maxWidth, 28 * s),
-                        painter: _M3WavyPainter(
-                          fraction: f,
-                          phase: _wave.value * math.pi * 2,
-                          amplitude: amp * (1 + 0.5 * beat),
-                          activeColor: widget.activeColor,
-                          scale: s,
-                          showEndDot: widget.showEndDot,
+            height: 28 * s,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                double at(Offset p) => (p.dx / box.maxWidth).clamp(0.0, 1.0);
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (d) => tapSeek(at(d.localPosition)),
+                  onHorizontalDragStart: (d) => scrubStart(at(d.localPosition)),
+                  onHorizontalDragUpdate: (d) =>
+                      scrubUpdate(at(d.localPosition)),
+                  onHorizontalDragEnd: (_) => scrubEnd(),
+                  onHorizontalDragCancel: scrubEnd,
+                  child: RepaintBoundary(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(
+                        end: (isPlaying && !reduced) ? 4.0 * s : 0.6 * s,
+                      ),
+                      duration: AppDurations.medium1,
+                      curve: AppCurves.standard,
+                      builder: (_, amp, _) => BeatBuilder(
+                        enabled: pbStyle.wave,
+                        builder: (_, beat) => AnimatedBuilder(
+                          animation: _wave,
+                          builder: (_, _) => SeekBuffering(
+                            builder: (effect) => CustomPaint(
+                              size: Size(box.maxWidth, 28 * s),
+                              painter: _M3WavyPainter(
+                                buffering: effect,
+                                fraction: f,
+                                phase: _wave.value * math.pi * 2,
+                                amplitude: amp * (1 + 0.5 * beat),
+                                activeColor: widget.activeColor,
+                                scale: s,
+                                showEndDot: widget.showEndDot,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
         SizedBox(height: 4 * s),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -668,14 +676,16 @@ class _M3WavyPainter extends CustomPainter {
   final Color activeColor;
   final double scale;
   final bool showEndDot;
-  const _M3WavyPainter({
+  final SeekBufferingEffect? buffering;
+  _M3WavyPainter({
+    this.buffering,
     required this.fraction,
     required this.phase,
     required this.amplitude,
     required this.activeColor,
     required this.scale,
     required this.showEndDot,
-  });
+  }) : super(repaint: buffering?.repaint);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -685,6 +695,31 @@ class _M3WavyPainter extends CustomPainter {
       6 * scale,
       size.width - 6 * scale,
     );
+    if (buffering case final effect?) {
+      effect.paintLinear(
+        canvas,
+        Offset.zero & size,
+        () => _paintTrack(canvas, size, thumbX, strokeW),
+      );
+    } else {
+      _paintTrack(canvas, size, thumbX, strokeW);
+    }
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(thumbX, cy),
+          width: 5 * scale,
+          height: 24 * scale,
+        ),
+        Radius.circular(2.5 * scale),
+      ),
+      Paint()..color = Colors.white,
+    );
+  }
+
+  void _paintTrack(Canvas canvas, Size size, double thumbX, double strokeW) {
+    final cy = size.height / 2;
     final gap = 8 * scale;
     final paint = Paint()
       ..strokeWidth = strokeW
@@ -727,25 +762,11 @@ class _M3WavyPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round;
       canvas.drawPath(path, paint);
     }
-
-    paint
-      ..color = Colors.white
-      ..style = PaintingStyle.fill;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(thumbX, cy),
-          width: 5 * scale,
-          height: 24 * scale,
-        ),
-        Radius.circular(2.5 * scale),
-      ),
-      paint,
-    );
   }
 
   @override
   bool shouldRepaint(_M3WavyPainter old) =>
+      old.buffering != buffering ||
       old.fraction != fraction ||
       old.phase != phase ||
       old.amplitude != amplitude ||
@@ -799,113 +820,134 @@ class _M3GappedSeekRowState extends ConsumerState<M3GappedSeekRow>
     final pbStyle = ref.watch(
       settingsProvider.select(ProgressBarStyle.fromSettings),
     );
-    final Widget track = pbStyle.hasCustomDesign ? StyledSeekTrack(
-      design: pbStyle.design,
-      fraction: f,
-      isPlaying: ref.watch(playbackProvider.select((p) => p.isPlayingHere)),
-      activeColor: widget.activeColor,
-      inactiveOpacity: pbStyle.inactiveOpacity,
-      height: widget.thumbHeight * s,
-      scale: s,
-      onTapSeek: tapSeek,
-      onScrubStart: scrubStart,
-      onScrubUpdate: scrubUpdate,
-      onScrubEnd: scrubEnd,
-    ) : SizedBox(
-      height: widget.thumbHeight * s,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          double at(Offset p) => (p.dx / box.maxWidth).clamp(0.0, 1.0);
-          final thumbX = (box.maxWidth * f).clamp(4 * s, box.maxWidth - 4 * s);
-          final gap = (widget.inlineTimes ? 5 : 6) * s;
-          final bh = widget.barHeight * s;
-          final outerR = bh / 2;
-          final innerR = (widget.inlineTimes ? 2 : 3) * s;
-          final activeW = math.max(0.0, thumbX - gap);
-          final inactiveLeft = thumbX + gap;
-          final inactiveW = math.max(0.0, box.maxWidth - inactiveLeft);
-
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (d) => tapSeek(at(d.localPosition)),
-            onHorizontalDragStart: (d) => scrubStart(at(d.localPosition)),
-            onHorizontalDragUpdate: (d) => scrubUpdate(at(d.localPosition)),
-            onHorizontalDragEnd: (_) => scrubEnd(),
-            onHorizontalDragCancel: scrubEnd,
-            child: BeatBuilder(
-              enabled: pbStyle.wave,
-              builder: (context, beat) => Transform.scale(
-                scaleY: 1 + 0.25 * beat,
-                child: Stack(
-              alignment: Alignment.centerLeft,
-              children: [
-                if (activeW > 0)
-                  Positioned(
-                    left: 0,
-                    width: activeW,
-                    height: bh,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: widget.activeColor,
-                        borderRadius: BorderRadius.horizontal(
-                          left: Radius.circular(outerR),
-                          right: Radius.circular(innerR),
-                        ),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  left: thumbX - 2.5 * s,
-                  width: (widget.inlineTimes ? 4 : 5) * s,
-                  height: widget.thumbHeight * s,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(3 * s),
-                    ),
-                  ),
-                ),
-                if (inactiveW > 0)
-                  Positioned(
-                    left: inactiveLeft,
-                    width: inactiveW,
-                    height: bh,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.horizontal(
-                          left: Radius.circular(innerR),
-                          right: Radius.circular(outerR),
-                        ),
-                      ),
-                      child: widget.showStopDot
-                          ? Align(
-                              alignment: Alignment.centerRight,
-                              child: Padding(
-                                padding: EdgeInsets.only(
-                                  right: AppSpacing.s6 * s,
-                                ),
-                                child: Container(
-                                  width: 6 * s,
-                                  height: 6 * s,
-                                  decoration: BoxDecoration(
-                                    color: widget.activeColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                              ),
-                            )
-                          : null,
-                    ),
-                  ),
-              ],
+    final Widget track = pbStyle.hasCustomDesign
+        ? StyledSeekTrack(
+            design: pbStyle.design,
+            fraction: f,
+            isPlaying: ref.watch(
+              playbackProvider.select((p) => p.isPlayingHere),
             ),
-              ),
+            activeColor: widget.activeColor,
+            inactiveOpacity: pbStyle.inactiveOpacity,
+            height: widget.thumbHeight * s,
+            scale: s,
+            style: pbStyle,
+            onTapSeek: tapSeek,
+            onScrubStart: scrubStart,
+            onScrubUpdate: scrubUpdate,
+            onScrubEnd: scrubEnd,
+          )
+        : SizedBox(
+            height: widget.thumbHeight * s,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                double at(Offset p) => (p.dx / box.maxWidth).clamp(0.0, 1.0);
+                final thumbX = (box.maxWidth * f).clamp(
+                  4 * s,
+                  box.maxWidth - 4 * s,
+                );
+                final gap = (widget.inlineTimes ? 5 : 6) * s;
+                final bh = widget.barHeight * s;
+                final outerR = bh / 2;
+                final innerR = (widget.inlineTimes ? 2 : 3) * s;
+                final activeW = math.max(0.0, thumbX - gap);
+                final inactiveLeft = thumbX + gap;
+                final inactiveW = math.max(0.0, box.maxWidth - inactiveLeft);
+
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (d) => tapSeek(at(d.localPosition)),
+                  onHorizontalDragStart: (d) => scrubStart(at(d.localPosition)),
+                  onHorizontalDragUpdate: (d) =>
+                      scrubUpdate(at(d.localPosition)),
+                  onHorizontalDragEnd: (_) => scrubEnd(),
+                  onHorizontalDragCancel: scrubEnd,
+                  child: BeatBuilder(
+                    enabled: pbStyle.wave,
+                    builder: (context, beat) => Transform.scale(
+                      scaleY: 1 + 0.25 * beat,
+                      child: Stack(
+                        alignment: Alignment.centerLeft,
+                        children: [
+                          Positioned.fill(
+                            child: SeekBuffering.mask(
+                              child: Stack(
+                                alignment: Alignment.centerLeft,
+                                children: [
+                                  if (activeW > 0)
+                                    Positioned(
+                                      left: 0,
+                                      width: activeW,
+                                      height: bh,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: widget.activeColor,
+                                          borderRadius: BorderRadius.horizontal(
+                                            left: Radius.circular(outerR),
+                                            right: Radius.circular(innerR),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (inactiveW > 0)
+                                    Positioned(
+                                      left: inactiveLeft,
+                                      width: inactiveW,
+                                      height: bh,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.16,
+                                          ),
+                                          borderRadius: BorderRadius.horizontal(
+                                            left: Radius.circular(innerR),
+                                            right: Radius.circular(outerR),
+                                          ),
+                                        ),
+                                        child: widget.showStopDot
+                                            ? Align(
+                                                alignment:
+                                                    Alignment.centerRight,
+                                                child: Padding(
+                                                  padding: EdgeInsets.only(
+                                                    right: AppSpacing.s6 * s,
+                                                  ),
+                                                  child: Container(
+                                                    width: 6 * s,
+                                                    height: 6 * s,
+                                                    decoration: BoxDecoration(
+                                                      color: widget.activeColor,
+                                                      shape: BoxShape.circle,
+                                                    ),
+                                                  ),
+                                                ),
+                                              )
+                                            : null,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: thumbX - 2.5 * s,
+                            width: (widget.inlineTimes ? 4 : 5) * s,
+                            height: widget.thumbHeight * s,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(3 * s),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           );
-        },
-      ),
-    );
 
     if (widget.inlineTimes) {
       return Row(
@@ -1169,7 +1211,7 @@ class _ExpressiveSplitPlayPillState extends State<ExpressiveSplitPlayPill> {
               label,
               key: ValueKey(widget.playing),
               style: TextStyle(
-                fontFamily: 'Jost',
+                fontFamily: AppFonts.activeFontFamily,
                 fontSize: 17.5 * s,
                 fontWeight: FontWeight.w500,
                 letterSpacing: 4.2 * s,
@@ -1311,7 +1353,7 @@ class _ExpressiveThinSeekRowState extends ConsumerState<ExpressiveThinSeekRow> {
     final dragging = _dragRatio != null;
 
     final timeStyle = TextStyle(
-      fontFamily: 'JetBrains Mono',
+      fontFamily: AppFonts.activeFontFamily,
       fontSize: 11.5 * s,
       color: widget.timeColor,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -1338,46 +1380,48 @@ class _ExpressiveThinSeekRowState extends ConsumerState<ExpressiveThinSeekRow> {
                 if (totalMs <= 0) return;
                 AppHaptics.selection();
                 final r = (d.localPosition.dx / w).clamp(0.0, 1.0);
-                ref.read(playbackProvider.notifier).seek(
-                  Duration(milliseconds: (totalMs * r).round()),
-                );
+                ref
+                    .read(playbackProvider.notifier)
+                    .seek(Duration(milliseconds: (totalMs * r).round()));
               },
               child: SizedBox(
                 height: 26 * s,
-                child: Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    Container(
-                      width: w,
-                      height: 3.5 * s,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.28),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    AnimatedContainer(
-                      duration: dragging
-                          ? Duration.zero
-                          : const Duration(milliseconds: 90),
-                      width: fillW,
-                      height: (dragging ? 7.0 : 5.5) * s,
-                      decoration: BoxDecoration(
-                        color: widget.activeColor,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    Positioned(
-                      right: 0,
-                      child: Container(
-                        width: 4 * s,
-                        height: 4 * s,
+                child: SeekBuffering.mask(
+                  child: Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      Container(
+                        width: w,
+                        height: 3.5 * s,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.72),
-                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: 0.28),
+                          borderRadius: BorderRadius.circular(999),
                         ),
                       ),
-                    ),
-                  ],
+                      AnimatedContainer(
+                        duration: dragging
+                            ? Duration.zero
+                            : const Duration(milliseconds: 90),
+                        width: fillW,
+                        height: (dragging ? 7.0 : 5.5) * s,
+                        decoration: BoxDecoration(
+                          color: widget.activeColor,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      Positioned(
+                        right: 0,
+                        child: Container(
+                          width: 4 * s,
+                          height: 4 * s,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.72),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );

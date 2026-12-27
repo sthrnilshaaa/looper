@@ -1,3 +1,4 @@
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'dart:io';
 
 class UiUtils {
@@ -10,7 +11,8 @@ class UiUtils {
 
   /// Desktop's redesign corners; other platforms keep [other].
   static double artCorner(double other) => isDesktop ? 5 : other;
-  static double cardCorner(double other) => isDesktop ? 10 : other;
+  static double cardCorner(double other) =>
+      isDesktop ? AppRadius.desktopPanel : other;
 
   /// Returns a scaling factor for UI components.
   /// Android gets a smaller scale (0.85) to fit more content.

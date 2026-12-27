@@ -95,9 +95,5 @@ List<String> mergeNavTabOrder(List<String> saved, List<String> draft) {
     iconPath: AppIcons.library,
     icon: LucideIcons.library,
   ),
-  _ => (
-    label: item.name,
-    iconPath: AppIcons.home,
-    icon: LucideIcons.circle,
-  ),
+  _ => (label: item.name, iconPath: AppIcons.home, icon: LucideIcons.circle),
 };

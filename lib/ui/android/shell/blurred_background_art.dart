@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/utils/motion.dart';
@@ -481,7 +482,10 @@ Future<ui.Image?> _render(
     }
     // Unbounded, so the blur also reads the zoomed art past the edges, as
     // the live ImageFiltered did before its ClipRect.
-    canvas.saveLayer(null, layer);
+    // A desktop bake at a small size also needs bounds: unbounded, Skia
+    // clamps past the art and the edges fade out.
+    final bool bounded = UiUtils.isDesktop && !keepAspect && artZoom == 1.0;
+    canvas.saveLayer(bounded ? rect : null, layer);
     if (artZoom != 1.0) {
       final Offset o = artAlignment.alongSize(rect.size);
       canvas

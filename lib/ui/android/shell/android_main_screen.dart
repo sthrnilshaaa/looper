@@ -157,6 +157,16 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
   int? _swipeTargetRootIndex;
   int? _swipeCommitTargetRootIndex;
 
+  // The swiped pages' jelly: follows the finger, then wobbles on by itself
+  // after the swipe is over. The current tab stretches from the edge at
+  // _swipeAnchor (-1 left, 1 right), the other one from the opposite edge.
+  late final AnimationController _swipeStretch;
+  double _swipeAnchor = 1.0;
+
+  // Landing on another tab: as quick, but runs about 1.5 % past, like a tap.
+  static final SpringDescription _swipeLandSpring =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 420, ratio: 0.8);
+
   static const SpringDescription _swipeSpring = SpringDescription(
     mass: 1.0,
     stiffness: 420.0,
@@ -205,6 +215,7 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
             _previousTabIndex = null;
           }
         });
+    _swipeStretch = AnimationController.unbounded(vsync: this, value: 0);
     _swipeSettleController = AnimationController.unbounded(vsync: this)
       ..addListener(() {
         _swipeFraction.value = _swipeSettleController.value;
@@ -280,6 +291,7 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
     final commitTarget = _swipeCommitTargetRootIndex;
     if (commitTarget != null) {
       _currentTabIndex = commitTarget;
+      _swipeAnchor = -_swipeAnchor; // The page that came in is current now.
       _previousTabIndex = null;
     }
     _isSwipingTabs = false;
@@ -297,6 +309,7 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
     WidgetsBinding.instance.removeObserver(this);
     _tabFadeController.dispose();
     _swipeSettleController.dispose();
+    _swipeStretch.dispose();
     _swipeFraction.dispose();
     for (final depth in _tabDepths) {
       depth.dispose();
@@ -365,6 +378,8 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
       next = (current + delta * 0.35 * resistance).clamp(-0.14, 0.14);
     }
     _swipeTargetRootIndex = target;
+    if (next != 0.0) _swipeAnchor = next < 0 ? 1.0 : -1.0;
+    _swipeStretch.value = swipeJelly(next.abs());
     _swipeFraction.value = next;
     _syncTabDepths();
   }
@@ -398,6 +413,7 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
         : 0.0;
     if (target != null) {
       _swipeTargetRootIndex = target;
+      _swipeAnchor = -endFraction;
       AppHaptics.tick();
       FocusManager.instance.primaryFocus?.unfocus();
     }
@@ -407,7 +423,15 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
         : 0.0;
     _swipeCommitTargetRootIndex = target;
     _swipeSettleController.animateWith(
-      SpringSimulation(_swipeSpring, fraction, endFraction, normalizedVel),
+      SpringSimulation(
+        target != null ? _swipeLandSpring : _swipeSpring,
+        fraction,
+        endFraction,
+        normalizedVel,
+      ),
+    );
+    _swipeStretch.animateWith(
+      swipeJellySettle(_swipeStretch.value, kick: target != null),
     );
   }
 
@@ -416,6 +440,9 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
     _swipeCommitTargetRootIndex = null;
     _swipeSettleController.animateWith(
       SpringSimulation(_swipeSpring, _swipeFraction.value, 0.0, 0.0),
+    );
+    _swipeStretch.animateWith(
+      swipeJellySettle(_swipeStretch.value, kick: false),
     );
   }
 
@@ -465,7 +492,11 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
   }) {
     final tabs = _tabsFor(classic);
     final stack = AnimatedBuilder(
-      animation: Listenable.merge([_tabFadeController, _swipeFraction]),
+      animation: Listenable.merge([
+        _tabFadeController,
+        _swipeFraction,
+        _swipeStretch,
+      ]),
       builder: (context, _) {
         final double t = _tabFadeController.value;
         final double width = MediaQuery.sizeOf(context).width;
@@ -533,6 +564,16 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
                 // they never overlap (they have no background of their own).
                 stretchFrom = Alignment(isCurrent ? -tapDir : tapDir, 0);
               }
+            }
+            // A swipe's jelly outlives the swipe; a tap stops it.
+            if (!reducedMotion &&
+                _swipeStretch.value != 0.0 &&
+                (isCurrent || isSwipeTarget)) {
+              stretch = _swipeStretch.value;
+              stretchFrom = Alignment(
+                isCurrent ? _swipeAnchor : -_swipeAnchor,
+                0,
+              );
             }
 
             // Every tab keeps the exact same wrapper shape across frames
@@ -663,6 +704,7 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
         _swipeFraction.value = 0.0;
         _syncTabDepths();
       }
+      _swipeStretch.value = 0.0;
       _previousTabIndex = _currentTabIndex;
       _currentTabIndex = newIndex;
       _tabFadeController.forward(from: 0);

@@ -1,0 +1,17 @@
+name: lucide_icons_flutter
+description: Trimmed copy of lucide_icons_flutter, regular weight only.
+version: 3.1.25
+publish_to: none
+
+environment:
+  sdk: ^3.0.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  fonts:
+    - family: Lucide
+      fonts:
+        - asset: assets/lucide.ttf

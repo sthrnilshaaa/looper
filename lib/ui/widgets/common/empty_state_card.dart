@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/utils/motion.dart';
@@ -52,7 +53,7 @@ class EmptyStateCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24.0),
         child: PremiumSection(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(UiUtils.cardCorner(24)),
           useBlur: true,
           // Static background behind it: a live blur looks the same.
           forceNoBlur: true,

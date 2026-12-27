@@ -1,3 +1,7 @@
+import 'package:looper_player/core/theme/app_fonts.dart';
+import 'package:flutter/foundation.dart';
+import 'package:looper_player/core/utils/ui_utils.dart';
+import 'package:looper_player/core/motion/paced_ticker.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui show Gradient;
 import 'dart:ui' show PathMetric;
@@ -19,8 +23,8 @@ const kSetupInner = Color(0xFF232323); // rows / picked items inside a card
 const kSetupLine = Color(0xFF222222);
 const kSetupMuted = Color(0xFF4D4D4D);
 
-TextStyle setupTitleStyle() => const TextStyle(
-  fontFamily: 'Stack Sans Text',
+TextStyle setupTitleStyle() => TextStyle(
+  fontFamily: AppFonts.activeFontFamily,
   fontSize: 40,
   height: 42 / 40,
   letterSpacing: -0.8,
@@ -33,7 +37,7 @@ TextStyle setupBody({
   FontWeight weight = FontWeight.w500,
   double height = 22 / 16,
 }) => TextStyle(
-  fontFamily: 'DM Sans',
+  fontFamily: AppFonts.activeFontFamily,
   fontSize: size,
   height: height,
   fontWeight: weight,
@@ -58,23 +62,37 @@ class SetupBackground extends StatefulWidget {
 
 class _SetupBackgroundState extends State<SetupBackground>
     with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 9),
+  // Position of the light along the outlines, 0 to 1.
+  final _c = ValueNotifier<double>(0);
+  static const _lap = Duration(seconds: 9);
+  late final PacedTicker _ticker = PacedTicker(
+    this,
+    (elapsed) =>
+        _c.value = (_from + elapsed.inMicroseconds / _lap.inMicroseconds) % 1,
+    interval: const Duration(milliseconds: 33),
   );
+  double _from = 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (Motion.reducedOf(context)) {
-      _c.stop();
-    } else if (!_c.isAnimating) {
-      _c.repeat();
+    // See-through is the desktop Settings backdrop: it stays still there, so
+    // an idle page draws no frames.
+    final still =
+        Motion.reducedOf(context) ||
+        !TickerMode.valuesOf(context).enabled ||
+        (UiUtils.isDesktop && widget.color.a == 0);
+    if (still) {
+      _ticker.stop();
+    } else if (!_ticker.isActive) {
+      _from = _c.value;
+      _ticker.start();
     }
   }
 
   @override
   void dispose() {
+    _ticker.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -100,7 +118,7 @@ class _SetupBackgroundState extends State<SetupBackground>
 
 class _FlowLinesPainter extends CustomPainter {
   _FlowLinesPainter(this.t, {this.glass = false}) : super(repaint: t);
-  final Animation<double> t;
+  final ValueListenable<double> t;
   final bool glass;
 
   Size? _size;

@@ -111,6 +111,48 @@ class ConnectChatQuote {
   }
 }
 
+/// Makes a message a lyrics card: its text is the lines, this the song they
+/// are from and the colours the sender picked. Builds that don't know it show
+/// the lines as a plain message.
+class ConnectLyricsCard {
+  const ConnectLyricsCard({
+    required this.title,
+    required this.artist,
+    required this.background,
+    required this.ink,
+  });
+
+  final String title;
+  final String artist;
+
+  /// Opaque ARGB values: the card and the lines on it.
+  final int background;
+  final int ink;
+
+  Map<String, Object?> toJson() => {
+    'title': title,
+    'artist': artist,
+    'background': background,
+    'ink': ink,
+  };
+
+  /// Also from the network, so nothing in [json] is trusted.
+  static ConnectLyricsCard? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final title = json['title'], artist = json['artist'];
+    final background = json['background'], ink = json['ink'];
+    if (title is! String || artist is! String) return null;
+    if (background is! int || ink is! int) return null;
+    int opaque(int color) => 0xFF000000 | (color & 0xFFFFFF);
+    return ConnectLyricsCard(
+      title: ConnectRoom._cut(title.trim(), 200),
+      artist: ConnectRoom._cut(artist.trim(), 200),
+      background: opaque(background),
+      ink: opaque(ink),
+    );
+  }
+}
+
 typedef ConnectTyper = ({String id, String name});
 
 class ConnectChatMessage {
@@ -123,8 +165,13 @@ class ConnectChatMessage {
     required this.isMine,
     this.toId,
     this.replyTo,
+    this.lyrics,
     Set<String>? waitingFor,
-  }) : waitingFor = waitingFor ?? {};
+    Set<String>? sentTo,
+    Set<String>? seenBy,
+  }) : waitingFor = waitingFor ?? {},
+       sentTo = sentTo ?? {},
+       seenBy = seenBy ?? {};
 
   final String id;
   final String fromId;
@@ -139,10 +186,26 @@ class ConnectChatMessage {
   /// What it answers, if anything.
   final ConnectChatQuote? replyTo;
 
+  /// Set when [text] is lines shared from a song.
+  final ConnectLyricsCard? lyrics;
+
   /// Devices this one still has to hand it to: for an own message everyone
   /// who hasn't confirmed it, for another's those it is passed on to.
   final Set<String> waitingFor;
   bool get isDelivered => waitingFor.isEmpty;
+
+  /// Who an own message went to; empty for another's.
+  // ponytail: the devices linked to this one. Someone only reached through
+  // them doesn't hold back the second tick; take the group's members if that
+  // should count too.
+  final Set<String> sentTo;
+
+  /// Who had it in front of them.
+  final Set<String> seenBy;
+
+  /// Everyone it went to has seen it. A build that doesn't report that keeps
+  /// it at "delivered".
+  bool get isSeen => sentTo.isNotEmpty && seenBy.containsAll(sentTo);
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -153,7 +216,10 @@ class ConnectChatMessage {
     'mine': isMine,
     'to': toId,
     if (replyTo != null) 'reply': replyTo!.toJson(),
+    if (lyrics != null) 'lyrics': lyrics!.toJson(),
     'waiting': waitingFor.toList(),
+    if (sentTo.isNotEmpty) 'sent': sentTo.toList(),
+    if (seenBy.isNotEmpty) 'seen': seenBy.toList(),
   };
 
   static ConnectChatMessage? fromJson(Object? json) {
@@ -168,7 +234,10 @@ class ConnectChatMessage {
         isMine: map['mine'] == true,
         toId: map['to'] as String?,
         replyTo: ConnectChatQuote.fromJson(map['reply']),
+        lyrics: ConnectLyricsCard.fromJson(map['lyrics']),
         waitingFor: {...(map['waiting'] as List).cast<String>()},
+        sentTo: {...?(map['sent'] as List?)?.cast<String>()},
+        seenBy: {...?(map['seen'] as List?)?.cast<String>()},
       );
     } catch (_) {
       return null;
@@ -194,7 +263,9 @@ class ConnectRoom extends ChangeNotifier {
     required this.nameOf,
     required this.localName,
     Set<String> Function()? typingPeers,
-  }) : typingPeers = typingPeers ?? linked;
+    Set<String> Function()? seenPeers,
+  }) : typingPeers = typingPeers ?? linked,
+       seenPeers = seenPeers ?? linked;
 
   final void Function(String deviceId, Map<String, Object?> message) send;
 
@@ -210,6 +281,9 @@ class ConnectRoom extends ChangeNotifier {
   /// Linked devices whose build knows `chat_typing`; the others would answer
   /// it with an error.
   final Set<String> Function() typingPeers;
+
+  /// Linked devices whose build knows `chat_here` and `chat_read`.
+  final Set<String> Function() seenPeers;
 
   /// The name to show for a device, or [fallback] when it isn't paired here.
   final String Function(String deviceId, String fallback) nameOf;
@@ -234,8 +308,23 @@ class ConnectRoom extends ChangeNotifier {
   int _unread = 0;
   int get unread => _unread;
 
-  /// The chat is open: new messages are read, and need no pill over them.
-  bool isOnScreen = false;
+  /// Messages the user has not seen yet. Not what others did (next, pause,
+  /// a new song): that kept the green dot on all the time.
+  bool get hasNews => _unread > 0;
+
+  /// The chat is open and the app in front: new messages are read, and need no
+  /// pill over them. The others are told, again and again while it lasts.
+  bool get isOnScreen => _onScreen;
+  set isOnScreen(bool on) {
+    if (on == _onScreen) return;
+    _onScreen = on;
+    _hereTimer?.cancel();
+    _hereTimer = on ? Timer.periodic(_hereEvery, (_) => _sendHere(true)) : null;
+    _sendHere(on, asking: on);
+  }
+
+  bool _onScreen = false;
+  Timer? _hereTimer;
   Future<void>? _loading;
   Future<void> _saving = Future.value();
   int _counter = 0;
@@ -268,6 +357,7 @@ class ConnectRoom extends ChangeNotifier {
     String text, {
     String? toDeviceId,
     ConnectChatMessage? replyTo,
+    ConnectLyricsCard? lyrics,
   }) async {
     await load();
     final clean = _cut(text.trim(), maxTextLength);
@@ -285,7 +375,9 @@ class ConnectRoom extends ChangeNotifier {
       isMine: true,
       toId: toDeviceId,
       replyTo: replyTo == null ? null : ConnectChatQuote.of(replyTo),
+      lyrics: lyrics,
       waitingFor: to,
+      sentTo: {...to},
     );
     // It arriving ends "typing" on the other side by itself.
     _typingSentAt = null;
@@ -307,6 +399,7 @@ class ConnectRoom extends ChangeNotifier {
     'text': m.text,
     if (m.toId != null) 'private': true,
     if (m.replyTo != null) 'reply': m.replyTo!.toJson(),
+    if (m.lyrics != null) 'lyrics': m.lyrics!.toJson(),
     // Passed on for somebody else.
     if (!m.isMine) 'from': m.fromId,
   };
@@ -329,12 +422,72 @@ class ConnectRoom extends ChangeNotifier {
         send(deviceId, _wire(m));
       }
     }
+    if (!seenPeers().contains(deviceId)) return;
+    // Who saw its messages while it was away.
+    final read = <String, List<String>>{};
+    for (final m in _messages) {
+      if (m.fromId != deviceId) continue;
+      for (final reader in m.seenBy) {
+        (read[reader] ??= []).add(m.id);
+      }
+    }
+    for (final MapEntry(key: reader, value: ids) in read.entries) {
+      send(deviceId, _readWire(reader, ids));
+    }
+    if (isOnScreen) send(deviceId, _hereWire(true));
   }
 
+  /// The user has the messages in front of them, or said so.
   void markRead() {
-    if (_unread == 0) return;
+    unawaited(_sendRead());
+    if (!hasNews) return;
     _unread = 0;
     notifyListeners();
+  }
+
+  Map<String, Object?> _readWire(String reader, List<String> ids) => {
+    'type': 'chat_read',
+    'ids': ids,
+    if (reader != localId) 'from': reader,
+  };
+
+  /// Tells the others which of their messages this user has now seen.
+  Future<void> _sendRead() async {
+    await load();
+    final ids = [
+      for (final m in _messages)
+        if (!m.isMine && m.seenBy.add(localId)) m.id,
+    ];
+    if (ids.isEmpty) return;
+    _save();
+    for (final id in seenPeers()) {
+      send(id, _readWire(localId, ids));
+    }
+  }
+
+  /// Passed on only where it is news, so devices linked in a circle don't
+  /// send it round for ever.
+  Future<void> _receiveRead(String fromId, Map<String, dynamic> message) async {
+    final origin = message['from'];
+    final reader = origin is String && origin.length <= 200 ? origin : fromId;
+    final ids = message['ids'];
+    if (reader == localId || ids is! List) return;
+    await load();
+    final read = ids.whereType<String>().toSet();
+    final news = <String>[];
+    for (final m in _messages) {
+      if (!read.contains(m.id) || !m.seenBy.add(reader)) continue;
+      // Seen is delivered, also when the confirmation got lost.
+      m.waitingFor.remove(reader);
+      news.add(m.id);
+    }
+    if (news.isEmpty) return;
+    _save();
+    notifyListeners();
+    for (final id in seenPeers()) {
+      if (id == fromId || id == reader) continue;
+      send(id, _readWire(reader, news));
+    }
   }
 
   Future<void> clearChat() async {
@@ -351,6 +504,7 @@ class ConnectRoom extends ChangeNotifier {
     _messages.removeWhere((m) => m.fromId == deviceId || m.toId == deviceId);
     for (final m in _messages) {
       m.waitingFor.remove(deviceId);
+      m.sentTo.remove(deviceId);
     }
     _save();
     notifyListeners();
@@ -370,7 +524,13 @@ class ConnectRoom extends ChangeNotifier {
           }
         }
       case 'chat_typing':
-        _receiveTyping(fromId, message);
+        _typers.receive(fromId, message);
+      case 'chat_here':
+        final news = _here.receive(fromId, message);
+        // Someone just came in: say at once that we are here too.
+        if (news && message['ask'] == true && isOnScreen) _sendHere(true);
+      case 'chat_read':
+        await _receiveRead(fromId, message);
       case 'room_activity':
         _receiveActivity(fromId, message);
       default:
@@ -401,9 +561,10 @@ class ConnectRoom extends ChangeNotifier {
       isMine: false,
       toId: private ? localId : null,
       replyTo: ConnectChatQuote.fromJson(message['reply']),
+      lyrics: ConnectLyricsCard.fromJson(message['lyrics']),
       waitingFor: private ? null : (linked()..removeAll({fromId, author})),
     );
-    _setTyping(author, null);
+    _typers.set(author, null);
     if (!isOnScreen) _unread++;
     ActivityLog.log('[chat] received, ${text.runes.length} letters');
     _addMessage(received);
@@ -411,25 +572,42 @@ class ConnectRoom extends ChangeNotifier {
       send(other, _wire(received));
     }
     onMessage?.call(received);
+    if (isOnScreen) await _sendRead();
   }
 
-  // ---- Typing --------------------------------------------------------------
+  // ---- Typing and who is here -------------------------------------------
 
   static const _typingEvery = Duration(seconds: 3);
+  static const _hereEvery = Duration(seconds: 10);
 
-  /// Longer than two of the above, so one lost message doesn't end it.
-  static const _typingLasts = Duration(seconds: 7);
+  /// Each lasts longer than two sends, so one lost message doesn't end it.
+  late final _typers = _Who(
+    this,
+    type: 'chat_typing',
+    lasts: const Duration(seconds: 7),
+    peers: typingPeers,
+  );
+  late final _here = _Who(
+    this,
+    type: 'chat_here',
+    lasts: const Duration(seconds: 25),
+    peers: seenPeers,
+  );
 
-  /// Who is writing right now. Apart from the room's own listeners: it
-  /// changes often, and must not rebuild the messages.
-  final typing = ValueNotifier<List<ConnectTyper>>(const []);
-  final Map<String, Timer> _typingTimers = {};
+  /// Who is writing right now. Apart from the room's own listeners, as is
+  /// [here]: they change often, and must not rebuild the messages.
+  ValueNotifier<List<ConnectTyper>> get typing => _typers.who;
 
-  /// The newest `n` of each writer. Devices linked in a circle would pass the
-  /// same one round for ever without it.
-  final Map<String, int> _typingSeen = {};
+  /// The others who have the chat open.
+  ValueNotifier<List<ConnectTyper>> get here => _here.who;
+
   DateTime? _typingSentAt;
-  int _typingStamp = 0;
+  int _stamp = 0;
+
+  int _nextStamp() {
+    final ms = DateTime.now().millisecondsSinceEpoch;
+    return _stamp = ms > _stamp ? ms : _stamp + 1;
+  }
 
   /// The user is writing ([on]) or emptied the field. Call it on every key;
   /// the others are told every few seconds at most.
@@ -442,58 +620,24 @@ class ConnectRoom extends ChangeNotifier {
       return;
     }
     _typingSentAt = on ? now : null;
-    final ms = now.millisecondsSinceEpoch;
-    _typingStamp = ms > _typingStamp ? ms : _typingStamp + 1;
+    final n = _nextStamp();
     for (final id in typingPeers()) {
-      send(id, {
-        'type': 'chat_typing',
-        'on': on,
-        'n': _typingStamp,
-        'name': localName(),
-      });
+      send(id, {'type': 'chat_typing', 'on': on, 'n': n, 'name': localName()});
     }
   }
 
-  void _receiveTyping(String fromId, Map<String, dynamic> message) {
-    final origin = message['from'];
-    final author = origin is String && origin.length <= 200 ? origin : fromId;
-    final n = message['n'];
-    if (author == localId || n is! int) return;
-    if (n <= (_typingSeen[author] ?? 0)) return;
-    _typingSeen
-      ..remove(author) // To the end: the longest silent one goes first.
-      ..[author] = n;
-    // Far more than a group can have.
-    if (_typingSeen.length > 64) _typingSeen.remove(_typingSeen.keys.first);
-    final on = message['on'] == true;
-    final name = nameOf(author, _name(message['name']));
-    _setTyping(author, on ? name : null);
-    for (final id in typingPeers()) {
-      if (id == fromId || id == author) continue;
-      send(id, {
-        'type': 'chat_typing',
-        'on': on,
-        'n': n,
-        'name': name,
-        'from': author,
-      });
-    }
-  }
+  Map<String, Object?> _hereWire(bool on) => {
+    'type': 'chat_here',
+    'on': on,
+    'n': _nextStamp(),
+    'name': localName(),
+  };
 
-  void _setTyping(String id, String? name) {
-    _typingTimers.remove(id)?.cancel();
-    if (name != null) {
-      // Whoever goes offline in the middle of a word stops typing too.
-      _typingTimers[id] = Timer(_typingLasts, () => _setTyping(id, null));
+  void _sendHere(bool on, {bool asking = false}) {
+    final message = {..._hereWire(on), if (asking) 'ask': true};
+    for (final id in seenPeers()) {
+      send(id, message);
     }
-    final before = typing.value;
-    final known = before.any((t) => t.id == id);
-    if (known == (name != null)) return;
-    typing.value = [
-      for (final t in before)
-        if (t.id != id) t,
-      if (name != null) (id: id, name: name),
-    ];
   }
 
   static String _name(Object? raw) =>
@@ -773,10 +917,82 @@ class ConnectRoom extends ChangeNotifier {
     }
     _settling.clear();
     _activity.clear();
-    for (final id in _typingTimers.keys.toList()) {
-      _setTyping(id, null);
-    }
+    _typers.clear();
+    _here.clear();
     _typingSentAt = null;
     notifyListeners();
+  }
+}
+
+/// Devices that keep saying they do something, until they stop saying it.
+class _Who {
+  _Who(
+    this.room, {
+    required this.type,
+    required this.lasts,
+    required this.peers,
+  });
+
+  final ConnectRoom room;
+  final String type;
+  final Duration lasts;
+  final Set<String> Function() peers;
+
+  final who = ValueNotifier<List<ConnectTyper>>(const []);
+  final Map<String, Timer> _timers = {};
+
+  /// The newest `n` of each device. Devices linked in a circle would pass the
+  /// same one round for ever without it.
+  final Map<String, int> _newest = {};
+
+  /// Takes it in and passes it on; false if it was already known.
+  bool receive(String fromId, Map<String, dynamic> message) {
+    final origin = message['from'];
+    final author = origin is String && origin.length <= 200 ? origin : fromId;
+    final n = message['n'];
+    if (author == room.localId || n is! int) return false;
+    if (n <= (_newest[author] ?? 0)) return false;
+    _newest
+      ..remove(author) // To the end: the longest silent one goes first.
+      ..[author] = n;
+    // Far more than a group can have.
+    if (_newest.length > 64) _newest.remove(_newest.keys.first);
+    final on = message['on'] == true;
+    final name = room.nameOf(author, ConnectRoom._name(message['name']));
+    set(author, on ? name : null);
+    for (final id in peers()) {
+      if (id == fromId || id == author) continue;
+      room.send(id, {
+        'type': type,
+        'on': on,
+        'n': n,
+        'name': name,
+        'from': author,
+        if (message['ask'] == true) 'ask': true,
+      });
+    }
+    return true;
+  }
+
+  void set(String id, String? name) {
+    _timers.remove(id)?.cancel();
+    if (name != null) {
+      // Whoever goes offline in the middle of it stops too.
+      _timers[id] = Timer(lasts, () => set(id, null));
+    }
+    final before = who.value;
+    final known = before.any((t) => t.id == id);
+    if (known == (name != null)) return;
+    who.value = [
+      for (final t in before)
+        if (t.id != id) t,
+      if (name != null) (id: id, name: name),
+    ];
+  }
+
+  void clear() {
+    for (final id in _timers.keys.toList()) {
+      set(id, null);
+    }
   }
 }

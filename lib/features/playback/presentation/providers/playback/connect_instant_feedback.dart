@@ -83,6 +83,50 @@ extension _InstantFeedback on Playback {
     }
   }
 
+  /// A song picked while the link is down is sent once it is back.
+  void _holdTap(String command, Map<String, Object?> arguments) {
+    final runtime = ConnectRuntime.instance;
+    final device = runtime.activeDeviceId;
+    if (device == null || runtime.isActiveReachable) return;
+    if (!const {'play', 'play_queue', 'jump_to_index'}.contains(command))
+      return;
+    _dropHeldTap();
+    final since = DateTime.now();
+    void check() {
+      final active = runtime.activeDeviceId;
+      if (_playbackDisposed ||
+          !state.isRemoteControl ||
+          (active != null && active != device) ||
+          DateTime.now().difference(since) > _heldTapLimit) {
+        _dropHeldTap();
+      } else if (runtime.isActiveReachable) {
+        _dropHeldTap();
+        _sendRemoteCommand(command, arguments: arguments);
+      }
+    }
+
+    runtime.addListener(check);
+    _heldTapListener = check;
+    ConnectPill.show(
+      currentL10n().connectPlaysOnReconnect(
+        connectPeerTitle(device, runtime.activeDeviceName),
+      ),
+      deviceId: device,
+      icon: LucideIcons.clock,
+    );
+  }
+
+  /// Also on any newer tap: only the last pick plays.
+  void _dropHeldTap() {
+    final listener = _heldTapListener;
+    if (listener == null) return;
+    _heldTapListener = null;
+    ConnectRuntime.instance.removeListener(listener);
+  }
+
+  /// A song picked longer ago than this shouldn't start by surprise.
+  static const _heldTapLimit = Duration(minutes: 1);
+
   Song? _songBeside(int step) {
     final key = _keyOf(state.currentSong);
     final at = state.queue.indexWhere((song) => _keyOf(song) == key);
@@ -120,10 +164,8 @@ extension _InstantFeedback on Playback {
       before: old?.before ?? state,
       playing: playing,
       songKey: songKey ?? old?.songKey,
-      passed: {
-        ...?old?.passed,
-        if (songKey != null) ?_keyOf(state.currentSong),
-      }..remove(songKey ?? old?.songKey),
+      passed: {...?old?.passed, if (songKey != null) ?_keyOf(state.currentSong)}
+        ..remove(songKey ?? old?.songKey),
     );
     // Most answers come sooner; a spinner for those would only flicker.
     tap.loading = Timer(const Duration(milliseconds: 250), () {

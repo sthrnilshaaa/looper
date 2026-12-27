@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -10,6 +11,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
+import 'package:looper_player/features/connect/connect_room.dart';
+import 'package:looper_player/features/connect/connect_runtime.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/features/playback/domain/lyric_models.dart';
 import 'package:looper_player/features/playback/presentation/widgets/lyrics/advanced_lyric_line/advanced_lyric_line.dart'
@@ -109,6 +112,7 @@ class _LyricsShareSheetContentState
   final GlobalKey _cardKey = GlobalKey();
   bool _isSharing = false;
   bool _isSaving = false;
+  bool _isSending = false;
   Color _backgroundColor = LyricsShareCard.defaultBackgroundColor;
 
   // null = keep the default behavior (lyric text follows the artwork-derived
@@ -195,6 +199,46 @@ class _LyricsShareSheetContentState
       );
     } finally {
       if (mounted) setState(() => _isSharing = false);
+    }
+  }
+
+  /// Sends the lines to the Connect chat, in the picked colours.
+  Future<void> _onSendToChat(Color textColor) async {
+    if (_isSending) return;
+    setState(() => _isSending = true);
+    AppHaptics.medium();
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    // Swatches can be see-through; the chat gets the colour as it looks here.
+    int solid(Color color, Color under) =>
+        Color.alphaBlend(color, under).toARGB32();
+    final background = solid(_backgroundColor, AppColors.sheet);
+    try {
+      final sent = await ConnectRuntime.instance.room.sendMessage(
+        [
+          for (final line in widget.lines)
+            line.text.trim().isEmpty ? '♫' : line.fullText,
+        ].join('\n'),
+        lyrics: ConnectLyricsCard(
+          title: widget.song.title,
+          artist: widget.song.artist ?? '',
+          background: background,
+          ink: solid(textColor, Color(background)),
+        ),
+      );
+      if (!mounted) return;
+      // Null: the last device left meanwhile. The sheet stays, nothing is lost.
+      if (sent != null) Navigator.pop(context);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            sent == null ? l10n.connectChatNobody : l10n.connectChatSent,
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSending = false);
     }
   }
 
@@ -294,16 +338,24 @@ class _LyricsShareSheetContentState
             ],
           ),
           const SizedBox(height: 8),
-          Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: RepaintBoundary(
-                key: _cardKey,
-                child: LyricsShareCard(
-                  song: widget.song,
-                  lines: widget.lines,
-                  accentColor: effectiveTextColor,
-                  backgroundColor: _backgroundColor,
+          // Many lines shrink the preview, so the buttons stay on screen. The
+          // saved picture keeps its full size.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.4,
+            ),
+            child: Center(
+              heightFactor: 1,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: RepaintBoundary(
+                  key: _cardKey,
+                  child: LyricsShareCard(
+                    song: widget.song,
+                    lines: widget.lines,
+                    accentColor: effectiveTextColor,
+                    backgroundColor: _backgroundColor,
+                  ),
                 ),
               ),
             ),
@@ -373,6 +425,40 @@ class _LyricsShareSheetContentState
             ),
           ),
           const SizedBox(height: 20),
+          // Only while a device that has the chat is connected.
+          ListenableBuilder(
+            listenable: ConnectRuntime.instance,
+            builder: (context, _) =>
+                ConnectRuntime.instance.room.linked().isEmpty
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.s10),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: FilledButton.icon(
+                        onPressed: _isSending
+                            ? null
+                            : () => _onSendToChat(effectiveTextColor),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white.withValues(alpha: 0.08),
+                          foregroundColor: Colors.white,
+                          shape: const StadiumBorder(),
+                        ),
+                        icon: const Icon(LucideIcons.messageCircle, size: 18),
+                        label: Text(
+                          context.l10n.connectChatSendTo,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppFonts.jostStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
           Row(
             children: [
               Expanded(

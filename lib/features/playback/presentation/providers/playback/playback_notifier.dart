@@ -1,5 +1,6 @@
-import 'connect_prefs_sync.dart';
-
+import 'package:looper_player/features/connect/presentation/connect_ui.dart'
+    show connectPeerTitle;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/features/library/data/scanner/windows_tag_reader.dart';
 import 'package:looper_player/features/library/data/scanner/linux_tag_reader.dart';
 import 'package:looper_player/core/utils/desktop_paths.dart';
@@ -13,6 +14,8 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'connect_prefs_sync.dart';
+import 'package:looper_player/features/connect/presentation/connect_sheets.dart';
 import 'package:looper_player/features/connect/connect_lan_cache.dart';
 import 'package:looper_player/features/connect/connect_playback_protocol.dart';
 import 'package:looper_player/features/connect/connect_room.dart';
@@ -110,6 +113,16 @@ Uint8List? _compressConnectArtwork(Uint8List bytes) {
   }
 }
 
+/// [songs] shuffled with the one at [index] first: it is the one tapped.
+/// Shuffling it away played some other song than the one picked.
+@visibleForTesting
+List<T> shuffledKeeping<T>(List<T> songs, int index) {
+  final rest = List<T>.of(songs);
+  if (index < 0 || index >= rest.length) return rest..shuffle();
+  final first = rest.removeAt(index);
+  return [first, ...rest..shuffle()];
+}
+
 @Riverpod(keepAlive: true)
 class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
   Player get player => ref.read(audioServiceProvider).player;
@@ -140,13 +153,20 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
   bool _ltActive = false;
   int _ltGeneration = 0;
   String? _ltTrackKey;
+  bool _ltHistoryRecorded = false;
   String? _ltFailedTrackKey;
   String? _ltFailedLanUrl;
+  DateTime _ltFailedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  int _ltFails = 0;
+  DateTime _ltOpenedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  String? _ltReopenedKey;
+  int _ltReopens = 0;
   double _ltBaseRate = 1.0;
   DateTime _ltLastSeek = DateTime.fromMillisecondsSinceEpoch(0);
   final ConnectDriftCorrector _ltDrift = ConnectDriftCorrector();
   final ConnectHostProgress _ltHost = ConnectHostProgress();
   // Paused from the notification while leading (connect_local_hold.dart).
+  bool _skipPromptOpen = false;
   Timer? _holdTimer;
   Duration _holdFrom = Duration.zero;
   DateTime _holdAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -201,6 +221,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
 
   void _publishQueue() => state = state.copyWith(queue: List.from(_playlist));
   _RemoteTap? _remoteTap;
+  VoidCallback? _heldTapListener;
   Timer? _silenceTimer;
   Timer? _songCompletionTimer;
   int _lastWidgetPositionUpdate = 0;
@@ -273,8 +294,8 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       ref.read(androidAudioFocusManagerProvider);
     }
     final audioSvc = ref.read(audioServiceProvider);
-    audioSvc.onNext = () => _onOsSkip(skipNext);
-    audioSvc.onPrevious = () => _onOsSkip(skipPrevious);
+    audioSvc.onNext = () => unawaited(_onOsSkip(next: true));
+    audioSvc.onPrevious = () => unawaited(_onOsSkip(next: false));
     audioSvc.onFavoriteToggle = toggleFavorite;
     // mpv_audio_kit has already applied every command below to mpv by the
     // time it reaches us (see AudioService's callback docs), so these only
@@ -500,7 +521,8 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         previous.isShuffle != next.isShuffle ||
         previous.repeatMode != next.repeatMode ||
         queueChanged ||
-        seekChanged) {
+        seekChanged ||
+        (previous.duration != next.duration && _lengthOnlyInPlayer(next))) {
       _publishConnectSnapshot();
     }
   }
@@ -710,6 +732,9 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         : ConnectTrackDescriptor.fromSong(song, lanUrl: url);
   }
 
+  static bool _lengthOnlyInPlayer(PlaybackState s) =>
+      (s.currentSong?.duration ?? 0) <= 0 && s.duration > Duration.zero;
+
   Map<String, Object?>? _buildConnectSnapshot() {
     if (state.isRemoteControl || isRemoteUpdate) return null;
     final queue = state.queue;
@@ -719,7 +744,13 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       'features': ConnectRuntime.features,
       'track': state.currentSong == null
           ? null
-          : _connectWire(state.currentSong!).toJson(),
+          : {
+              ..._connectWire(state.currentSong!).toJson(),
+              // Some songs are saved without a length; the player knows it
+              // once the song is open. The key stays the song's own.
+              if (_lengthOnlyInPlayer(state))
+                'durationMs': state.duration.inMilliseconds,
+            },
       'isPlaying': state.isPlaying,
       'positionMs': state.position.inMilliseconds,
       'volume': state.volume,
@@ -851,6 +882,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     Map<String, Object?> arguments = const {},
     List<Song>? songs,
   }) {
+    _dropHeldTap();
     _showRemoteTap(command, arguments, songs);
     unawaited(
       ConnectRuntime.instance
@@ -863,10 +895,20 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
             );
             if (_playbackDisposed || !state.isRemoteControl) return;
             _undoRemoteTap();
+            _holdTap(command, arguments);
             ConnectPlayHere.showNoAnswer();
           }),
     );
   }
+
+  /// Names the song, not just its place: the other device's queue can have
+  /// changed since our copy of it, and `jump_to_index` then played another
+  /// song than the one tapped.
+  void _sendRemoteJump(Song song, int index) => _sendRemoteCommand(
+    'play',
+    songs: [song],
+    arguments: {'track': _connectWire(song).toJson(), 'queueIndex': index},
+  );
 
   Future<T> _runRemoteUpdate<T>(Future<T> Function() action) async {
     final previous = isRemoteUpdate;
@@ -950,6 +992,10 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         isRemoteUpdate = previous;
       }
       _localStateBeforeRemote = state;
+      // A song still loading here (slow stream) must not start over the
+      // other device's: each phone then played a different song.
+      _loadGeneration++;
+      _isTransitioning = false;
       _remotePositionTimer?.cancel();
       _remotePositionTimer = null;
       ref
@@ -1220,6 +1266,10 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     final previous = isRemoteUpdate;
     isRemoteUpdate = true;
     try {
+      final cover = media.artworkBytes;
+      if (cover != null && cover.isNotEmpty) {
+        ConnectLanCache.instance.rememberCover(media.trackKey, cover);
+      }
       state = state.copyWith(remoteArtworkBytes: media.artworkBytes);
       ref
           .read(lyricsProvider.notifier)
@@ -1256,17 +1306,17 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
               : List<Song>.from(_playlist);
           final requestedIndex = (message['queueIndex'] as num?)?.toInt();
           int index = -1;
+          var changed = hasQueuePayload;
           if (requestedIndex != null &&
               requestedIndex >= 0 &&
               requestedIndex < queue.length &&
-              _connectTrackMatches(queue[requestedIndex], track)) {
+              track.matches(queue[requestedIndex])) {
             index = requestedIndex;
           } else {
-            index = queue.indexWhere(
-              (song) => _connectTrackMatches(song, track),
-            );
+            index = queue.indexWhere(track.matches);
           }
           if (index < 0) {
+            changed = true;
             final resolved =
                 await _resolveConnectTrack(track) ?? track.toPlaceholderSong();
             if (hasQueuePayload || queue.isEmpty) {
@@ -1281,7 +1331,8 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
               index = insertAt;
             }
           }
-          _setConnectQueue(queue, index);
+          // A jump within our own queue keeps it (and its Play Next songs).
+          if (changed) _setConnectQueue(queue, index);
           await _playConnectQueueIndex(
             index,
             positionMs: (message['positionMs'] as num?)?.toInt(),
@@ -1408,20 +1459,23 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       if (track != null) tracks.add(track);
     }
     if (tracks.isEmpty) return <Song>[];
-    final librarySongs = await _loadConnectLibrarySongs();
-    final songs = <Song>[];
-    for (final track in tracks) {
-      songs.add(
-        await _resolveConnectTrack(track, librarySongs: librarySongs) ??
+    final watch = Stopwatch()..start();
+    final library = await _loadConnectLibrary();
+    final songs = [
+      for (final track in tracks)
+        await _resolveConnectTrack(track, library: library) ??
             track.toPlaceholderSong(),
-      );
-    }
+    ];
+    LoggerHelper.record(
+      '[connect] matched a queue of ${tracks.length} with '
+      '${library.length} songs here in ${watch.elapsedMilliseconds} ms',
+    );
     return songs;
   }
 
   Future<Song?> _resolveConnectTrack(
     ConnectTrackDescriptor track, {
-    List<Song>? librarySongs,
+    ConnectLibraryIndex? library,
   }) async {
     if (track.uri != null) {
       final exactUri = await DbService.withRecovery<Song?>(
@@ -1431,58 +1485,16 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       if (exactUri != null) return exactUri;
     }
 
-    final songs = librarySongs ?? await _loadConnectLibrarySongs();
-    for (final song in songs) {
-      if (ConnectTrackDescriptor.fromSong(song).trackKey == track.trackKey) {
-        return song;
-      }
-    }
-
-    final filename = track.filename?.toLowerCase();
-    // Tags can differ across libraries, so use filename+duration and then
-    // normalized metadata+duration as cross-platform fallbacks.
-    for (final song in songs) {
-      if (_connectTrackMatches(song, track, filename: filename)) return song;
-    }
-    return null;
+    return (library ?? await _loadConnectLibrary()).find(track);
   }
 
-  Future<List<Song>> _loadConnectLibrarySongs() =>
-      DbService.withRecovery<List<Song>>(
-        operation: 'matching Connect tracks',
-        action: (database) => database.songs.where().findAll(),
+  Future<ConnectLibraryIndex> _loadConnectLibrary() async =>
+      ConnectLibraryIndex.of(
+        await DbService.withRecovery<List<Song>>(
+          operation: 'matching Connect tracks',
+          action: (database) => database.songs.where().findAll(),
+        ),
       );
-
-  bool _connectTrackMatches(
-    Song song,
-    ConnectTrackDescriptor track, {
-    String? filename,
-  }) {
-    if (ConnectTrackDescriptor.fromSong(song).trackKey == track.trackKey) {
-      return true;
-    }
-    filename ??= track.filename?.toLowerCase();
-    final localFilename = p
-        .basename(song.path.replaceAll(r'\', '/'))
-        .toLowerCase();
-    final durationMatches =
-        track.durationMs != null &&
-        song.duration != null &&
-        (song.duration! - track.durationMs!).abs() <= 2000;
-    if (!durationMatches) return false;
-    final filenameMatches = filename != null && filename == localFilename;
-    final titleMatches =
-        song.title.trim().toLowerCase() == track.title.trim().toLowerCase();
-    final artistMatches =
-        track.artist == null ||
-        track.artist!.trim().isEmpty ||
-        song.artist?.trim().toLowerCase() == track.artist!.trim().toLowerCase();
-    final albumMatches =
-        track.album == null ||
-        track.album!.trim().isEmpty ||
-        song.album?.trim().toLowerCase() == track.album!.trim().toLowerCase();
-    return filenameMatches || (titleMatches && artistMatches && albumMatches);
-  }
 
   void _setConnectQueue(List<Song> queue, int requestedIndex) {
     _playlist = List<Song>.from(queue);
@@ -2203,7 +2215,8 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
 
   Future<void> playAtIndex(int index) async {
     if (_routesToRemoteDevice) {
-      _sendRemoteCommand('jump_to_index', arguments: {'index': index});
+      final song = state.queue.elementAtOrNull(index);
+      if (song != null) _sendRemoteJump(song, index);
       return;
     }
     _announce(ConnectActivityKind.picked);
@@ -2330,8 +2343,9 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     int? sourcePlaylistId,
   }) {
     if (_routesToRemoteDevice) {
-      final remoteQueue = List<Song>.from(songs);
-      if (state.isShuffle) remoteQueue.shuffle();
+      final remoteQueue = state.isShuffle
+          ? shuffledKeeping(songs, initialIndex)
+          : List<Song>.from(songs);
       _sendRemoteCommand(
         'play_queue',
         songs: remoteQueue,
@@ -2883,9 +2897,9 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         (item) => ConnectTrackDescriptor.fromSong(item).trackKey == songKey,
       );
       if (index >= 0 && initialPosition == null) {
-        // Song is already in the remote queue: jump directly without wiping
+        // Song is already in the remote queue: jump to it without wiping
         // or re-sending the entire queue over the socket.
-        _sendRemoteCommand('jump_to_index', arguments: {'index': index});
+        _sendRemoteJump(song, index);
         return;
       }
       _sendRemoteCommand(
@@ -2933,6 +2947,9 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         return;
       }
     }
+
+    // This phone began following another one during the checks above.
+    if (_routesToRemoteDevice) return;
 
     // A song picked mid-crossfade (or mid skip fade-out) ends it: the old
     // fade would otherwise fade the new song out and swap the queued one in.
@@ -3126,7 +3143,14 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     // A song streamed from another device's Wi-Fi share is not part of this
     // library: never store its per-session placeholder.
     if (song.path.startsWith('connect-')) {
+      _activeListenSongPath = null;
       _activePlayEventId = null;
+      if (play && song.path.startsWith(ConnectTrackDescriptor.lanPathPrefix)) {
+        final key = song.path.substring(
+          ConnectTrackDescriptor.lanPathPrefix.length,
+        );
+        unawaited(_recordCachedPlay(key));
+      }
     } else {
       await DbService.isar.writeTxn(() async {
         final dbSong = await DbService.isar.songs
@@ -5067,6 +5091,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
   void _disposePlayback() {
     _remoteTap?.loading?.cancel();
     _remoteTap?.limit?.cancel();
+    _dropHeldTap();
     _holdTimer?.cancel();
     _firstSnapshotTimer?.cancel();
     _replanTimer?.cancel();

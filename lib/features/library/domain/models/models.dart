@@ -253,12 +253,12 @@ class AppSettings {
   bool infiniteTabSwipe = AppDefaults.infiniteTabSwipe;
   // Blur behind the status bar on Home and collection top bars.
   bool statusBarBlur = AppDefaults.statusBarBlur;
-  // The blur behind scrolled page headers, on its own toggle. Null (never
-  // set): follows the sheet blur, as it did before it had one.
+  // Unset page headers default to off on desktop and follow sheets on mobile.
   bool? pageHeaderBlurPref;
   @ignore
   bool get pageHeaderBlur =>
       pageHeaderBlurPref ??
+      AppDefaults.pageHeaderBlur ??
       (enableDynamicTheming ? !disableBlur : alwaysBlurSheets);
   // The Dynamic Theming art background on the player screen only, without
   // the app-wide accent/gradient changes.

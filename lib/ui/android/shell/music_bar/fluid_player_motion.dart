@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:ui' show Offset, Rect, Size, lerpDouble;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:looper_player/core/motion/rubber_band.dart';
+import 'package:looper_player/core/services/storage/local_json_store.dart';
 
 import 'package:looper_player/core/theme/app_tokens.dart';
 export 'package:looper_player/core/motion/rubber_band.dart';
@@ -22,6 +24,19 @@ export 'package:looper_player/core/motion/rubber_band.dart';
 /// art snapped into place; at 0.999 the gap is under 2 px. Settling springs
 /// land exactly on 1.0, so the handoff always happens.
 const double kFluidHandoff = 0.999;
+
+const _kSlideUpKey = 'player_slide_up';
+
+/// Slide-up Player setting: the player opens as one sheet, cover first. Off
+/// is the earlier opening, pinned to the screen while the panel uncovers it.
+final ValueNotifier<bool> playerSlideUp = ValueNotifier(
+  LocalJsonStore.readSync(_kSlideUpKey) != false,
+);
+
+void setPlayerSlideUp(bool value) {
+  playerSlideUp.value = value;
+  unawaited(LocalJsonStore.write(_kSlideUpKey, value));
+}
 
 class FluidPlayerGeometry {
   const FluidPlayerGeometry({
@@ -117,9 +132,13 @@ class FluidPlayerGeometry {
     double stretch = 0.0,
     double horizontalOffset = 0.0,
   }) {
-    final double margin = miniMargin * (1.0 - p);
+    // Side and bottom gaps close by halfway, so only the top edge is still
+    // moving at the end: gaps closing in the last frames read as a flick.
+    final double gap =
+        1.0 - (playerSlideUp.value ? p * 2.0 : p).clamp(0.0, 1.0);
+    final double margin = miniMargin * gap;
     double top = collapsedTop * (1.0 - p);
-    double bottom = screenSize.height - restingBottom * (1.0 - p);
+    double bottom = screenSize.height - restingBottom * gap;
     if (stretch > 0) {
       top -= stretch;
     } else if (stretch < 0) {
@@ -182,32 +201,67 @@ class FluidPlayerGeometry {
 /// [distance] into place over its own [start]..[end] slice of the progress.
 /// Collapsing plays the same mapping backwards, so sections leave in reverse.
 class FluidSectionMotion {
-  const FluidSectionMotion(this.start, this.end, {this.slide = true});
+  const FluidSectionMotion(
+    this.start,
+    this.end, {
+    this.slide = true,
+    double? oldStart,
+    double? oldEnd,
+  }) : oldStart = oldStart ?? start,
+       oldEnd = oldEnd ?? end;
 
   final double start;
   final double end;
 
+  /// The slice with [playerSlideUp] off: the earlier opening, unchanged.
+  final double oldStart;
+  final double oldEnd;
+
   /// False for layers that should only fade (e.g. a background fill).
   final bool slide;
 
-  static const double distance = 48.0;
+  static double get distance => playerSlideUp.value ? 14.0 : 48.0;
   static const Curve curve = AppCurves.standard;
 
   // Bottom-up, following the panel as it grows upward and uncovers the lower
   // controls first. Every section is fully in place well before p = 1.
-  static const FluidSectionMotion utilityRow = FluidSectionMotion(0.30, 0.75);
-  static const FluidSectionMotion transportRow = FluidSectionMotion(0.35, 0.80);
-  static const FluidSectionMotion seekBar = FluidSectionMotion(0.40, 0.85);
-  static const FluidSectionMotion songInfo = FluidSectionMotion(0.45, 0.90);
-  static const FluidSectionMotion topBar = FluidSectionMotion(0.55, 1.0);
-  static const FluidSectionMotion backgroundFill = FluidSectionMotion(
-    0.0,
-    1.0,
-    slide: false,
+  static const utilityRow = FluidSectionMotion(
+    0.10,
+    0.60,
+    oldStart: 0.30,
+    oldEnd: 0.75,
   );
+  static const transportRow = FluidSectionMotion(
+    0.12,
+    0.62,
+    oldStart: 0.35,
+    oldEnd: 0.80,
+  );
+  static const seekBar = FluidSectionMotion(
+    0.14,
+    0.64,
+    oldStart: 0.40,
+    oldEnd: 0.85,
+  );
+  static const songInfo = FluidSectionMotion(
+    0.16,
+    0.66,
+    oldStart: 0.45,
+    oldEnd: 0.90,
+  );
+  static const topBar = FluidSectionMotion(
+    0.18,
+    0.68,
+    oldStart: 0.55,
+    oldEnd: 1.0,
+  );
+  static const backgroundFill = FluidSectionMotion(0.0, 1.0, slide: false);
 
-  double _t(double p) =>
-      curve.transform(((p - start) / (end - start)).clamp(0.0, 1.0).toDouble());
+  double _t(double p) {
+    final double from = playerSlideUp.value ? start : oldStart;
+    final double to = playerSlideUp.value ? end : oldEnd;
+    return curve.transform(((p - from) / (to - from)).clamp(0.0, 1.0));
+  }
 
   double opacity(double p) => _t(p);
 

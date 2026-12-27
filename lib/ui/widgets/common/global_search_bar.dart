@@ -187,7 +187,8 @@ class _GlobalSearchBarState extends ConsumerState<GlobalSearchBar> {
               ),
             );
 
-            if (enableBlur) {
+            // Desktop: nothing scrolls under this bar, so a blur only costs.
+            if (enableBlur && !UiUtils.isDesktop) {
               return RepaintBoundary(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(30),

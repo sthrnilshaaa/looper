@@ -1,4 +1,5 @@
 import 'dart:ui' show ImageFilter;
+import 'package:looper_player/ui/widgets/common/player_cover.dart';
 import 'package:looper_player/ui/android/shell/music_bar/fluid_player_motion.dart'
     show kFluidHandoff, FluidSideSwipeRecognizer;
 import 'package:looper_player/ui/android/player/lyrics/lyrics_route.dart';
@@ -185,7 +186,9 @@ class _GestureArtworkWithFeedbackState
     final l10n = AppLocalizations.of(context)!;
     final settings = ref.watch(settingsProvider);
     final enableSlide = settings.enableSlideGesture;
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
+    final isPlaying = ref.watch(
+      playbackProvider.select((s) => s.isPlayingHere),
+    );
     final double targetPadding = GestureArtworkWithFeedback.inset(
       isPlaying: isPlaying,
     );
@@ -352,15 +355,14 @@ class _GestureArtworkWithFeedbackState
     // rubber-bands there instead).
     Widget? neighbourCard(Song? s) {
       if (s == null) return null;
-      final String? art = s.artPath;
-      return OptimizedImage(
-        imagePath: art != null && !art.startsWith('http') ? art : null,
-        imageUrl: art != null && art.startsWith('http') ? art : null,
+      return ClipRRect(
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        fit: BoxFit.cover,
-        cacheWidth: isLandscape
-            ? computedCacheWidth
-            : (slideExtent * MediaQuery.devicePixelRatioOf(context)).toInt(),
+        child: PlayerCover(
+          song: s,
+          cacheWidth: isLandscape
+              ? computedCacheWidth
+              : (slideExtent * MediaQuery.devicePixelRatioOf(context)).toInt(),
+        ),
       );
     }
 

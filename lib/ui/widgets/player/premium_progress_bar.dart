@@ -10,6 +10,7 @@ import 'package:looper_player/features/settings/domain/progress_bar_style.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/ui/widgets/player/seek/song_pulse.dart';
 import 'package:looper_player/ui/widgets/player/styled_seek_track.dart';
+import 'package:looper_player/ui/widgets/player/seek_buffering.dart';
 
 class ExpressiveSlider extends ConsumerStatefulWidget {
   final Duration position;
@@ -259,22 +260,25 @@ class _ExpressiveSliderState extends ConsumerState<ExpressiveSlider> {
             demo: widget.style != null,
             demoPlaying: widget.isPlaying,
             // The wave leaps with each beat.
-            builder: (context, beat) => SquigglySlider(
-              value: displayValue,
-              secondaryTrackValue: secondaryTrackValue,
-              onChanged: _onChanged,
-              onChangeStart: _onChangeStart,
-              onChangeEnd: _onChangeEnd,
-              activeColor: widget.color,
-              inactiveColor: inactive,
-              secondaryActiveColor: secondaryColor,
-              squiggleAmplitude: amplitude * (1 + 0.6 * beat),
-              squiggleWavelength: style.squiggleWavelength,
-              squiggleSpeed: style.waveSpeed,
-              squiggleAnimating:
-                  widget.isPlaying && style.effectsOn && style.ambientFx,
-              thumbGap: style.thumbGap,
-              useLineThumb: false,
+            builder: (context, beat) => SeekBuffering(
+              builder: (effect) => SquigglySlider(
+                buffering: effect,
+                value: displayValue,
+                secondaryTrackValue: secondaryTrackValue,
+                onChanged: _onChanged,
+                onChangeStart: _onChangeStart,
+                onChangeEnd: _onChangeEnd,
+                activeColor: widget.color,
+                inactiveColor: inactive,
+                secondaryActiveColor: secondaryColor,
+                squiggleAmplitude: amplitude * (1 + 0.6 * beat),
+                squiggleWavelength: style.squiggleWavelength,
+                squiggleSpeed: style.waveSpeed,
+                squiggleAnimating:
+                    widget.isPlaying && style.effectsOn && style.ambientFx,
+                thumbGap: style.thumbGap,
+                useLineThumb: false,
+              ),
             ),
           ),
         ),

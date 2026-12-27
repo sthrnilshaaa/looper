@@ -29,7 +29,7 @@ class AnalyzeTopAlbumsSection extends ConsumerWidget {
     final songs = ref
         .read(libraryProvider)
         .songs
-        .where((s) => (s.album ?? 'Unknown Album') == stat.name)
+        .where((s) => s.album?.trim().toLowerCase() == stat.name.toLowerCase())
         .toList();
     ref
         .read(appNavigationProvider.notifier)

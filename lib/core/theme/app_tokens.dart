@@ -13,6 +13,7 @@ abstract final class AppRadius {
   static const double sheet = x4l;
   static const double dialog = x4l;
   static const double card = xl;
+  static const double desktopPanel = 14;
   static const double tile = lg;
   static const double chip = md;
   static const double pill = full;

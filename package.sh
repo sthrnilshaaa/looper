@@ -3,7 +3,7 @@
 # ==============================================================================
 # Flutter Multi-Platform Packaging & Build Suite
 # ==============================================================================
-# Generic packaging script for Linux (.deb, .rpm, .tar.gz, .AppImage) and
+# Generic packaging script for Linux (.pkg.tar.zst, .deb, .rpm, .tar.gz, .AppImage) and
 # Android (Split-per-ABI APKs, Universal APK, App Bundle .aab) builds. When the
 # project defines github/play Android flavors, the APKs are built as `github`
 # and the .aab as `play`.
@@ -70,6 +70,8 @@ own pubspec.yaml / AndroidManifest.xml / linux sources / git config, and can
 be overridden with the flags below.
 
 Targets:
+  arch        Package Arch Linux/CachyOS only (.pkg.tar.zst, x86_64)
+              Run as a regular user with base-devel and zstd installed.
   linux       Package Linux distributions (.deb, .rpm, .tar.gz, .AppImage)
   android     Package Android applications (Split APKs, Universal APK, AAB;
               github flavor for APKs and play flavor for the AAB when defined)
@@ -112,7 +114,7 @@ EOF
 # --- Argument Parsing ---
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        linux|android|windows|all)
+        linux|arch|android|windows|all)
             TARGET="$1"
             shift
             ;;
@@ -337,6 +339,19 @@ if ! command -v flutter &> /dev/null; then
     exit 1
 fi
 
+if [[ "$TARGET" == arch ]]; then
+    if [[ "$(uname -sm)" != "Linux x86_64" ]] || (( EUID == 0 )); then
+        echo "Run the arch target as a regular user on x86_64 Arch Linux or CachyOS." >&2
+        exit 1
+    fi
+    for tool in makepkg pacman fakeroot zstd; do
+        if ! command -v "$tool" >/dev/null; then
+            echo "Missing $tool. Install build tools with: sudo pacman -S --needed base-devel zstd" >&2
+            exit 1
+        fi
+    done
+fi
+
 if [[ "$CLEAN_FLAG" == true ]]; then
     echo "🧹 Cleaning Flutter build cache..."
     flutter clean
@@ -393,6 +408,50 @@ install_hicolor_icons() {
         cp "$ICON_SOURCE" "$hicolor/${src_size}x${src_size}/apps/$APP_NAME.png"
     fi
 }
+
+# Package the prebuilt Flutter bundle. Keep the generated PKGBUILD and
+# makepkg working files separate from the source tree and published files.
+package_arch() (
+    local stage="$PWD/$1" dest="$PWD/$LINUX_DIST_DIR"
+    local version="${VERSION//-/.}" release=1 work artifact
+    local -a deps=(glibc gcc-libs gtk3 alsa-lib libpulse libpipewire)
+    if [[ "$BUILD_NUM" =~ ^[1-9][0-9]*$ ]]; then
+        release="$BUILD_NUM"
+    fi
+    if [[ -n "$NEEDS_FFMPEG" ]]; then
+        deps+=(ffmpeg)
+    fi
+    if ! compgen -G "$stage/usr/lib/$APP_NAME/lib/libmpv.so*" >/dev/null &&
+        grep -qs 'mpv_audio_kit' pubspec.yaml; then
+        deps+=(mpv)
+    fi
+
+    work=$(mktemp -d "$dest/.arch.XXXXXXXX")
+    trap 'rm -rf -- "$work"' EXIT
+    cd "$work"
+    {
+        printf 'pkgname=%q\npkgver=%q\npkgrel=%q\n' "$APP_NAME" "$version" "$release"
+        printf 'pkgdesc=%q\nlicense=(%q)\n' "$DESCRIPTION" "$RPM_LICENSE"
+        echo 'arch=(x86_64)'
+        echo 'options=(!strip !debug)'
+        printf 'depends=('
+        printf '%q ' "${deps[@]}"
+        printf ')\n'
+        printf '_stage=%q\n' "$stage"
+        cat <<'PKG'
+package() {
+    cp -a "$_stage/usr" "$pkgdir/"
+}
+PKG
+    } > PKGBUILD
+
+    PKGDEST="$work" PKGEXT=.pkg.tar.zst makepkg --clean --noconfirm
+    artifact="$APP_NAME-$version-$release-x86_64.pkg.tar.zst"
+    mv -- "$artifact" "$dest/"
+    cd "$dest"
+    sha256sum -- "$artifact" > "$artifact.sha256"
+    printf 'Install with: sudo pacman -U %q\n' "$dest/$artifact"
+)
 
 package_linux() {
     echo ""
@@ -488,6 +547,12 @@ EOF
     if command -v desktop-file-validate &> /dev/null; then
         desktop-file-validate "$stage/usr/share/applications/$LINUX_APP_ID.desktop" \
             || echo "⚠️  desktop-file-validate reported problems (see above)."
+    fi
+
+    if [[ "$TARGET" == arch ]]; then
+        package_arch "$stage"
+        rm -rf "$stage"
+        return
     fi
 
     # 1. Debian Package (.deb)
@@ -1040,7 +1105,7 @@ ISS
 
 # --- Execution Flow ---
 case "$TARGET" in
-    linux)
+    linux|arch)
         package_linux
         ;;
     android)

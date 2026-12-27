@@ -103,29 +103,85 @@ class _FontFamilyTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const availableFonts = AppFonts.selectableFamilies;
-    return ListTile(
-      title: Text(title, style: _tileTitleStyle()),
-      subtitle: Text(subtitle, style: _tileSubtitleStyle()),
-      trailing: SettingsDropdown<String>(
-        value: availableFonts.contains(family)
-            ? family
-            : AppFonts.stackSansText,
-        dropdownColor: AppColors.grey1A,
-        underline: const SizedBox(),
-        items: availableFonts.map((font) {
-          return DropdownMenuItem<String>(
-            value: font,
-            child: Text(
-              font,
-              style: AppFonts.settingsStyle(color: Colors.white),
-            ),
-          );
-        }).toList(),
-        onChanged: (value) {
-          if (value != null) onChanged(value);
-        },
+    return ValueListenableBuilder(
+      valueListenable: ImportedFonts.families,
+      builder: (context, _, _) => ListTile(
+        title: Text(title, style: _tileTitleStyle()),
+        subtitle: Text(subtitle, style: _tileSubtitleStyle()),
+        trailing: SettingsDropdown<String>(
+          value: AppFonts.resolve(family),
+          dropdownColor: AppColors.grey1A,
+          underline: const SizedBox(),
+          items: AppFonts.selectableFamilies.map((font) {
+            return DropdownMenuItem<String>(
+              value: font,
+              child: Text(
+                font,
+                style: AppFonts.settingsStyle(color: Colors.white),
+              ),
+            );
+          }).toList(),
+          onChanged: (value) {
+            if (value != null) onChanged(value);
+          },
+        ),
       ),
+    );
+  }
+}
+
+/// Adds .ttf/.otf files to the font pickers, and lists them for removal.
+class ImportFontTile extends ConsumerWidget {
+  const ImportFontTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListTile(
+          leading: const Icon(LucideIcons.filePlus),
+          title: Text(l10n.importFont, style: _tileTitleStyle()),
+          subtitle: Text(l10n.importFontDesc, style: _tileSubtitleStyle()),
+          onTap: () async {
+            final messenger = ScaffoldMessenger.of(context);
+            if (!await ImportedFonts.pick()) {
+              messenger.showSnackBar(
+                SnackBar(content: Text(l10n.importFontFailed)),
+              );
+            }
+          },
+        ),
+        ValueListenableBuilder(
+          valueListenable: ImportedFonts.families,
+          builder: (context, families, _) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
+            child: Wrap(
+              spacing: AppSpacing.s8,
+              children: [
+                for (final family in families)
+                  InputChip(
+                    label: Text(family),
+                    onDeleted: () async {
+                      final notifier = ref.read(settingsProvider.notifier);
+                      final settings = ref.read(settingsProvider);
+                      await ImportedFonts.remove(family);
+                      if (settings.customFontFamily == family) {
+                        await notifier.updateCustomFontFamily(
+                          AppFonts.activeFontFamily,
+                        );
+                      }
+                      if (settings.customFontFamilyLyrics == family) {
+                        await notifier.updateCustomFontFamilyLyrics(null);
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

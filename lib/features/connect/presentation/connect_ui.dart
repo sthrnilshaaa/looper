@@ -1,4 +1,8 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -9,6 +13,7 @@ import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/theme/app_icons.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/utils/l10n.dart';
+import 'package:looper_player/core/utils/motion.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -47,8 +52,8 @@ TextStyle connectText({
   Color color = Colors.white,
   double? height,
 }) => TextStyle(
-  fontFamily: AppFonts.stackSansHeadline,
-  fontFamilyFallback: AppFonts.scriptFallbackFor(AppFonts.stackSansHeadline),
+  fontFamily: AppFonts.activeFontFamily,
+  fontFamilyFallback: AppFonts.scriptFallbackFor(AppFonts.activeFontFamily),
   fontSize: size,
   fontWeight: FontWeight.values[weight ~/ 100 - 1],
   // One variable font file: the weight is an axis.
@@ -608,11 +613,13 @@ class ConnectIconButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.busy = false,
+    this.size = 38,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
+  final double size;
 
   /// Shows a spinner in place of the icon.
   final bool busy;
@@ -634,8 +641,8 @@ class ConnectIconButton extends StatelessWidget {
                   onPressed!();
                 },
           child: SizedBox(
-            width: 38,
-            height: 38,
+            width: size,
+            height: size,
             child: busy
                 ? const Center(
                     child: SizedBox.square(
@@ -744,14 +751,30 @@ class ConnectProgressBar extends StatelessWidget {
   );
 }
 
-/// A pairing QR code, drawn once into an image. The internet part makes the
-/// code thousands of squares, and painting each of them again on every
-/// scrolled frame made the Connect screen stutter.
+/// A pairing QR code on its white card. It is kept as an image of one pixel
+/// per square and enlarged by a whole number of screen pixels: otherwise some
+/// squares come out wider than others and the white ones shrink, which cameras
+/// can't read.
+///
+/// Until there is a code, a dim made-up one holds its place: an empty white
+/// card lit up the dark screen each time it opened.
 class ConnectQr extends StatefulWidget {
-  const ConnectQr({super.key, required this.data, this.size = 260});
+  const ConnectQr({super.key, required this.data, this.maxSize = 360});
 
-  final String data;
-  final double size;
+  /// Null while the link is still being made.
+  final String? data;
+
+  /// As large as there is room for, up to this.
+  final double maxSize;
+
+  /// White squares around the code; the QR standard asks for four.
+  static const _margin = 4;
+
+  /// The side for [modules] squares in [room]: whole screen pixels for each.
+  static double sideFor(int modules, double room, double pixelRatio) =>
+      math.max(1, (room * pixelRatio / modules + 1e-6).floor()) *
+      modules /
+      pixelRatio;
 
   @override
   State<ConnectQr> createState() => _ConnectQrState();
@@ -759,19 +782,18 @@ class ConnectQr extends StatefulWidget {
 
 class _ConnectQrState extends State<ConnectQr> {
   ui.Image? _image;
-  String? _imageData;
-  double _imagePixels = 0;
+  bool _tooLong = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _render();
+  void initState() {
+    super.initState();
+    unawaited(_render());
   }
 
   @override
   void didUpdateWidget(ConnectQr oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _render();
+    if (oldWidget.data != widget.data) unawaited(_render());
   }
 
   @override
@@ -780,54 +802,195 @@ class _ConnectQrState extends State<ConnectQr> {
     super.dispose();
   }
 
+  /// One pixel per square, the white margin included; null when [data] is too
+  /// long for a QR code.
+  static (Uint8List, int)? _draw(String data) {
+    final code = QrValidator.validate(
+      data: data,
+      version: QrVersions.auto,
+      errorCorrectionLevel: QrErrorCorrectLevel.L,
+    ).qrCode;
+    if (code == null) return null;
+    final squares = QrImage(code);
+    final count = code.moduleCount;
+    final side = count + 2 * ConnectQr._margin;
+    final pixels = Uint32List(side * side)
+      ..fillRange(0, side * side, 0xFFFFFFFF);
+    for (var y = 0; y < count; y++) {
+      for (var x = 0; x < count; x++) {
+        if (!squares.isDark(y, x)) continue;
+        pixels[(y + ConnectQr._margin) * side + x + ConnectQr._margin] =
+            Endian.host == Endian.little ? 0xFF000000 : 0x000000FF;
+      }
+    }
+    return (pixels.buffer.asUint8List(), side);
+  }
+
+  /// Not on the UI thread: this runs while the screen slides in. By itself, as
+  /// a closure in [_render] would take the whole State along, which can't go.
+  static Future<(Uint8List, int)?> _drawAside(String data) =>
+      Isolate.run(() => _draw(data));
+
   Future<void> _render() async {
     final data = widget.data;
-    final pixels = (widget.size * MediaQuery.devicePixelRatioOf(context))
-        .roundToDouble();
-    if (data == _imageData && pixels == _imagePixels) return;
-    _imageData = data;
-    _imagePixels = pixels;
     ui.Image? image;
-    try {
-      image = await QrPainter(
-        data: data,
-        version: QrVersions.auto,
-        gapless: true,
-      ).toImage(pixels);
-    } catch (_) {
-      // QrImageView below shows what is wrong with the data.
+    if (data != null) {
+      final drawn = await _drawAside(data);
+      if (!mounted || data != widget.data) return;
+      if (drawn != null) {
+        final done = Completer<ui.Image>();
+        ui.decodeImageFromPixels(
+          drawn.$1,
+          drawn.$2,
+          drawn.$2,
+          ui.PixelFormat.rgba8888,
+          done.complete,
+        );
+        image = await done.future;
+      }
     }
-    if (!mounted || data != _imageData || pixels != _imagePixels) {
-      image?.dispose();
-      return;
-    }
-    setState(() {
+    if (!mounted || data != widget.data) return image?.dispose();
+    void show() {
       _image?.dispose();
       _image = image;
-    });
+      _tooLong = data != null && image == null;
+    }
+
+    // Without a link this runs inside initState or didUpdateWidget.
+    data == null ? show() : setState(show);
   }
 
   @override
   Widget build(BuildContext context) {
-    final image = _image;
-    if (image == null) {
-      return QrImageView(
-        data: widget.data,
-        size: widget.size,
-        padding: EdgeInsets.zero,
+    if (_tooLong) {
+      return ColoredBox(
+        color: Colors.white,
+        child: QrImageView(data: widget.data ?? '', size: 260),
       );
     }
-    return Semantics(
-      image: true,
-      label: 'QR code',
-      child: RawImage(
-        image: image,
-        width: widget.size,
-        height: widget.size,
-        fit: BoxFit.fill,
-      ),
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Also all of it on screen at once when the phone is on its side.
+        final room = [
+          box.maxWidth,
+          widget.maxSize,
+          MediaQuery.sizeOf(context).height * 0.75,
+        ].reduce(math.min);
+        final ratio = MediaQuery.devicePixelRatioOf(context);
+        final image = _image;
+        final modules = image?.width ?? _DemoQrPainter.modules;
+        final side = image == null
+            ? room
+            : ConnectQr.sideFor(modules, room, ratio);
+        // On whole screen pixels, or its squares blur.
+        final inset = ((room - side) / 2 * ratio).floor() / ratio;
+        final corner = BorderRadius.circular(
+          math.min(AppRadius.xxl, 4 * side / modules),
+        );
+        final fade = Motion.reducedOf(context)
+            ? Duration.zero
+            : AppDurations.medium4;
+        return Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          // The same size with and without a code, so nothing below it jumps.
+          child: SizedBox.square(
+            dimension: room,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: AnimatedOpacity(
+                    opacity: image == null ? 1 : 0,
+                    duration: fade,
+                    child: const RepaintBoundary(
+                      child: CustomPaint(painter: _DemoQrPainter()),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: inset,
+                  top: inset,
+                  width: side,
+                  height: side,
+                  child: AnimatedOpacity(
+                    opacity: image == null ? 0 : 1,
+                    duration: fade,
+                    curve: AppCurves.standard,
+                    child: Semantics(
+                      image: true,
+                      label: 'QR code',
+                      child: ClipRRect(
+                        // Only rounds the margin, never the code.
+                        borderRadius: corner,
+                        child: RawImage(
+                          image: image,
+                          width: side,
+                          height: side,
+                          fit: BoxFit.fill,
+                          filterQuality: FilterQuality.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
+}
+
+/// Looks like a QR code and says nothing: three eyes and scattered squares.
+class _DemoQrPainter extends CustomPainter {
+  const _DemoQrPainter();
+
+  static const _count = 33;
+  static const modules = _count + 2 * ConnectQr._margin;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final each = size.width / modules;
+    final ink = Paint()..color = ConnectColors.outline;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Offset.zero & size,
+        Radius.circular(math.min(AppRadius.xxl, 4 * each)),
+      ),
+      Paint()..color = ConnectColors.track,
+    );
+    Rect at(num x, num y, num side) => Rect.fromLTWH(
+      (x + ConnectQr._margin) * each,
+      (y + ConnectQr._margin) * each,
+      side * each,
+      side * each,
+    );
+    const far = _count - 7;
+    for (final (x, y) in [(0, 0), (far, 0), (0, far)]) {
+      canvas
+        ..drawRect(
+          at(x + 0.5, y + 0.5, 6),
+          Paint()
+            ..color = ink.color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = each,
+        )
+        ..drawRect(at(x + 2, y + 2, 3), ink);
+    }
+    final random = math.Random(7); // The same every time.
+    final dots = Path();
+    for (var y = 0; y < _count; y++) {
+      for (var x = 0; x < _count; x++) {
+        final eye = (x < 8 && (y < 8 || y > far - 2)) || (x > far - 2 && y < 8);
+        if (random.nextBool() && !eye) dots.addRect(at(x, y, 1));
+      }
+    }
+    canvas.drawPath(dots, ink);
+  }
+
+  @override
+  bool shouldRepaint(_DemoQrPainter old) => false;
 }
 
 /// Small caps heading above a card.
@@ -1020,3 +1183,7 @@ class ConnectDirectionTile extends StatelessWidget {
         : null,
   );
 }
+
+/// What to show for [error], without Dart's "Bad state: " in front.
+String connectErrorText(Object error) =>
+    error is StateError ? error.message : '$error';

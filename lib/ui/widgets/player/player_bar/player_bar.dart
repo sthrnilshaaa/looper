@@ -136,40 +136,50 @@ class _PremiumPlayerBar extends ConsumerWidget {
 
                     Expanded(
                       flex: isNarrow ? 4 : 6,
-                      child: Consumer(
-                        builder: (context, ref, child) {
-                          final position = ref.watch(
-                            playbackProvider.select((s) => s.position),
-                          );
-                          final duration = ref.watch(
-                            playbackProvider.select((s) => s.duration),
-                          );
-                          final isPlayingVal = ref.watch(
-                            playbackProvider.select((s) => s.isPlayingHere),
-                          );
-                          final buffer = ref.watch(
-                            playbackProvider.select((s) => s.buffer),
-                          );
-                          final isStreaming = ref.watch(
-                            playbackProvider.select((s) => s.isStreaming),
-                          );
-                          return ExpressiveSlider(
-                            position: position,
-                            duration: duration,
-                            isPlaying: isPlayingVal,
-                            buffer: buffer,
-                            isStreaming: isStreaming,
-                            onSeek: (pos) =>
-                                ref.read(playbackProvider.notifier).seek(pos),
-                            onSeekStart: () => ref
-                                .read(playbackProvider.notifier)
-                                .startScrubbing(),
-                            onSeekEnd: () => ref
-                                .read(playbackProvider.notifier)
-                                .stopScrubbing(),
-                            color: colorScheme.primary,
-                          );
-                        },
+                      // Its own layer: the clock and wave move constantly.
+                      child: RepaintBoundary(
+                        child: Consumer(
+                          builder: (context, ref, child) {
+                            // 5 updates a second: on this short bar the 20
+                            // position reports a second move less than a pixel.
+                            ref.watch(
+                              playbackProvider.select(
+                                (s) => s.position.inMilliseconds ~/ 200,
+                              ),
+                            );
+                            final position = ref
+                                .read(playbackProvider)
+                                .position;
+                            final duration = ref.watch(
+                              playbackProvider.select((s) => s.duration),
+                            );
+                            final isPlayingVal = ref.watch(
+                              playbackProvider.select((s) => s.isPlayingHere),
+                            );
+                            final buffer = ref.watch(
+                              playbackProvider.select((s) => s.buffer),
+                            );
+                            final isStreaming = ref.watch(
+                              playbackProvider.select((s) => s.isStreaming),
+                            );
+                            return ExpressiveSlider(
+                              position: position,
+                              duration: duration,
+                              isPlaying: isPlayingVal,
+                              buffer: buffer,
+                              isStreaming: isStreaming,
+                              onSeek: (pos) =>
+                                  ref.read(playbackProvider.notifier).seek(pos),
+                              onSeekStart: () => ref
+                                  .read(playbackProvider.notifier)
+                                  .startScrubbing(),
+                              onSeekEnd: () => ref
+                                  .read(playbackProvider.notifier)
+                                  .stopScrubbing(),
+                              color: colorScheme.primary,
+                            );
+                          },
+                        ),
                       ),
                     ),
 

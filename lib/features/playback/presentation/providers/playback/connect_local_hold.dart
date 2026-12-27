@@ -22,12 +22,49 @@ extension _LocalHold on Playback {
   /// Next, previous, shuffle... from the notification would reach the others.
   bool get _osCommandReachesOthers => state.isRemoteControl || _leadsZone;
 
-  void _onOsSkip(Future<void> Function() skip) {
-    if (_osCommandReachesOthers) {
-      LoggerHelper.record('[connect] notification skip ignored: others listen');
-      return;
+  Future<void> _onOsSkip({required bool next}) async {
+    if (_osCommandReachesOthers &&
+        LocalJsonStore.readSync(LocalJsonStore.connectNotificationSkips) !=
+            true) {
+      final context = rootNavigatorKey.currentContext;
+      if (_skipPromptOpen || context == null) return;
+      final runtime = ConnectRuntime.instance;
+      final leader = runtime.activeDeviceId;
+      final listeners = runtime.liveZone;
+      final song = state.currentSong?.path;
+      _skipPromptOpen = true;
+      try {
+        final l10n = context.l10n;
+        final allow = await showConnectConfirmSheet(
+          context,
+          title: next ? l10n.skipNext : l10n.previousLabel,
+          subtitle: Platform.isAndroid
+              ? l10n.connectNotificationSkipPrompt
+              : l10n.connectMediaKeySkipPrompt,
+          action: Platform.isAndroid
+              ? l10n.connectAlwaysAllowSkips
+              : l10n.connectAlwaysAllow,
+        );
+        if (!allow || _playbackDisposed) return;
+        unawaited(
+          LocalJsonStore.write(LocalJsonStore.connectNotificationSkips, true),
+        );
+        // A lock-screen prompt may be answered much later.
+        if (!_osCommandReachesOthers ||
+            leader != runtime.activeDeviceId ||
+            !setEquals(listeners, runtime.liveZone) ||
+            song != state.currentSong?.path) {
+          return;
+        }
+      } finally {
+        _skipPromptOpen = false;
+      }
     }
-    unawaited(skip());
+    if (next) {
+      await skipNext();
+    } else {
+      await skipPrevious();
+    }
   }
 
   /// The leader's position while its own player is silent.

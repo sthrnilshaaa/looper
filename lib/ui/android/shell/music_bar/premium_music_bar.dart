@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/widgets/common/player_cover.dart';
 import 'package:looper_player/core/utils/activity_log.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_route.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
@@ -862,6 +863,14 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
         cacheWidth: (decodeWidth * dpr).toInt(),
       );
       morphStill = morphImage;
+      // In flight it must be the very picture it lands on, or the cover
+      // flicks at the end of the open (a 16:9 frame: whole vs cropped).
+      if (styledArt || !isImmersive) {
+        morphImage = PlayerCover(
+          song: song,
+          cacheWidth: (decodeWidth * dpr).toInt(),
+        );
+      }
       // The song's motion art, the same texture the real artwork plays, so
       // the handoff swaps like for like instead of cutting still -> video.
       final bool animateCover =
@@ -1369,7 +1378,10 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                         visible: p > 0.01,
                                         tickers: p > 0.01,
                                         child: Opacity(
-                                          opacity: barGlass
+                                          // Solid early: at opacity p, Home showed
+                                          // through an empty-looking box.
+                                          opacity:
+                                              barGlass || playerSlideUp.value
                                               ? FluidBarBlur.backgroundOpacity(
                                                   p,
                                                 )
@@ -1414,7 +1426,18 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                   Positioned.fill(
                                     key: const ValueKey('fluid_expanded'),
                                     child: Transform.translate(
-                                      offset: Offset(0, -lift),
+                                      // With the art at the top (immersive and the
+                                      // styled layouts) the player rides the panel's
+                                      // top edge: pinned to the screen, the cover
+                                      // stayed clipped away until late in the open.
+                                      offset: Offset(
+                                        0,
+                                        (isImmersive && playerSlideUp.value
+                                                ? geometry.collapsedTop *
+                                                      (1 - p)
+                                                : 0.0) -
+                                            lift,
+                                      ),
                                       // Tickers on as soon as it shows: Riverpod
                                       // pauses a widget's subscriptions while its
                                       // TickerMode is off, so holding them until
@@ -1424,7 +1447,15 @@ class PremiumMusicBarState extends ConsumerState<PremiumMusicBar>
                                       child: _fluidLayer(
                                         visible: p > 0.01,
                                         tickers: p > 0.01,
-                                        child: expandedPlayer,
+                                        child: Opacity(
+                                          opacity:
+                                              isImmersive && playerSlideUp.value
+                                              ? FluidBarBlur.backgroundOpacity(
+                                                  p,
+                                                )
+                                              : 1,
+                                          child: expandedPlayer,
+                                        ),
                                       ),
                                     ),
                                   ),

@@ -385,7 +385,7 @@ class AdvancedLyricLine extends ConsumerWidget {
             child: Text(
               ts,
               style: AppFonts.familyStyle(
-                AppFonts.jetBrainsMono,
+                AppFonts.activeFontFamily,
                 fontSize: 11,
                 fontWeight: lit ? FontWeight.w600 : FontWeight.w400,
                 color: lit ? activeColor : Colors.white.withValues(alpha: 0.38),

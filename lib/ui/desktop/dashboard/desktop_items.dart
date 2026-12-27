@@ -95,7 +95,7 @@ extension _DashboardDesktopItems on HomeDashboard {
                 songs: songs,
               );
         },
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.desktopPanel),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -160,7 +160,7 @@ extension _DashboardDesktopItems on HomeDashboard {
               .read(appNavigationProvider.notifier)
               .showAlbum(album, unknownArtist: l10n.unknownArtist);
         },
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.desktopPanel),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
@@ -217,11 +217,11 @@ extension _DashboardDesktopItems on HomeDashboard {
                 songs: genreSongs,
               );
         },
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.desktopPanel),
         child: Container(
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.04),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(AppRadius.desktopPanel),
             border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
           ),
           padding: const EdgeInsets.all(16),

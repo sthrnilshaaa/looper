@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:looper_player/core/motion/tab_jelly.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -63,7 +64,7 @@ Future<void> showRemoteMessageSheet(
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     barrierColor: Colors.black54,
-    builder: (_) => _RemoteMessageSheet(message: message),
+    builder: (_) => SheetJelly(child: _RemoteMessageSheet(message: message)),
   );
   visible.set(false);
 }

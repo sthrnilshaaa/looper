@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/desktop/shell/desktop_empty_state_layout.dart';
 import 'package:looper_player/core/providers/player_expand_provider.dart';
 import 'package:looper_player/features/connect/presentation/desktop_connect_pane.dart';
 import 'package:looper_player/ui/desktop/shell/desktop_panel.dart';
@@ -249,39 +250,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     song: currentSong,
                                     style: settings.appBlurStyle,
                                   )
-                                : ImageFiltered(
-                                    // The key must sit on the switcher's direct
-                                    // child, or a new song swaps in with no fade.
-                                    key: ValueKey(currentSongArtPath),
-                                    // The 80px art is stretched across a whole
-                                    // desktop window: a wide blur plus smooth
-                                    // upscaling keeps it from looking blocky.
-                                    imageFilter: ImageFilter.blur(
-                                      sigmaX: 64,
-                                      sigmaY: 64,
-                                      tileMode: TileMode.clamp,
-                                    ),
-                                    child: Image.file(
-                                      File(currentSongArtPath),
-                                      // Without a size the image keeps its own
-                                      // (tiny) size instead of filling the window.
-                                      width: double.infinity,
-                                      height: double.infinity,
-                                      fit: BoxFit.cover,
-                                      filterQuality: FilterQuality.medium,
-                                      // Downsample before blurring, same as every
-                                      // other blurred-background usage in the app
-                                      // (BlurredBackgroundArt, android_lyrics_screen,
-                                      // song_info_screen, looper_analyze_view) -
-                                      // without this the full-resolution art was
-                                      // decoded on every song change just to be
-                                      // blurred away.
-                                      cacheWidth: 80,
-                                      cacheHeight: 80,
-                                      gaplessPlayback: true,
-                                      errorBuilder: (_, _, _) =>
-                                          const SizedBox.shrink(),
-                                    ),
+                                // Blurred once per song into an image, as on
+                                // Android: a live blur of the whole window
+                                // was redone on every frame.
+                                : BlurredBackgroundArt(
+                                    key: const ValueKey('classic'),
+                                    song: currentSong!,
+                                    sigma: 64,
+                                    motion: false,
+                                    crossfade: true,
                                   ),
                           ),
                         ),
@@ -774,6 +751,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildEmptyState(BuildContext context, AppLocalizations l10n) {
-    return EmptyLibraryView(title: l10n.noSongsFound);
+    return DesktopEmptyStateLayout(
+      child: EmptyLibraryView(title: l10n.noSongsFound, compactActions: true),
+    );
   }
 }

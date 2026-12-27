@@ -25,10 +25,14 @@ class AnalyzeTopArtistsSection extends ConsumerWidget {
 
   void _open(WidgetRef ref, BuildContext context, ArtistStat stat) {
     AppHaptics.light();
-    final songs = ref
-        .read(libraryProvider)
-        .songs
-        .where((s) => (s.artist ?? 'Unknown Artist') == stat.name)
+    final library = ref.read(libraryProvider);
+    final known = {for (final a in library.artists) a.name: a};
+    final songs = library.songs
+        .where(
+          (s) =>
+              AnalyzeSnapshot.artistOf(s.artist, known).toLowerCase() ==
+              stat.name.toLowerCase(),
+        )
         .toList();
     final url = stat.imageUrl;
     final isNetwork = url != null && url.startsWith('http');

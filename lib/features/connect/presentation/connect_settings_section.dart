@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
@@ -9,19 +8,21 @@ import 'package:looper_player/core/services/storage/db_service.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/utils/l10n.dart';
+import 'package:looper_player/core/utils/logger_helper.dart';
 import 'package:looper_player/core/utils/motion.dart';
 import 'package:looper_player/features/settings/presentation/widgets/settings_widgets.dart';
-import 'package:looper_player/features/settings/presentation/widgets/style_sheet_controls.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../connect_chat_notification.dart';
+import '../connect_lan_cache.dart';
 import '../connect_discovery_service.dart';
 import '../connect_peer.dart';
 import '../connect_profile.dart';
 import '../connect_runtime.dart';
 import '../device_identity_service.dart';
-import 'connect_device_picker.dart';
+import 'connect_device_sheet.dart';
+import 'connect_hero.dart';
+import 'connect_pair_sheet.dart';
 import 'connect_scan_screen.dart';
 import 'connect_sheets.dart';
 import 'connect_ui.dart';
@@ -31,7 +32,11 @@ import 'connect_pill.dart';
 /// card group: it lays out its own cards.
 class ConnectSettingsSection extends ConsumerStatefulWidget
     implements SettingsStandaloneCard {
-  const ConnectSettingsSection({super.key});
+  const ConnectSettingsSection({super.key, this.sheet = false});
+
+  /// In a bottom sheet, which has its own title and no room for the switch
+  /// beside it ([ConnectPowerSwitch]).
+  final bool sheet;
 
   @override
   ConsumerState<ConnectSettingsSection> createState() =>
@@ -42,14 +47,11 @@ class _ConnectSettingsSectionState
     extends ConsumerState<ConnectSettingsSection> {
   final ConnectRuntime _runtime = ConnectRuntime.instance;
   final Map<String, ConnectPeer> _nearby = {};
-  Timer? _pinTimer;
   Timer? _scanTimer;
   StreamSubscription<ConnectPeer>? _peerSubscription;
   DeviceIdentity? _identity;
   List<TrustedDevice> _trusted = const [];
   int _lastTrustedVersion = -1;
-  String? _qrPayload;
-  String? _qrPin;
   String? _error;
   bool _enabled = false;
   bool _loading = true;
@@ -59,6 +61,7 @@ class _ConnectSettingsSectionState
   @override
   void initState() {
     super.initState();
+    unawaited(ConnectLanCache.instance.init());
     _runtime.addListener(_onRuntimeChanged);
     unawaited(_initialize());
   }
@@ -66,7 +69,6 @@ class _ConnectSettingsSectionState
   @override
   void dispose() {
     _runtime.removeListener(_onRuntimeChanged);
-    _pinTimer?.cancel();
     _scanTimer?.cancel();
     unawaited(_peerSubscription?.cancel());
     if (_scanning) unawaited(_runtime.discovery.stopDiscovery());
@@ -83,14 +85,10 @@ class _ConnectSettingsSectionState
     if (_enabled != _runtime.isEnabled && !_loading && !_busy) {
       _enabled = _runtime.isEnabled;
       if (_enabled) {
-        unawaited(_refreshQr());
-        _startPinTicker();
         unawaited(_startDiscovery());
       } else {
-        _pinTimer?.cancel();
         unawaited(_stopDiscovery());
         _nearby.clear();
-        _qrPayload = null;
       }
       setState(() {});
     }
@@ -111,8 +109,6 @@ class _ConnectSettingsSectionState
       await _reloadTrustedDevices();
       if (_enabled) {
         await _runtime.refreshAvailableTargets();
-        await _refreshQr();
-        _startPinTicker();
         unawaited(_startDiscovery());
       }
     } catch (error) {
@@ -133,15 +129,14 @@ class _ConnectSettingsSectionState
     try {
       if (enabled) {
         await _runtime.start();
-        await _refreshQr();
-        _startPinTicker();
+        if (!mounted) return;
+        // First: the search does nothing while this is off.
+        setState(() => _enabled = true);
         unawaited(_startDiscovery());
       } else {
         await _stopDiscovery();
         await _runtime.stop();
-        _pinTimer?.cancel();
         _nearby.clear();
-        _qrPayload = null;
       }
       if (mounted) setState(() => _enabled = enabled);
     } catch (error) {
@@ -151,37 +146,6 @@ class _ConnectSettingsSectionState
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  bool _makingQr = false;
-
-  Future<void> _refreshQr() async {
-    if (_makingQr) return;
-    _makingQr = true;
-    try {
-      final link = await _runtime.qrLink();
-      if (!mounted) return;
-      setState(() {
-        _qrPayload = link;
-        _qrPin = _runtime.pairing.pin;
-      });
-    } catch (error) {
-      if (mounted) {
-        setState(() => _error = 'Could not create pairing QR: $error');
-      }
-    } finally {
-      _makingQr = false;
-    }
-  }
-
-  void _startPinTicker() {
-    _pinTimer?.cancel();
-    _pinTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      // Only the countdown changes each second, and it redraws itself.
-      if (mounted && _enabled && _qrPin != _runtime.pairing.pin) {
-        unawaited(_refreshQr());
-      }
-    });
   }
 
   Future<void> _startDiscovery() async {
@@ -297,26 +261,60 @@ class _ConnectSettingsSectionState
     }
   }
 
-  Future<void> _connectWithDirection(
-    ConnectDeviceTarget target,
-    ConnectDirection direction,
-  ) async {
-    if (_busy) return;
+  /// Runs [action] with the page busy, and says what went wrong.
+  Future<bool> _run(Future<void> Function() action) async {
+    if (_busy) return false;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await _runtime.connect(target, direction);
-      if (mounted) {
-        ConnectPill.showMode(direction, target.device);
-      }
+      await action();
+      return true;
     } catch (error) {
-      if (mounted) {
-        setState(() => _error = 'Could not connect: $error');
-      }
+      if (mounted) setState(() => _error = 'Could not connect: $error');
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openDevice(
+    ConnectDeviceTarget target,
+    String name,
+    String status,
+  ) async {
+    final device = target.device;
+    final id = device.deviceId;
+    final choice = await showConnectDeviceSheet(
+      context,
+      name: name,
+      status: status,
+      mode: _runtime.directionFor(id),
+      available: target.isAvailable,
+    );
+    if (choice == null || !mounted) return;
+    switch (choice.action) {
+      case ConnectDeviceAction.setMode:
+        final mode = choice.mode!;
+        if (mode == _runtime.directionFor(id)) return;
+        if (await _run(() => _runtime.connect(target, mode))) {
+          ConnectPill.showMode(mode, device);
+        }
+      case ConnectDeviceAction.connect:
+        // The music starts once the other device's user accepts.
+        await _run(() => _runtime.invite(target));
+      case ConnectDeviceAction.disconnect:
+        final l10n = context.l10n;
+        final ok = await showConnectConfirmSheet(
+          context,
+          title: l10n.connectDisconnectTitle(name),
+          subtitle: l10n.connectDisconnectHint,
+          action: l10n.connectDisconnect,
+        );
+        if (ok && mounted) await _run(() => _runtime.removeFromZone(id));
+      case ConnectDeviceAction.unpair:
+        await _confirmUnpair(device);
     }
   }
 
@@ -352,7 +350,6 @@ class _ConnectSettingsSectionState
       await DbService.reopen();
       await _runtime.identity.load();
       await _reloadTrustedDevices();
-      if (_enabled) await _refreshQr();
     } catch (error) {
       if (mounted) {
         setState(() => _error = 'Database retry failed: $error');
@@ -364,37 +361,113 @@ class _ConnectSettingsSectionState
 
   @override
   Widget build(BuildContext context) {
-    final pin = _runtime.pairing.pin;
-    return ListenableBuilder(
-      listenable: _runtime,
-      builder: (context, _) {
-        // Options only show while they can do something.
-        final targets = _runtime.availableTargets;
-        final linked = _enabled && targets.any((t) => t.isAvailable);
-        final onWifi =
-            _enabled && targets.any((t) => t.isAvailable && !t.isRelayed);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SettingsCardBox(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SettingsSwitchTile(
-                    title: const Text('Looper Connect'),
-                    subtitle: Text(
-                      _enabled
-                          ? 'On. ${_identity == null ? 'This device' : connectLocalTitle(_identity!.name)} is visible '
-                                'to paired devices on this Wi-Fi.'
-                          : 'Play, control and listen together with your other '
-                                'devices on the same Wi-Fi.',
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        listTileTheme: theme.listTileTheme.copyWith(
+          titleTextStyle: connectTitleStyle,
+          subtitleTextStyle: _subtitle,
+        ),
+      ),
+      child: ListenableBuilder(
+        listenable: _runtime,
+        builder: (context, _) {
+          // Options only show while they can do something.
+          final targets = _runtime.availableTargets;
+          final linked = _enabled && targets.any((t) => t.isAvailable);
+          final onWifi =
+              _enabled && targets.any((t) => t.isAvailable && !t.isRelayed);
+          final online = targets.where((t) => t.isConnected).length;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConnectHero(
+                // Read from the runtime, which knows before this page has
+                // loaded its list, so the picture does not shrink on opening.
+                compact:
+                    _runtime.isEnabled &&
+                    (targets.isNotEmpty || _trusted.isNotEmpty),
+                heading: !widget.sheet || (_enabled && online > 0)
+                    ? Column(
+                        children: [
+                          if (!widget.sheet)
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                'Looper Connect',
+                                textAlign: TextAlign.center,
+                                style: connectText(
+                                  size: 30,
+                                  weight: 600,
+                                  tracking: -3.5,
+                                ),
+                              ),
+                            ),
+                          if (_enabled && online > 0) ...[
+                            const SizedBox(height: AppSpacing.s4),
+                            Text(
+                              l10n.connectOnlineCount(online),
+                              textAlign: TextAlign.center,
+                              style: _subtitle,
+                            ),
+                          ],
+                        ],
+                      )
+                    : null,
+              ),
+              const SizedBox(height: AppSpacing.s20),
+              if (_enabled)
+                Row(
+                  children: [
+                    Expanded(
+                      child: ConnectButton(
+                        label: l10n.connectPairDevice,
+                        icon: LucideIcons.qrCode,
+                        onPressed: () => showConnectPairSheet(context),
+                      ),
                     ),
-                    value: _enabled,
-                    onChanged: _loading || _busy ? null : _setEnabled,
+                    if (canScanConnectCode) ...[
+                      const SizedBox(width: AppSpacing.s10),
+                      ConnectIconButton(
+                        icon: LucideIcons.scanLine,
+                        tooltip: l10n.connectScanQr,
+                        size: 50,
+                        onPressed: () => scanConnectCode(context),
+                      ),
+                    ],
+                  ],
+                )
+              else
+                ConnectButton(
+                  label: l10n.connectTurnOn,
+                  busy: _busy,
+                  onPressed: _loading ? null : () => _setEnabled(true),
+                ),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.s10),
+                ConnectNotice(
+                  text: _error!,
+                  error: true,
+                  action: ConnectIconButton(
+                    icon: LucideIcons.refreshCw,
+                    tooltip: 'Retry',
+                    onPressed: _busy ? null : _retryDatabase,
                   ),
-                  if (linked) ...[
-                    const _Hairline(),
+                ),
+              ],
+              if (_enabled && _busy) ...[
+                const SizedBox(height: AppSpacing.s16),
+                const ConnectProgressBar(),
+              ],
+              if (_enabled) ...[
+                _label(l10n.connectYourDevices),
+                _trustedCard(),
+                const SizedBox(height: AppSpacing.s10),
+                _nearbyCard(),
+                ..._group(l10n.connectTogether, [
+                  if (linked)
                     SettingsSwitchTile(
                       title: const Text('Play along automatically'),
                       subtitle: const Text(
@@ -408,34 +481,7 @@ class _ConnectSettingsSectionState
                           : (value) =>
                                 unawaited(_runtime.setListenTogether(value)),
                     ),
-                  ],
-                  if (_enabled && Platform.isAndroid) ...[
-                    const _Hairline(),
-                    ValueListenableBuilder(
-                      valueListenable: ConnectChatNotification.enabled,
-                      builder: (context, on, _) => SettingsSwitchTile(
-                        title: Text(context.l10n.connectChatNotify),
-                        subtitle: Text(context.l10n.connectChatNotifyHint),
-                        value: on,
-                        onChanged: (value) => unawaited(
-                          ConnectChatNotification.setEnabled(value),
-                        ),
-                      ),
-                    ),
-                    const _Hairline(),
-                    ValueListenableBuilder(
-                      valueListenable: ConnectChatNotification.sound,
-                      builder: (context, on, _) => SettingsSwitchTile(
-                        title: Text(context.l10n.connectChatSound),
-                        subtitle: Text(context.l10n.connectChatSoundHint),
-                        value: on,
-                        onChanged: (value) =>
-                            unawaited(ConnectChatNotification.setSound(value)),
-                      ),
-                    ),
-                  ],
-                  if (onWifi) ...[
-                    const _Hairline(),
+                  if (onWifi)
                     SettingsSwitchTile(
                       title: const Text('0ms latency sync'),
                       subtitle: const Text(
@@ -448,25 +494,23 @@ class _ConnectSettingsSectionState
                           : (value) =>
                                 unawaited(_runtime.setZeroLatencySync(value)),
                     ),
-                  ],
-                  if (onWifi) ...[
-                    const _Hairline(),
+                  if (_trusted.length > 1)
                     SettingsSwitchTile(
-                      title: const Text('Share local files over Wi-Fi'),
+                      title: const Text('Mesh networking'),
                       subtitle: const Text(
-                        'A paired device that doesn\'t have a song can stream it '
-                        'from this one while it buffers. Synced across connected '
-                        'devices.',
+                        'Relay songs, controls and direction settings across 3+ '
+                        'paired devices and hops when not directly connected. '
+                        'Synced across connected devices.',
                       ),
-                      value: _runtime.shareLocalFiles,
+                      value: _runtime.meshEnabled,
                       onChanged: _loading
                           ? null
                           : (value) =>
-                                unawaited(_runtime.setShareLocalFiles(value)),
+                                unawaited(_runtime.setMeshEnabled(value)),
                     ),
-                  ],
-                  if (onWifi) ...[
-                    const _Hairline(),
+                ]),
+                ..._group(l10n.connectSyncSharing, [
+                  if (onWifi)
                     SettingsSwitchTile(
                       title: const Text('Sync playback & audio settings'),
                       subtitle: const Text(
@@ -481,9 +525,7 @@ class _ConnectSettingsSectionState
                               _runtime.setPrefsSync(playbackSettings: value),
                             ),
                     ),
-                  ],
-                  if (onWifi) ...[
-                    const _Hairline(),
+                  if (onWifi)
                     SettingsSwitchTile(
                       title: const Text('Sync liked songs'),
                       subtitle: const Text(
@@ -496,153 +538,111 @@ class _ConnectSettingsSectionState
                           : (value) =>
                                 unawaited(_runtime.setPrefsSync(likes: value)),
                     ),
-                  ],
-                  if (_enabled && _trusted.length > 1) ...[
-                    const _Hairline(),
+                  if (onWifi)
                     SettingsSwitchTile(
-                      title: const Text('Mesh networking'),
+                      title: const Text('Share local files over Wi-Fi'),
                       subtitle: const Text(
-                        'Relay songs, controls and direction settings across 3+ '
-                        'paired devices and hops when not directly connected. '
-                        'Synced across connected devices.',
+                        'A paired device that doesn\'t have a song can stream it '
+                        'from this one while it buffers. Synced across connected '
+                        'devices.',
                       ),
-                      value: _runtime.meshEnabled,
+                      value: _runtime.shareLocalFiles,
                       onChanged: _loading
                           ? null
                           : (value) =>
-                                unawaited(_runtime.setMeshEnabled(value)),
+                                unawaited(_runtime.setShareLocalFiles(value)),
                     ),
-                  ],
-                  if (_loading || _busy)
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        AppSpacing.s20,
-                        0,
-                        AppSpacing.s20,
-                        AppSpacing.s16,
+                  ValueListenableBuilder(
+                    valueListenable: ConnectLanCache.instance.enabled,
+                    builder: (context, on, _) => SettingsSwitchTile(
+                      title: const Text('Save songs from connected devices'),
+                      subtitle: const Text(
+                        'Cache songs streamed over Wi-Fi on this device for offline playback.',
                       ),
-                      child: ConnectProgressBar(),
+                      value: on,
+                      onChanged: (value) =>
+                          unawaited(ConnectLanCache.instance.setEnabled(value)),
                     ),
-                ],
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: AppSpacing.s10),
-              ConnectNotice(
-                text: _error!,
-                error: true,
-                action: ConnectIconButton(
-                  icon: LucideIcons.refreshCw,
-                  tooltip: 'Retry',
-                  onPressed: _busy ? null : _retryDatabase,
+                  ),
+                ]),
+                if (Platform.isAndroid || Platform.isLinux)
+                  ..._group(l10n.connectChat, [
+                    ValueListenableBuilder(
+                      valueListenable: ConnectChatNotification.enabled,
+                      builder: (context, on, _) => SettingsSwitchTile(
+                        title: Text(context.l10n.connectChatNotify),
+                        subtitle: Text(context.l10n.connectChatNotifyHint),
+                        value: on,
+                        onChanged: (value) => unawaited(
+                          ConnectChatNotification.setEnabled(value),
+                        ),
+                      ),
+                    ),
+                    ValueListenableBuilder(
+                      valueListenable: ConnectChatNotification.sound,
+                      builder: (context, on, _) => SettingsSwitchTile(
+                        title: Text(context.l10n.connectChatSound),
+                        subtitle: Text(context.l10n.connectChatSoundHint),
+                        value: on,
+                        onChanged: (value) =>
+                            unawaited(ConnectChatNotification.setSound(value)),
+                      ),
+                    ),
+                  ]),
+              ],
+              const SizedBox(height: AppSpacing.s28),
+              const ConnectAbout(),
+              if (widget.sheet && _enabled) ...[
+                const SizedBox(height: AppSpacing.s10),
+                SettingsCardBox(
+                  child: SettingsSwitchTile(
+                    title: const Text('Looper Connect'),
+                    value: true,
+                    onChanged: _loading || _busy ? null : _setEnabled,
+                  ),
                 ),
-              ),
+              ],
             ],
-            if (_enabled) ...[
-              const SizedBox(height: AppSpacing.s10),
-              _pairCard(pin),
-              const SizedBox(height: AppSpacing.s10),
-              _nearbyCard(),
-              const SizedBox(height: AppSpacing.s10),
-              _trustedCard(),
-            ],
-            const SizedBox(height: AppSpacing.s10),
-            const ConnectAbout(),
-          ],
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
-  Widget _pairCard(String? pin) => SettingsCardBox(
-    padding: const EdgeInsets.all(AppSpacing.s20),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            ConnectDeviceBadge(
-              icon: connectPlatformIcon(_identity?.platform ?? ''),
-            ),
-            const SizedBox(width: AppSpacing.s12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Pair a new device', style: kSettingsRowTitle),
-                  const SizedBox(height: AppSpacing.s2),
-                  Text(
-                    context.l10n.connectQrLocal,
-                    style: kSettingsRowSubtitle,
-                  ),
-                ],
-              ),
-            ),
-            ConnectIconButton(
-              icon: LucideIcons.refreshCw,
-              tooltip: 'New PIN',
-              onPressed: _busy
-                  ? null
-                  : () {
-                      _runtime.pairing.rotatePin();
-                      unawaited(_refreshQr());
-                      setState(() {});
-                    },
-            ),
-          ],
-        ),
-        if (_qrPayload != null) ...[
-          const SizedBox(height: AppSpacing.s20),
-          Center(
-            child: Container(
-              padding: const EdgeInsets.all(AppSpacing.s12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(AppRadius.xxl),
-              ),
-              child: ConnectQr(data: _qrPayload!),
-            ),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.s20),
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('PIN', style: kSettingsRowSubtitle),
-                  Text(
-                    pin ?? '------',
-                    style: AppFonts.settingsStyle(
-                      color: Colors.white,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w700,
-                    ).copyWith(letterSpacing: 6),
-                  ),
-                ],
-              ),
-            ),
-            const _PinExpiry(),
-          ],
-        ),
-        if (canScanConnectCode) ...[
-          const SizedBox(height: AppSpacing.s20),
-          ConnectButton(
-            label: context.l10n.connectScanQr,
-            icon: LucideIcons.scanLine,
-            onPressed: () => scanConnectCode(context),
-          ),
-        ],
-      ],
-    ),
+  static final _subtitle = connectSubtitleStyle.copyWith(
+    color: Colors.white.withValues(alpha: 0.55),
+    height: 19 / 14,
   );
+
+  Widget _label(String text) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.s28),
+    child: ConnectSectionLabel(text),
+  );
+
+  /// A titled card of switches; nothing at all while none applies.
+  List<Widget> _group(String title, List<Widget> tiles) => [
+    if (tiles.isNotEmpty) ...[
+      _label(title),
+      SettingsCardBox(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, tile) in tiles.indexed) ...[
+              if (i > 0) const _Hairline(),
+              tile,
+            ],
+          ],
+        ),
+      ),
+    ],
+  ];
 
   Widget _nearbyCard() => SettingsCardBox(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         ListTile(
+          leading: const ConnectDeviceBadge(icon: LucideIcons.radar),
           title: const Text('Nearby devices'),
           subtitle: Text(
             _scanning
@@ -692,113 +692,85 @@ class _ConnectSettingsSectionState
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ListTile(
-          title: const Text('Paired devices'),
-          subtitle: Text(
-            _trusted.isEmpty
-                ? 'Devices you pair appear here'
-                : _runtime.meshEnabled && _runtime.reachablePeerCount > 0
-                ? '${_trusted.length} paired · ${_runtime.reachablePeerCount} in mesh'
-                      '${_runtime.relayedPeerCount > 0 ? ' (${_runtime.relayedPeerCount} relayed)' : ''}'
-                : '${_trusted.length} paired',
+        if (_trusted.isEmpty)
+          ListTile(
+            leading: const ConnectDeviceBadge(icon: LucideIcons.monitorSpeaker),
+            title: Text(context.l10n.connectNonePaired),
           ),
-        ),
-        for (final device in _trusted) ...[
-          const _Hairline(),
-          Builder(
-            builder: (context) {
-              final target =
-                  _runtime.availableTargets
-                      .where((t) => t.device.deviceId == device.deviceId)
-                      .firstOrNull ??
-                  ConnectDeviceTarget(device: device);
-              final syncedDir = _runtime.directionFor(device.deviceId);
-              final active = syncedDir != null;
-              final connected = target.isConnected;
-              final available = target.isAvailable;
-              final status = switch (syncedDir) {
-                ConnectDirection.toThere => 'Forward',
-                ConnectDirection.toHere => 'Current',
-                ConnectDirection.bothWays => 'Both · synced',
-                null =>
-                  connected
-                      ? 'Connected'
-                      : target.peer != null
-                      ? 'Nearby'
-                      : 'Last seen ${_formatDate(device.lastSeenAt)}',
-              };
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    onTap: available
-                        ? () => showConnectDevicePicker(context)
-                        : null,
-                    leading: ConnectOnlineDot(
-                      online: connected,
-                      child: ConnectPeerAvatar(
-                        deviceId: device.deviceId,
-                        fallbackIcon: connectPlatformIcon(device.platform),
-                        active: active || connected,
-                      ),
-                    ),
-                    title: Text(
-                      connectPeerTitle(device.deviceId, device.deviceName),
-                    ),
-                    subtitle: Text(
-                      [
-                        if (connected) connectLinkType(target),
-                        if (connectPeerTitle(
-                              device.deviceId,
-                              device.deviceName,
-                            ) !=
-                            device.deviceName)
-                          device.deviceName,
-                        device.platform,
-                        status,
-                      ].join(' · '),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!connected) ...[
-                          ConnectReconnectButton(device: device),
-                          const SizedBox(width: AppSpacing.s8),
-                        ],
-                        ConnectIconButton(
-                          icon: LucideIcons.unlink,
-                          tooltip: 'Unpair',
-                          onPressed: () => _confirmUnpair(device),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!connected) ConnectReconnectFailed(device: device),
-                  // The modes are for a device in use; the row opens the
-                  // sheet to connect one.
-                  if (active && available)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.s16,
-                        0,
-                        AppSpacing.s16,
-                        AppSpacing.s12,
-                      ),
-                      child: ConnectDirectionButtons(
-                        enabled: !_busy,
-                        current: syncedDir,
-                        onChoose: (direction) =>
-                            unawaited(_connectWithDirection(target, direction)),
-                      ),
-                    ),
-                ],
-              );
-            },
+        if (_runtime.meshEnabled && _runtime.reachablePeerCount > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.s20,
+              AppSpacing.s14,
+              AppSpacing.s20,
+              AppSpacing.s4,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                '${_runtime.reachablePeerCount} in mesh'
+                '${_runtime.relayedPeerCount > 0 ? ' (${_runtime.relayedPeerCount} relayed)' : ''}',
+                style: _subtitle,
+              ),
+            ),
           ),
+        for (final (i, device) in _trusted.indexed) ...[
+          if (i > 0) const _Hairline(),
+          _deviceRow(device),
         ],
       ],
     ),
   );
+
+  Widget _deviceRow(TrustedDevice device) {
+    final target =
+        _runtime.availableTargets
+            .where((t) => t.device.deviceId == device.deviceId)
+            .firstOrNull ??
+        ConnectDeviceTarget(device: device);
+    final mode = _runtime.directionFor(device.deviceId);
+    final connected = target.isConnected;
+    final name = connectPeerTitle(device.deviceId, device.deviceName);
+    final status = [
+      if (connected) connectLinkType(target),
+      // The name already says it unless its owner set one of their own.
+      if (connectUserName(device.deviceId, device.deviceName) !=
+          device.deviceName)
+        device.deviceName,
+      if (!connected)
+        target.peer != null
+            ? context.l10n.connectNearby
+            : 'Last seen ${_formatDate(device.lastSeenAt)}',
+    ].join(' · ');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          onTap: _busy
+              ? null
+              : () => unawaited(_openDevice(target, name, status)),
+          leading: ConnectOnlineDot(
+            online: connected,
+            child: ConnectPeerAvatar(
+              deviceId: device.deviceId,
+              fallbackIcon: connectPlatformIcon(device.platform),
+              active: mode != null || connected,
+            ),
+          ),
+          title: Text(name),
+          subtitle: Text(status),
+          trailing: !connected
+              ? ConnectReconnectButton(device: device)
+              : _ModePill(
+                  mode == null
+                      ? context.l10n.connectConnect
+                      : connectModeLabel(mode),
+                ),
+        ),
+        if (!connected) ConnectReconnectFailed(device: device),
+      ],
+    );
+  }
 
   Future<void> _confirmUnpair(TrustedDevice device) async {
     final ok = await showConnectConfirmSheet(
@@ -833,25 +805,33 @@ class ConnectAbout extends StatelessWidget {
         ? Duration.zero
         : AppDurations.medium2;
     List<Widget> part(String title, String lines) => [
-      Text(title, style: kSettingsRowTitle),
+      Text(title, style: connectTitleStyle),
       for (final line in lines.split('\n'))
         Padding(
           padding: const EdgeInsets.only(top: AppSpacing.s8),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('•', style: kSettingsRowSubtitle),
+              Text('•', style: _ConnectSettingsSectionState._subtitle),
               const SizedBox(width: AppSpacing.s8),
-              Expanded(child: Text(line, style: kSettingsRowSubtitle)),
+              Expanded(
+                child: Text(
+                  line,
+                  style: _ConnectSettingsSectionState._subtitle,
+                ),
+              ),
             ],
           ),
         ),
     ];
     return SettingsCardBox(
       child: ExpansionTile(
-        leading: const Icon(LucideIcons.info),
-        title: Text('Looper Connect', style: kSettingsRowTitle),
-        subtitle: Text(l10n.connectAboutHint, style: kSettingsRowSubtitle),
+        leading: const ConnectDeviceBadge(icon: LucideIcons.info),
+        title: Text('Looper Connect', style: connectTitleStyle),
+        subtitle: Text(
+          l10n.connectAboutHint,
+          style: _ConnectSettingsSectionState._subtitle,
+        ),
         shape: const Border(),
         collapsedShape: const Border(),
         iconColor: Colors.white,
@@ -894,6 +874,28 @@ class ConnectAbout extends StatelessWidget {
   }
 }
 
+/// What tapping a connected device's row is about: its mode, or Connect.
+class _ModePill extends StatelessWidget {
+  const _ModePill(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: AppColors.white8,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.s13,
+        vertical: AppSpacing.s8,
+      ),
+      child: Text(label, style: connectText(size: 13)),
+    ),
+  );
+}
+
 class _Hairline extends StatelessWidget {
   const _Hairline();
 
@@ -906,44 +908,41 @@ class _Hairline extends StatelessWidget {
   );
 }
 
-/// Time left on the current PIN, ticking on its own so the rest of the
-/// screen isn't rebuilt every second.
-class _PinExpiry extends StatefulWidget {
-  const _PinExpiry();
+/// Turns Looper Connect on and off, at the top of its screen.
+class ConnectPowerSwitch extends StatefulWidget {
+  const ConnectPowerSwitch({super.key});
 
   @override
-  State<_PinExpiry> createState() => _PinExpiryState();
+  State<ConnectPowerSwitch> createState() => _ConnectPowerSwitchState();
 }
 
-class _PinExpiryState extends State<_PinExpiry> {
-  late final Timer _timer = Timer.periodic(
-    const Duration(seconds: 1),
-    (_) => setState(() {}),
+class _ConnectPowerSwitchState extends State<ConnectPowerSwitch> {
+  bool _busy = false;
+
+  Future<void> _set(bool on) async {
+    setState(() => _busy = true);
+    final runtime = ConnectRuntime.instance;
+    try {
+      await (on ? runtime.start() : runtime.stop());
+    } catch (error) {
+      LoggerHelper.write('Connect could not be changed', error);
+      ConnectPill.show('Connect could not be changed: $error', isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: ConnectRuntime.instance,
+    builder: (context, _) => Semantics(
+      label: 'Looper Connect',
+      child: SettingsSwitch(
+        value: ConnectRuntime.instance.isEnabled,
+        onChanged: _busy ? null : _set,
+      ),
+    ),
   );
-
-  @override
-  void initState() {
-    super.initState();
-    _timer;
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    super.dispose();
-  }
-
-  String get _text {
-    final expires = ConnectRuntime.instance.pairing.pinExpiresAt;
-    if (expires == null) return 'No active PIN';
-    final seconds = expires.difference(DateTime.now()).inSeconds;
-    if (seconds <= 0) return 'PIN expired';
-    return 'Expires in ${seconds ~/ 60}:'
-        '${(seconds % 60).toString().padLeft(2, '0')}';
-  }
-
-  @override
-  Widget build(BuildContext context) => SettingsValuePill(label: _text);
 }
 
 /// On an offline device's row: look for it now.

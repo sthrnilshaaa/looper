@@ -10,7 +10,7 @@ import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 const _cardFill = Color(0x0DFFFFFF);
-final _cardRadius = BorderRadius.circular(AppRadius.xxl);
+final _cardRadius = BorderRadius.circular(AppRadius.desktopPanel);
 final _coverRadius = BorderRadius.circular(AppRadius.lg);
 final _artRadius = BorderRadius.circular(AppRadius.md);
 

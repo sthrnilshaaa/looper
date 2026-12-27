@@ -1,8 +1,8 @@
+import 'package:looper_player/core/motion/paced_ticker.dart';
 import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' hide PlaybackState;
@@ -154,7 +154,11 @@ class BeatBuilder extends ConsumerStatefulWidget {
 class _BeatBuilderState extends ConsumerState<BeatBuilder>
     with SingleTickerProviderStateMixin {
   late final SongPulse _pulse = SongPulse(demo: widget.demo, onHeard: _run);
-  late final Ticker _ticker = createTicker(_onTick);
+  late final PacedTicker _ticker = PacedTicker(
+    this,
+    _onTick,
+    interval: const Duration(milliseconds: 16),
+  );
   final ValueNotifier<double> _beat = ValueNotifier(0);
   Duration? _last;
   bool _playing = false;
@@ -215,7 +219,12 @@ class _BeatBuilderState extends ConsumerState<BeatBuilder>
       }
       _pulse.listen(_playing ? playerOf(ref) : null);
     }
-    if (widget.demo) _run();
+    if (!on) {
+      _ticker.stop();
+    } else if (widget.demo || !widget.demo && _playing) {
+      // Also picks up again after TickerMode was off.
+      _run();
+    }
     return ValueListenableBuilder(
       valueListenable: _beat,
       builder: (context, beat, _) => widget.builder(context, on ? beat : 0),

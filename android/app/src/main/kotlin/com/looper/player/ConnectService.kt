@@ -78,6 +78,16 @@ class ConnectService : Service() {
             MainActivity.sendWidgetAction(this, ACTION_PLAY_HERE)
             return START_NOT_STICKY
         }
+        if (intent.action == ConnectInviteNotification.ACTION_ANSWER) {
+            ConnectInviteNotification.answer(this, intent)
+            return START_NOT_STICKY
+        }
+        if (intent.action == ConnectChatNotification.ACTION_REPLY ||
+            intent.action == ConnectChatNotification.ACTION_READ
+        ) {
+            ConnectChatNotification.onAction(this, intent)
+            return START_NOT_STICKY
+        }
         val text = intent.getStringExtra(EXTRA_TEXT) ?: ""
         try {
             startForeground(
@@ -90,7 +100,8 @@ class ConnectService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        // Only while a device is really linked: waiting must not drain the battery.
+        // Only while a device is linked or was a moment ago: waiting for one
+        // can take days and must not drain the battery.
         if (intent.getBooleanExtra(EXTRA_LINKED, false)) holdLocks() else releaseLocks()
         return START_NOT_STICKY
     }

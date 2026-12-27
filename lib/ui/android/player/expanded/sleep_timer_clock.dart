@@ -1,6 +1,6 @@
+import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:looper_player/core/utils/ui_utils.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class SleepTimerClock extends StatelessWidget {
   final double progress;
@@ -29,7 +29,8 @@ class SleepTimerClock extends StatelessWidget {
           ),
           Text(
             label,
-            style: GoogleFonts.jost(
+            style: TextStyle(
+              fontFamily: AppFonts.activeFontFamily,
               fontSize: 8.5.sp,
               fontWeight: FontWeight.bold,
               color: Colors.white,

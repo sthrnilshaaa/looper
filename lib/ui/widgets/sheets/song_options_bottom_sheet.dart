@@ -1,3 +1,4 @@
+import 'package:looper_player/core/services/player_full_screen.dart';
 import 'package:looper_player/ui/android/player/expanded/visualizer_full_screen.dart';
 import 'package:looper_player/features/settings/domain/artwork_visualizer_style.dart';
 import 'package:looper_player/features/settings/presentation/widgets/artwork_visualizer_sheet.dart';
@@ -640,7 +641,7 @@ class _PlayerSongOptionsSheet extends _SongOptionsSheetContent {
   static const _icons = 'assets/icons/player_styles';
 
   static TextStyle _label(double size) => TextStyle(
-    fontFamily: 'Stack Sans Text',
+    fontFamily: AppFonts.activeFontFamily,
     fontWeight: FontWeight.w500,
     fontSize: size,
     letterSpacing: -0.02 * size,
@@ -821,6 +822,23 @@ class _PlayerSongOptionsSheet extends _SongOptionsSheetContent {
             openPlayerStylePicker(parentContext);
           },
         ),
+        _rowTile(
+          Icon(
+            PlayerFullScreen.enabled.value
+                ? LucideIcons.shrink
+                : LucideIcons.expand,
+            size: 18,
+            color: Colors.white,
+          ),
+          PlayerFullScreen.enabled.value
+              ? l10n.playerFullScreenExit
+              : l10n.playerFullScreen,
+          () {
+            AppHaptics.light();
+            Navigator.pop(context);
+            PlayerFullScreen.toggle();
+          },
+        ),
         if (visualizerOn) ...[
           _rowTile(
             Icon(
@@ -990,7 +1008,7 @@ class _PlayerSongOptionsSheet extends _SongOptionsSheetContent {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontFamily: 'Space Grotesk',
+                                          fontFamily: AppFonts.activeFontFamily,
                                           fontWeight: FontWeight.w700,
                                           fontSize: 18,
                                           height: 23 / 18,

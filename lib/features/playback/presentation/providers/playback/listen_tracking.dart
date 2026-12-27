@@ -1,6 +1,26 @@
 part of 'playback_notifier.dart';
 
 extension _PlaybackListenTracking on Playback {
+  Future<void> _recordCachedPlay(String key) async {
+    final started = DateTime.now();
+    try {
+      final path = await ConnectLanCache.instance.libraryPath(key);
+      if (path == null) return;
+      await DbService.isar.writeTxn(() async {
+        final song = await DbService.isar.songs.getByPath(path);
+        if (song == null) return;
+        if (song.lastPlayed == null || song.lastPlayed!.isBefore(started)) {
+          song.lastPlayed = started;
+        }
+        song.playCount++;
+        await DbService.isar.songs.put(song);
+        await _logPlayEvent(song, playedAt: started);
+      });
+    } catch (error) {
+      LoggerHelper.write('Connect history update failed', error);
+    }
+  }
+
   /// Logs a timestamped "song started playing" event for Looper Analyze,
   /// alongside the [Song.playCount]/[Song.lastPlayed] aggregate already
   /// updated by the caller. Must be called from within the same writeTxn.
@@ -8,7 +28,7 @@ extension _PlaybackListenTracking on Playback {
   /// if the song is later retagged, moved, or removed from the library.
   /// Returns the new row's id so real listened time can be topped up onto
   /// it later, as playback actually happens (see _flushListenedTime).
-  Future<int> _logPlayEvent(Song song) async {
+  Future<int> _logPlayEvent(Song song, {DateTime? playedAt}) async {
     final id = await DbService.isar.playEvents.put(
       PlayEvent()
         ..songId = song.id
@@ -18,7 +38,7 @@ extension _PlaybackListenTracking on Playback {
         ..album = song.album
         ..genre = song.genre
         ..durationMs = song.duration
-        ..playedAt = DateTime.now(),
+        ..playedAt = playedAt ?? DateTime.now(),
     );
     TasteProfileStore.onPlayEventRecorded();
 
@@ -48,6 +68,10 @@ extension _PlaybackListenTracking on Playback {
   /// `player.stream.playing` subscription in [_init]), never optimistically,
   /// so a song sitting paused/buffered never accrues time.
   void _startListenSegment() {
+    // Following another device, the sound here is its song: it was counted
+    // on this phone's last own song instead.
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    if (state.isRemoteControl) return;
     _listenSegmentStart = DateTime.now();
   }
 

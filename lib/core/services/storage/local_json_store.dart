@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 /// Mirrors the existing LyricsCache pattern: one file per key under the
 /// app's documents directory, best-effort read/write.
 class LocalJsonStore {
+  static const connectNotificationSkips = 'connect_notification_skips';
   static Directory? _dir;
   static final Map<String, dynamic> _memoryCache = {};
   static final Map<String, Future<void>> _writeChains = {};
@@ -30,7 +31,10 @@ class LocalJsonStore {
 
   /// Initializes the store and preloads critical startup keys into memory.
   static Future<void> init([
-    List<String> preloadKeys = const ['has_completed_setup_v1'],
+    List<String> preloadKeys = const [
+      'has_completed_setup_v1',
+      connectNotificationSkips,
+    ],
   ]) async {
     try {
       final dir = await _getDir();

@@ -136,7 +136,7 @@ class _FavoriteButtonWithGlowState extends State<FavoriteButtonWithGlow>
                   width: 25,
                   height: 25,
                   colorFilter: ColorFilter.mode(
-                    starColor.withValues(alpha: isFav ? 1 : 0.1),
+                    starColor.withValues(alpha: isFav ? 1 : 0.6),
                     BlendMode.srcIn,
                   ),
                 ),
@@ -170,7 +170,7 @@ class _FavoriteButtonWithGlowState extends State<FavoriteButtonWithGlow>
           starColor: starColor,
           unlikedColor: starColor == Colors.white
               ? null
-              : starColor.withValues(alpha: 0.25),
+              : starColor.withValues(alpha: 0.6),
           onToggle: () =>
               widget.ref.read(playbackProvider.notifier).toggleFavorite(),
           child: starButton,
@@ -384,7 +384,7 @@ class _LikeCelebrationSlotState extends ConsumerState<LikeCelebrationSlot>
     AppHaptics.soft();
     setState(() => _inFlight = true);
 
-    final unliked = widget.unlikedColor ?? Colors.white.withValues(alpha: 0.14);
+    final unliked = widget.unlikedColor ?? Colors.white.withValues(alpha: 0.6);
 
     final entry = OverlayEntry(
       builder: (_) => IgnorePointer(

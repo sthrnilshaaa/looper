@@ -15,6 +15,7 @@ import 'package:looper_player/ui/android/shell/bar_styles.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/motion/pause_when_offscreen.dart';
 import 'package:looper_player/core/utils/motion.dart';
+import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
@@ -29,7 +30,7 @@ const double _heroBelowStatusBar = 405 - 44;
 /// The top of Home: big artwork under the status bar with the logo, search
 /// and profile buttons on it, and a swipeable pair of cards:
 /// - "Today Mix": a tilted wall of the mix's covers (a blurred cover when
-///   there are only a few), with Play.
+///   there are only a few on mobile), with Play.
 /// - "Surprise Me!": one random song's cover, with a dice that plays that
 ///   song, then the rest of [HomeHero.library] shuffled, and rolls a new cover.
 class HomeHero extends StatefulWidget {
@@ -302,7 +303,7 @@ class _HomeHeroState extends State<HomeHero> with WidgetsBindingObserver {
     final fronts = <Widget>[
       if (_hasMix)
         _HeroPage(
-          onTapBackground: wall.length < 6
+          onTapBackground: !_MixBackground.showGrid(wall.length)
               ? null
               : (at, size) {
                   final i = _MixBackground.tileAt(at, size);
@@ -988,11 +989,13 @@ class _CoverBackground extends StatelessWidget {
 }
 
 /// Today Mix: a wall of covers tilted 30°, dimmed by a grey wash at the top;
-/// with fewer than 6 covers, the first one blurred instead.
+/// desktop repeats even a single cover across the grid.
 class _MixBackground extends StatelessWidget {
   const _MixBackground({required this.songs});
 
   final List<Song> songs;
+
+  static bool showGrid(int count) => count >= (UiUtils.isDesktop ? 1 : 6);
 
   static const double _tile = 81, _pitch = 92;
   static const int _cols = 7, _rows = 8, tiles = _cols * _rows;
@@ -1026,7 +1029,7 @@ class _MixBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     final covers = songs.where((s) => s.artPath != null).toList();
     if (covers.isEmpty) return const ColoredBox(color: Color(0xFF272727));
-    if (covers.length < 6) {
+    if (!showGrid(covers.length)) {
       return _BlurredCover(imagePath: covers.first.artPath);
     }
     const tile = _tile, pitch = _pitch;

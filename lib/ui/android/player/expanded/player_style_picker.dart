@@ -104,7 +104,10 @@ class PlayerStylePickerScreen extends ConsumerStatefulWidget {
 class _PlayerStylePickerScreenState
     extends ConsumerState<PlayerStylePickerScreen> {
   static final _styles = PlayerLayoutStyle.values
-      .where((s) => UiUtils.isDesktop || s != PlayerLayoutStyle.studio)
+      .where(
+        (s) =>
+            s.isListed && (UiUtils.isDesktop || s != PlayerLayoutStyle.studio),
+      )
       .toList();
   // Figma: 270-wide cards with 30 gaps on a 402 frame.
   static const double _cardFraction = 270 / 402;
@@ -122,7 +125,9 @@ class _PlayerStylePickerScreenState
     _initialStyleIndex = math.max(
       0,
       _styles.indexOf(
-        PlayerLayoutStyle.fromSetting(ref.read(settingsProvider).playerStyle),
+        PlayerLayoutStyle.fromSetting(
+          ref.read(settingsProvider).playerStyle,
+        ).listedAs,
       ),
     );
     _index = _initialStyleIndex;
@@ -169,7 +174,12 @@ class _PlayerStylePickerScreenState
 
   void _save() {
     AppHaptics.success();
-    ref.read(settingsProvider.notifier).updatePlayerStyle(_styles[_index].name);
+    // Unmoved: keep the saved style, which may be listed under another name.
+    if (_index != _initialStyleIndex) {
+      ref
+          .read(settingsProvider.notifier)
+          .updatePlayerStyle(_styles[_index].name);
+    }
     Navigator.of(context).pop();
   }
 

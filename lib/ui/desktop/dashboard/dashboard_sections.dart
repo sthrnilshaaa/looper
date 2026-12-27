@@ -35,7 +35,7 @@ extension _DashboardSections on HomeDashboard {
                 padding: const EdgeInsets.only(right: 12),
                 child: InkWell(
                   onTap: () => ref.read(playbackProvider.notifier).play(song),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppRadius.desktopPanel),
                   child: Container(
                     width: isNarrow ? 120 : 140,
                     padding: const EdgeInsets.all(8),
@@ -129,7 +129,7 @@ extension _DashboardSections on HomeDashboard {
 
                 return InkWell(
                   onTap: () => ref.read(playbackProvider.notifier).play(song),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppRadius.desktopPanel),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 300),
                     padding: const EdgeInsets.all(8),
@@ -139,7 +139,9 @@ extension _DashboardSections on HomeDashboard {
                               context,
                             ).colorScheme.primary.withValues(alpha: 0.5)
                           : Colors.white.withValues(alpha: 0.02),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(
+                        AppRadius.desktopPanel,
+                      ),
                     ),
                     child: Row(
                       children: [
@@ -295,7 +297,9 @@ extension _DashboardSections on HomeDashboard {
                               songs: songs,
                             );
                       },
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(
+                        AppRadius.desktopPanel,
+                      ),
                       child: Container(
                         width: isNarrow ? 120 : 140,
                         padding: const EdgeInsets.all(8),

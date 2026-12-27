@@ -1,3 +1,4 @@
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
 /// A clickable card for grids on mouse platforms: it brightens and lifts
@@ -12,7 +13,9 @@ class HoverCard extends StatefulWidget {
     super.key,
     required this.child,
     this.onTap,
-    this.borderRadius = const BorderRadius.all(Radius.circular(10)),
+    this.borderRadius = const BorderRadius.all(
+      Radius.circular(AppRadius.desktopPanel),
+    ),
     this.selected = false,
   });
 

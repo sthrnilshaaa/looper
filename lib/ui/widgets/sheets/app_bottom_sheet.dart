@@ -1,4 +1,5 @@
 import 'package:looper_player/core/motion/app_routes.dart';
+import 'package:looper_player/core/motion/tab_jelly.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -22,9 +23,13 @@ class SheetSurface extends ConsumerWidget {
     required this.child,
     this.useBlur,
     this.color = AppColors.sheet,
+    this.jelly = true,
   });
 
   final Widget child;
+
+  /// The wobble at the sheet's top as it lands and leaves.
+  final bool jelly;
 
   /// Overrides the user's sheet blur setting.
   final bool? useBlur;
@@ -52,6 +57,7 @@ class SheetSurface extends ConsumerWidget {
     body = RepaintBoundary(
       child: ClipRRect(borderRadius: AppRadius.sheetTop, child: body),
     );
+    if (jelly) body = SheetJelly(child: body);
 
     // Edge to edge in landscape a sheet reads as a wall of controls.
     if (!Responsive.isLandscape(MediaQuery.sizeOf(context))) return body;
@@ -87,7 +93,10 @@ class AppBottomSheetContainer extends StatelessWidget {
     this.overrideUseBlur,
     this.handleColor,
     this.color = AppColors.sheet,
+    this.jelly = true,
   });
+
+  final bool jelly;
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +104,7 @@ class AppBottomSheetContainer extends StatelessWidget {
     return SheetSurface(
       useBlur: overrideUseBlur,
       color: color,
+      jelly: jelly,
       child: Container(
         height: height,
         padding: padding,

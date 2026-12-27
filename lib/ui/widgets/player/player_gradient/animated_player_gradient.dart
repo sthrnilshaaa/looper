@@ -1,10 +1,10 @@
+import 'package:looper_player/core/motion/paced_ticker.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:looper_player/core/utils/artwork_colors.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 
@@ -76,7 +76,11 @@ class _AnimatedPlayerGradientState extends ConsumerState<AnimatedPlayerGradient>
 
   static Future<ui.FragmentProgram?>? _programFuture;
 
-  late final Ticker _ticker = createTicker(_onTick);
+  late final PacedTicker _ticker = PacedTicker(
+    this,
+    _onTick,
+    interval: _paintInterval,
+  );
   late final AnimationController _colorAnim = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1200),
@@ -125,7 +129,10 @@ class _AnimatedPlayerGradientState extends ConsumerState<AnimatedPlayerGradient>
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _resumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     _playing = ref.read(playbackProvider).isPlayingHere;
-    ref.listenManual(playbackProvider.select((s) => s.isPlayingHere), (_, playing) {
+    ref.listenManual(playbackProvider.select((s) => s.isPlayingHere), (
+      _,
+      playing,
+    ) {
       _playing = playing;
       _sync();
     });

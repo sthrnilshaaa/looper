@@ -1,9 +1,11 @@
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:looper_player/core/providers/navigation_provider.dart';
 import 'package:looper_player/core/providers/providers.dart';
 import 'package:looper_player/core/theme/app_assets.dart';
 import 'package:looper_player/core/utils/desktop_paths.dart';
@@ -70,6 +72,10 @@ class _DesktopWelcomeScreenState extends ConsumerState<DesktopWelcomeScreen> {
       setState(() => _stage = _Stage.noSongs);
       return;
     }
+    _finishSetup();
+  }
+
+  void _finishSetup() {
     ref.read(forceWelcomeProvider.notifier).set(false);
     ref.read(welcomeBypassedProvider.notifier).set(true);
   }
@@ -331,10 +337,29 @@ class _DesktopWelcomeScreenState extends ConsumerState<DesktopWelcomeScreen> {
               onPressed: folder.isEmpty ? null : () => _scan(folder),
             ),
             const SizedBox(height: 12),
+            _WelcomeButton(
+              label: 'Looper Connect',
+              icon: LucideIcons.link,
+              accent: accent,
+              primary: false,
+              onPressed: () {
+                ref
+                    .read(appNavigationProvider.notifier)
+                    .showSettingsCategory(
+                      id: 'connect',
+                      title: 'Looper Connect',
+                    );
+                _finishSetup();
+              },
+            ),
+            const SizedBox(height: 12),
             TextButton(
-              onPressed: () => setState(() => _stage = _Stage.setup),
+              onPressed: () {
+                ref.read(appNavigationProvider.notifier).setItem(NavItem.home);
+                _finishSetup();
+              },
               child: Text(
-                l10n.backToMainView,
+                l10n.home,
                 style: TextStyle(
                   fontSize: 12,
                   letterSpacing: 1.5,

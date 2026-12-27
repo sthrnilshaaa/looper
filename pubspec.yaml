@@ -4,7 +4,7 @@ description: "Looper Player - A powerful music player."
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
-version: 3.3.0+2062
+version: 4.0.0+2065
 
 environment:
   sdk: ^3.11.0
@@ -19,7 +19,6 @@ dependencies:
   lucide_icons_flutter: ^3.1.19
   animations: ^3.0.0
   window_manager: ^0.5.2
-  google_fonts: ^8.2.1
   squiggly_slider: ^2.0.0
   adaptive_palette: ^3.1.0
   material_color_utilities: any
@@ -91,6 +90,10 @@ dev_dependencies:
   coverage: ^1.15.1
 
 dependency_overrides:
+  # Trimmed copy: the regular icon weight only, so the six others aren't
+  # bundled (see third_party/lucide_icons_flutter/LOOPER_PATCH.md).
+  lucide_icons_flutter:
+    path: third_party/lucide_icons_flutter
   # Patched copy: AGP 9 reports compileSdk as "android-37.0", which crashed
   # cargokit's integer parse (see third_party/metadata_god/LOOPER_PATCH.md).
   metadata_god:
@@ -141,58 +144,6 @@ flutter:
     - media/shaders/vis_ink.frag
     - media/shaders/vis_mirror.frag
   fonts:
-    - family: Jost
-      fonts:
-        - asset: assets/fonts/jost/Jost-Thin.ttf
-          weight: 100
-        - asset: assets/fonts/jost/Jost-ExtraLight.ttf
-          weight: 200
-        - asset: assets/fonts/jost/Jost-Light.ttf
-          weight: 300
-        - asset: assets/fonts/jost/Jost-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/jost/Jost-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/jost/Jost-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/jost/Jost-Bold.ttf
-          weight: 700
-        - asset: assets/fonts/jost/Jost-ExtraBold.ttf
-          weight: 800
-        - asset: assets/fonts/jost/Jost-Black.ttf
-          weight: 900
-    - family: Poppins
-      fonts:
-        - asset: assets/fonts/poppins/Poppins-Thin.ttf
-          weight: 100
-        - asset: assets/fonts/poppins/Poppins-ExtraLight.ttf
-          weight: 200
-        - asset: assets/fonts/poppins/Poppins-Light.ttf
-          weight: 300
-        - asset: assets/fonts/poppins/Poppins-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/poppins/Poppins-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/poppins/Poppins-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/poppins/Poppins-Bold.ttf
-          weight: 700
-        - asset: assets/fonts/poppins/Poppins-ExtraBold.ttf
-          weight: 800
-        - asset: assets/fonts/poppins/Poppins-Black.ttf
-          weight: 900
-    - family: Space Grotesk
-      fonts:
-        - asset: assets/fonts/space_grotesk/SpaceGrotesk-Light.ttf
-          weight: 300
-        - asset: assets/fonts/space_grotesk/SpaceGrotesk-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/space_grotesk/SpaceGrotesk-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/space_grotesk/SpaceGrotesk-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/space_grotesk/SpaceGrotesk-Bold.ttf
-          weight: 700
     - family: DM Sans
       fonts:
         - asset: assets/fonts/dm_sans/DMSans-Thin.ttf
@@ -213,50 +164,6 @@ flutter:
           weight: 800
         - asset: assets/fonts/dm_sans/DMSans-Black.ttf
           weight: 900
-    - family: Plus Jakarta Sans
-      fonts:
-        - asset: assets/fonts/plus_jakarta_sans/PlusJakartaSans-ExtraLight.ttf
-          weight: 200
-        - asset: assets/fonts/plus_jakarta_sans/PlusJakartaSans-Light.ttf
-          weight: 300
-        - asset: assets/fonts/plus_jakarta_sans/PlusJakartaSans-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/plus_jakarta_sans/PlusJakartaSans-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/plus_jakarta_sans/PlusJakartaSans-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/plus_jakarta_sans/PlusJakartaSans-Bold.ttf
-          weight: 700
-        - asset: assets/fonts/plus_jakarta_sans/PlusJakartaSans-ExtraBold.ttf
-          weight: 800
-    - family: Sora
-      fonts:
-        - asset: assets/fonts/sora/Sora-Thin.ttf
-          weight: 100
-        - asset: assets/fonts/sora/Sora-ExtraLight.ttf
-          weight: 200
-        - asset: assets/fonts/sora/Sora-Light.ttf
-          weight: 300
-        - asset: assets/fonts/sora/Sora-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/sora/Sora-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/sora/Sora-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/sora/Sora-Bold.ttf
-          weight: 700
-        - asset: assets/fonts/sora/Sora-ExtraBold.ttf
-          weight: 800
-    - family: Google Sans
-      fonts:
-        - asset: assets/fonts/google_sans/GoogleSans-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/google_sans/GoogleSans-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/google_sans/GoogleSans-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/google_sans/GoogleSans-Bold.ttf
-          weight: 700
     - family: Noto Sans Devanagari
       fonts:
         - asset: assets/fonts/noto_sans_devanagari/NotoSansDevanagari-Regular.ttf
@@ -269,37 +176,3 @@ flutter:
           weight: 700
         - asset: assets/fonts/noto_sans_devanagari/NotoSansDevanagari-ExtraBold.ttf
           weight: 800
-    - family: Stack Sans Text
-      fonts:
-        - asset: assets/fonts/stack_sans_text/StackSansText-ExtraLight.ttf
-          weight: 200
-        - asset: assets/fonts/stack_sans_text/StackSansText-Light.ttf
-          weight: 300
-        - asset: assets/fonts/stack_sans_text/StackSansText-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/stack_sans_text/StackSansText-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/stack_sans_text/StackSansText-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/stack_sans_text/StackSansText-Bold.ttf
-          weight: 700
-    - family: Stack Sans Headline
-      fonts:
-        - asset: assets/fonts/stack_sans_headline/StackSansHeadline-Variable.ttf
-    - family: Playfair Display
-      fonts:
-        - asset: assets/fonts/playfair_display/PlayfairDisplay-Medium.ttf
-          weight: 400
-        - asset: assets/fonts/playfair_display/PlayfairDisplay-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/playfair_display/PlayfairDisplay-Medium.ttf
-          weight: 600
-        - asset: assets/fonts/playfair_display/PlayfairDisplay-Medium.ttf
-          weight: 700
-    - family: JetBrains Mono
-      fonts:
-        - asset: assets/fonts/jetbrains_mono/JetBrainsMono-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/jetbrains_mono/JetBrainsMono-Regular.ttf
-          weight: 600
-

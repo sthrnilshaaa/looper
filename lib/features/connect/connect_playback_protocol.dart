@@ -116,7 +116,8 @@ class ConnectTrackDescriptor {
 
   factory ConnectTrackDescriptor.fromSong(Song song, {String? lanUrl}) {
     final path = song.path;
-    final remoteKey = _trackKeyFromSyntheticPath(path);
+    final remoteKey =
+        ConnectLanCache.keyForPath(path) ?? _trackKeyFromSyntheticPath(path);
     final parsedUri = Uri.tryParse(path);
     final remoteUri =
         parsedUri != null &&
@@ -201,6 +202,30 @@ class ConnectTrackDescriptor {
     );
   }
 
+  /// Whether [song] is this track. Tags can differ across libraries, so
+  /// filename+duration and then normalized metadata+duration also count.
+  bool matches(Song song) {
+    if (ConnectTrackDescriptor.fromSong(song).trackKey == trackKey) return true;
+    final sameLength =
+        durationMs != null &&
+        song.duration != null &&
+        (song.duration! - durationMs!).abs() <= 2000;
+    if (!sameLength) return false;
+    if (filename != null && filename!.toLowerCase() == _fileNameOf(song)) {
+      return true;
+    }
+    bool same(String? wanted, String? has) =>
+        wanted == null ||
+        wanted.trim().isEmpty ||
+        (has != null && _normalize(has) == _normalize(wanted));
+    return _normalize(song.title) == _normalize(title) &&
+        same(artist, song.artist) &&
+        same(album, song.album);
+  }
+
+  static String _fileNameOf(Song song) =>
+      p.basename(song.path.replaceAll(r'\', '/')).toLowerCase();
+
   Map<String, Object?> toJson() => {
     'trackKey': trackKey,
     'title': title,
@@ -224,6 +249,7 @@ class ConnectTrackDescriptor {
       if (videoIds.length > 5000) videoIds.remove(videoIds.keys.first);
     }
     if ((videoId == null || !canPlayOnline) && uri == null && lanUrl != null) {
+      rememberForCache();
       lanUrls.remove(trackKey);
       lanUrls[trackKey] = lanUrl!;
       if (lanUrls.length > 5000) lanUrls.remove(lanUrls.keys.first);
@@ -254,6 +280,19 @@ class ConnectTrackDescriptor {
 
   /// LAN stream URL of each `connect-lan://<trackKey>` placeholder.
   static final Map<String, String> lanUrls = {};
+
+  void rememberForCache() {
+    if (lanUrl == null) return;
+    ConnectLanCache.instance.remember(
+      trackKey,
+      Song()
+        ..title = title
+        ..artist = artist
+        ..album = album
+        ..duration = durationMs
+        ..artPath = artworkUrl,
+    );
+  }
 
   /// What to open for a `connect-lan://` placeholder: this device's cached
   /// copy if it has one, else the other device's share URL (which starts
@@ -424,5 +463,52 @@ class ConnectPlaybackSnapshot {
       }
     }
     return tracks;
+  }
+}
+
+/// The library, ready to look up tracks of another device. Comparing every
+/// queued track with every song here froze the app for 7.7 s on "Play here",
+/// long enough for Android to offer to close it (log of 2026-12-24).
+class ConnectLibraryIndex {
+  ConnectLibraryIndex._(this._songs);
+
+  final List<Song> _songs;
+  final Map<String, Song> _byKey = {};
+  final Map<String, List<int>> _byFileName = {};
+  final Map<String, List<int>> _byTitle = {};
+
+  int get length => _songs.length;
+
+  static Future<ConnectLibraryIndex> of(List<Song> songs) async {
+    final index = ConnectLibraryIndex._(songs);
+    for (final (i, song) in songs.indexed) {
+      // Lets frames and touches through in a large library.
+      if (i % 200 == 199) await Future<void>.delayed(Duration.zero);
+      index._byKey.putIfAbsent(
+        ConnectTrackDescriptor.fromSong(song).trackKey,
+        () => song,
+      );
+      (index._byFileName[ConnectTrackDescriptor._fileNameOf(song)] ??= []).add(
+        i,
+      );
+      (index._byTitle[ConnectTrackDescriptor._normalize(song.title)] ??= [])
+          .add(i);
+    }
+    return index;
+  }
+
+  /// The same song here, else the first in the library that
+  /// [ConnectTrackDescriptor.matches].
+  Song? find(ConnectTrackDescriptor track) {
+    final exact = _byKey[track.trackKey];
+    if (exact != null) return exact;
+    final near = [
+      ...?_byFileName[track.filename?.toLowerCase()],
+      ...?_byTitle[ConnectTrackDescriptor._normalize(track.title)],
+    ]..sort();
+    for (final i in near) {
+      if (track.matches(_songs[i])) return _songs[i];
+    }
+    return null;
   }
 }

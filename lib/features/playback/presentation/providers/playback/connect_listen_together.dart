@@ -11,6 +11,9 @@ part of 'playback_notifier.dart';
 /// Songs come from this library when present, else from the other device's
 /// share.
 extension _ListenTogether on Playback {
+  /// How long a song may take to open or start before it counts as stuck.
+  static const _ltStartLimit = Duration(seconds: 8);
+
   static const _settleAfterSeek = Duration(milliseconds: 1500);
   static const _tightSettleAfterSeek = Duration(milliseconds: 500);
 
@@ -23,8 +26,7 @@ extension _ListenTogether on Playback {
     final anchorTime = _remotePositionAnchorTime;
     if (anchorTime == null || !state.isPlaying) return _remotePositionAnchor;
     final now =
-        _remotePositionAnchor +
-        (at ?? DateTime.now()).difference(anchorTime);
+        _remotePositionAnchor + (at ?? DateTime.now()).difference(anchorTime);
     return state.duration > Duration.zero && now > state.duration
         ? state.duration
         : now;
@@ -75,15 +77,25 @@ extension _ListenTogether on Playback {
       final failedWithSameSource =
           track.trackKey == _ltFailedTrackKey &&
           track.lanUrl == _ltFailedLanUrl;
-      if (failedWithSameSource) return;
+      // One network hiccup kept this device silent for the whole song, until
+      // the mode was changed. Tried again after 10 s, 20 s, 40 s...
+      if (failedWithSameSource &&
+          DateTime.now().difference(_ltFailedAt) <
+              Duration(seconds: 10 << (_ltFails - 1).clamp(0, 4))) {
+        return;
+      }
       final generation = ++_ltGeneration;
       final source = await _ltSourceFor(track);
       if (generation != _ltGeneration || !_listeningTogether) return;
       if (source == null) {
+        _ltFails = track.trackKey == _ltFailedTrackKey ? _ltFails + 1 : 1;
+        _ltFailedAt = DateTime.now();
         _ltFailedTrackKey = track.trackKey;
         _ltFailedLanUrl = track.lanUrl;
         _ltTrackKey = null;
+        LoggerHelper.record('[connect] nothing to play here (try $_ltFails)');
         if (player.state.playback.playing) await audio.pause();
+        if (_ltFails > 1) return; // Said once.
         ConnectPill.show(
           'Listen together: "${track.title}" is not available on this device',
           isError: true,
@@ -95,6 +107,8 @@ extension _ListenTogether on Playback {
         _ltBaseRate = player.state.settings.rate;
       }
       _ltTrackKey = track.trackKey;
+      _ltHistoryRecorded = false;
+      _ltOpenedAt = DateTime.now();
       _ltFailedTrackKey = null;
       _ltFailedLanUrl = null;
       await _ltSetRate(1.0);
@@ -127,7 +141,14 @@ extension _ListenTogether on Playback {
       return;
     }
     if (!player.state.playback.playing) {
-      await _ltJumpToRemote(audio);
+      // Told to play, still loading. A jump throws away what has loaded, and
+      // one per position tick (10 a second) kept a slow connection silent.
+      final starting = player.state.playback.playWhenReady;
+      if (starting && DateTime.now().difference(_ltLastSeek) < _ltStartLimit) {
+        return;
+      }
+      if (starting && _ltReopen(track)) return;
+      if (!await _ltJumpToRemote(audio)) _ltReopen(track);
       return;
     }
     final zeroLatency = ConnectRuntime.instance.zeroLatencySync;
@@ -159,22 +180,51 @@ extension _ListenTogether on Playback {
         tight: ConnectRuntime.instance.zeroLatencySync,
       );
 
-  Future<void> _ltJumpToRemote(AudioService audio) async {
+  /// The song never opened or stopped loading: the next position tick opens
+  /// it again. Twice per song.
+  bool _ltReopen(ConnectTrackDescriptor track) {
+    final left = state.duration - _remotePositionNow();
+    if (DateTime.now().difference(_ltOpenedAt) < _ltStartLimit ||
+        _ltTrackKey != track.trackKey ||
+        state.duration > Duration.zero && left < const Duration(seconds: 5)) {
+      return false;
+    }
+    if (_ltReopenedKey != track.trackKey) {
+      _ltReopenedKey = track.trackKey;
+      _ltReopens = 0;
+    }
+    if (_ltReopens >= 2) return false;
+    _ltReopens++;
+    LoggerHelper.record(
+      '[connect] no sound here from "${track.title}", '
+      'opening it again ($_ltReopens)',
+    );
+    _ltTrackKey = null;
+    return true;
+  }
+
+  /// False when the song isn't open yet.
+  Future<bool> _ltJumpToRemote(AudioService audio) async {
     // mpv refuses to seek until the song is open, a moment after play()
     // returns. Not open after a second: the next position tick tries again.
     final key = _ltTrackKey;
     for (var tries = 0; ; tries++) {
-      try {
-        await audio.seek(_ltTarget());
-        break;
-      } on MpvCommandException {
-        if (tries == 9) return;
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        if (!_listeningTogether ||
-            key != _ltTrackKey ||
-            key != ConnectRuntime.instance.remoteSnapshot?.track?.trackKey) {
-          return;
+      // No seek before the song is open: each refused one broke off its
+      // loading, 10 a second (631 in one minute), and it never opened.
+      if (player.state.playback.duration > Duration.zero) {
+        try {
+          await audio.seek(_ltTarget());
+          break;
+        } on MpvCommandException {
+          // Open, but not ready to seek: tried again below.
         }
+      }
+      if (tries == 9) return false;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      if (!_listeningTogether ||
+          key != _ltTrackKey ||
+          key != ConnectRuntime.instance.remoteSnapshot?.track?.trackKey) {
+        return true;
       }
     }
     if (state.isPlaying) {
@@ -182,11 +232,16 @@ extension _ListenTogether on Playback {
       // zero: "Both" then played here without any sound.
       if (_fader.factor < 1) _fader.set(1);
       await audio.resume();
+      if (key != null && key == _ltTrackKey && !_ltHistoryRecorded) {
+        _ltHistoryRecorded = true;
+        unawaited(_recordCachedPlay(key));
+      }
       _ltDrift.onSeek();
     } else if (player.state.playback.playing) {
       await audio.pause();
     }
     _ltLastSeek = DateTime.now();
+    return true;
   }
 
   Duration _ltTarget() {
@@ -224,6 +279,7 @@ extension _ListenTogether on Playback {
         stack,
       );
     }
+    track.rememberForCache();
     final lan = track.lanUrl == null
         ? null
         : ConnectLanCache.instance.sourceFor(track.trackKey, track.lanUrl);
@@ -305,10 +361,8 @@ extension _ListenTogether on Playback {
     var index = snapshot.queueIndex;
     final track = snapshot.track;
     if (track != null &&
-        (index < 0 ||
-            index >= queue.length ||
-            !_connectTrackMatches(queue[index], track))) {
-      index = queue.indexWhere((song) => _connectTrackMatches(song, track));
+        (index < 0 || index >= queue.length || !track.matches(queue[index]))) {
+      index = queue.indexWhere(track.matches);
       if (index < 0) {
         queue.insert(
           0,

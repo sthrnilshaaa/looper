@@ -371,7 +371,7 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
               l10n.lyricsNotAvailable,
               textAlign: TextAlign.center,
               style: AppFonts.familyStyle(
-                AppFonts.spaceGrotesk,
+                AppFonts.activeFontFamily,
                 color: Colors.white.withValues(alpha: 0.75),
                 fontSize: 18,
                 fontWeight: FontWeight.w600,

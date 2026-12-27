@@ -1,3 +1,4 @@
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -119,7 +120,7 @@ class DesktopFoldersView extends ConsumerWidget {
         return Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: HoverCard(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(AppRadius.desktopPanel),
             onTap: () => ref
                 .read(appNavigationProvider.notifier)
                 .showCollection(

@@ -470,6 +470,7 @@ class PlayerStyleTile extends ConsumerWidget implements SettingsStandaloneCard {
         ? 'classic'
         : settings.playerStyle;
     final options = [
+      if (UiUtils.isDesktop) ('studio', l10n.playerStyleStudio),
       ('vista', l10n.playerStyleVista),
       ('immersive', l10n.playerStyleImmersive),
       ('arc', l10n.playerStyleArc),
@@ -483,9 +484,9 @@ class PlayerStyleTile extends ConsumerWidget implements SettingsStandaloneCard {
       ('m3clover', l10n.playerStyleM3Clover),
       ('m3burst', l10n.playerStyleM3Burst),
       ('classic', l10n.playerStyleClassic),
-    ];
+    ].where((o) => PlayerLayoutStyle.fromSetting(o.$1).isListed).toList();
     return _PlayerStylesCard(
-      current: current,
+      current: PlayerLayoutStyle.fromSetting(current).listedAs.name,
       options: options,
       onSelect: (value) {
         AppHaptics.selection();

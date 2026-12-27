@@ -2,53 +2,34 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'imported_fonts.dart';
+
 class AppFonts {
-  static String activeFontFamily = dmSans;
-  static const String stackSansText = 'Stack Sans Text';
-
-  static const String stackSansHeadline = 'Stack Sans Headline';
-
-  static const String jost = 'Jost';
-
-  // Lyrics fonts (excluded from main font change)
-  static const String spaceGrotesk = 'Space Grotesk';
-  static const String sora = 'Sora';
-  static const String googleSans = 'Google Sans';
-  static const String plusJakartaSans = 'Plus Jakarta Sans';
-
-  static const String poppins = 'Poppins';
+  static const String dmSans = 'DM Sans';
   static const String notoSansDevanagari = 'Noto Sans Devanagari';
-  static const String playfairDisplay = 'Playfair Display';
-  static const String jetBrainsMono = 'JetBrains Mono';
+
+  /// The one family the whole app is drawn in: DM Sans, or an imported font.
+  static String activeFontFamily = dmSans;
 
   /// Fonts used per glyph when [family] lacks one, so mixed Hindi/English
-  /// text keeps [family] for Latin. Stack Sans and most pickable families
-  /// are Latin-only, so Hindi goes to a bundled Devanagari font closest in
-  /// shape: Noto Sans Devanagari for Stack Sans (the user's chosen Hindi
-  /// lyrics look), Poppins for the round geometric families, Google Sans
-  /// for the grotesques. Google Sans always comes last because it also
-  /// covers Bengali, Gurmukhi, Tamil and other Indic scripts.
-  static List<String> scriptFallbackFor(String? family) => switch (family) {
-    googleSans => const [],
-    poppins => const [googleSans],
-    stackSansText ||
-    stackSansHeadline => const [notoSansDevanagari, googleSans],
-    jost || 'DM Sans' || sora || plusJakartaSans => const [poppins, googleSans],
-    _ => const [googleSans],
-  };
-
-  /// Families offered by both the app and lyrics font pickers. Each must
-  /// be declared under `fonts:` in pubspec.yaml.
-  static const List<String> selectableFamilies = [
-    'Jost',
-    'Stack Sans Text',
-    'DM Sans',
-    'Poppins',
-    'Space Grotesk',
-    'Plus Jakarta Sans',
-    'Sora',
-    'Google Sans',
+  /// text keeps [family] for Latin. Other scripts fall to the system fonts.
+  static List<String> scriptFallbackFor(String? family) => const [
+    notoSansDevanagari,
   ];
+
+  static const List<String> builtInFamilies = [dmSans];
+
+  /// Families offered by both the app and lyrics font pickers. The built-in
+  /// ones must be declared under `fonts:` in pubspec.yaml.
+  static List<String> get selectableFamilies => [
+    ...builtInFamilies,
+    ...ImportedFonts.families.value,
+  ];
+
+  /// [family] if it can still be drawn, else DM Sans: a saved choice may be
+  /// a font that is no longer bundled or imported.
+  static String resolve(String? family) =>
+      selectableFamilies.contains(family) ? family! : dmSans;
 
   // Centrally managed Font Weights (updated dynamically based on delta)
   static int appFontWeightDelta = 0;
@@ -132,10 +113,7 @@ class AppFonts {
     return height;
   }
 
-  static const String dmSans = 'DM Sans';
-
-  /// Settings screens' text: always DM Sans at its default weight and
-  /// zero letter spacing, whatever app font the user picked.
+  /// Settings screens' text: the app font, like everywhere else.
   static TextStyle settingsStyle({
     Color? color,
     double? fontSize,
@@ -144,15 +122,15 @@ class AppFonts {
     double? height,
     List<FontFeature>? fontFeatures,
   }) => familyStyle(
-    dmSans,
-    weightDelta: 0,
+    activeFontFamily,
+    weightDelta: appFontWeightDelta,
     color: color,
     fontSize: fontSize,
     fontWeight: fontWeight,
     fontStyle: fontStyle,
     height: height,
     fontFeatures: fontFeatures,
-    letterSpacing: 0,
+    letterSpacing: spacingFor(fontSize),
   );
 
   /// The app's text style: the active app font, with the app weight delta
@@ -204,8 +182,7 @@ class AppFonts {
   }
 
   /// A text style in a specific [fontFamily]. The weight is shifted by
-  /// [weightDelta]; left null, that is the lyrics delta for the lyrics-only
-  /// families and the app delta for the rest.
+  /// [weightDelta], the app's when left null.
   static TextStyle familyStyle(
     String fontFamily, {
     int? weightDelta,
@@ -229,14 +206,7 @@ class AppFonts {
     TextDecorationStyle? decorationStyle,
     double? decorationThickness,
   }) {
-    final isLyricsFont =
-        fontFamily == spaceGrotesk ||
-        fontFamily == sora ||
-        fontFamily == googleSans ||
-        fontFamily == plusJakartaSans;
-    final delta =
-        weightDelta ??
-        (isLyricsFont ? lyricsFontWeightDelta : appFontWeightDelta);
+    final delta = weightDelta ?? appFontWeightDelta;
     final resolvedWeight = getAdjustedWeight(
       fontWeight ?? textStyle?.fontWeight ?? FontWeight.normal,
       delta,
@@ -284,9 +254,9 @@ class AppFonts {
     double? height,
     List<Shadow>? shadows,
   }) {
-    final activeFamily = useNewFontLyrics
-        ? (family ?? spaceGrotesk)
-        : stackSansText;
+    final activeFamily = useNewFontLyrics && selectableFamilies.contains(family)
+        ? family!
+        : activeFontFamily;
     final style = familyStyle(activeFamily);
 
     final delta = useNewFontLyrics ? activeWeightDelta : 0;

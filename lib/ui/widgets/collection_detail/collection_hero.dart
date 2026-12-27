@@ -2,7 +2,6 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/features/artwork/data/animated_artwork_service.dart';
 import 'package:looper_player/features/artwork/presentation/widgets/animated_artwork_widget.dart';
@@ -209,62 +208,15 @@ class CollectionHero extends ConsumerWidget {
   }
 }
 
-// Display faces an artist name can wear as its "logo". shortcut: real logo
-// fonts are unknown, so each artist gets a stable pick from this list (plus
-// a few hand-matched names); add names to _artistLogoFonts to pin more.
-const _logoFonts = [
-  'Instrument Serif',
-  'Bebas Neue',
-  'Abril Fatface',
-  'Righteous',
-  'Bungee',
-  'Pacifico',
-  'Anton',
-  'Lobster',
-  'Permanent Marker',
-  'Cinzel',
-  'Archivo Black',
-  'DM Serif Display',
-  'Yeseva One',
-  'Bodoni Moda',
-  'Unbounded',
-  'Shrikhand',
-  'Black Ops One',
-  'Alfa Slab One',
-  'Gloock',
-  'Caveat Brush',
-];
-
-const _artistLogoFonts = {
-  'miley cyrus': 'Instrument Serif',
-  'the weeknd': 'Cinzel',
-  'taylor swift': 'Bodoni Moda',
-  'drake': 'Anton',
-  'the beatles': 'Bungee',
-  'billie eilish': 'Permanent Marker',
-  'metallica': 'Black Ops One',
-  'ariana grande': 'Abril Fatface',
-};
-
-/// The artist's big hero name: a logo-like face picked per artist, the
-/// same one every time.
-TextStyle artistLogoStyle(String artist) {
-  final key = artist.trim().toLowerCase();
-  final font =
-      _artistLogoFonts[key] ??
-      _logoFonts[key.codeUnits.fold<int>(
-            0,
-            (h, c) => (h * 31 + c) & 0x7fffffff,
-          ) %
-          _logoFonts.length];
-  return GoogleFonts.getFont(
-    font,
-    fontSize: 56,
-    height: 1.05,
-    color: Colors.white,
-    shadows: const [Shadow(color: Colors.black38, blurRadius: 12)],
-  );
-}
+/// The artist's big hero name.
+TextStyle artistLogoStyle(String artist) => TextStyle(
+  fontFamily: AppFonts.activeFontFamily,
+  fontWeight: FontWeight.w800,
+  fontSize: 56,
+  height: 1.05,
+  color: Colors.white,
+  shadows: const [Shadow(color: Colors.black38, blurRadius: 12)],
+);
 
 /// Floats over a [CollectionHero]: only the back button (and [action]) at
 /// first; a background, a small cover and the title fade in once the big

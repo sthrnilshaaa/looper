@@ -1,7 +1,8 @@
 library;
 
+import 'package:looper_player/core/motion/paced_ticker.dart';
+import 'package:looper_player/ui/widgets/player/seek_buffering.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'line_thumb_shape.dart';
 import 'squiggly_slider_track_shape.dart';
 
@@ -105,6 +106,7 @@ class SquigglySlider extends Slider {
     this.squiggleAnimating = true,
     this.thumbGap,
     this.useLineThumb = false,
+    this.buffering,
   });
 
   /// The amplitude of the squiggle.
@@ -125,6 +127,7 @@ class SquigglySlider extends Slider {
 
   /// Use the Android 13's like slider thumb
   final bool useLineThumb;
+  final SeekBufferingEffect? buffering;
 
   @override
   State<SquigglySlider> createState() => _SquigglySliderState();
@@ -137,7 +140,12 @@ class _SquigglySliderState extends State<SquigglySlider>
   // layer (via [_boundaryKey]) instead of rebuilding the whole Slider.
   final ValueNotifier<double> _phase = ValueNotifier<double>(0.5);
   final GlobalKey _boundaryKey = GlobalKey();
-  late final Ticker _ticker = createTicker(_onTick);
+  late final PacedTicker _ticker = PacedTicker(
+    this,
+    _onTick,
+    interval: _paintInterval,
+  );
+  bool _tickerModeOn = true;
   Duration? _lastElapsed;
   // Capped at ~30 fps: the wave is very slow (0.08 waves/sec), so ticking at
   // full panel refresh (90/120Hz) wastes GPU/CPU cycles with zero visual gain.
@@ -152,6 +160,7 @@ class _SquigglySliderState extends State<SquigglySlider>
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _resumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     _syncTicker();
+    widget.buffering?.repaint.addListener(_repaintTrack);
   }
 
   @override
@@ -166,10 +175,22 @@ class _SquigglySliderState extends State<SquigglySlider>
   @override
   void didUpdateWidget(covariant SquigglySlider oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.buffering != widget.buffering) {
+      oldWidget.buffering?.repaint.removeListener(_repaintTrack);
+      widget.buffering?.repaint.addListener(_repaintTrack);
+    }
+    _syncTicker();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickerModeOn = TickerMode.valuesOf(context).enabled;
     _syncTicker();
   }
 
   bool get _wantsTick =>
+      _tickerModeOn &&
       _resumed &&
       widget.squiggleSpeed != 0 &&
       widget.squiggleAnimating &&
@@ -201,12 +222,17 @@ class _SquigglySliderState extends State<SquigglySlider>
     // Capped at ~30 fps: prevents 120Hz continuous repaint loops on mobile
     if (elapsed - _lastPaint >= _paintInterval) {
       _lastPaint = elapsed;
-      _boundaryKey.currentContext?.findRenderObject()?.markNeedsPaint();
+      _repaintTrack();
     }
+  }
+
+  void _repaintTrack() {
+    _boundaryKey.currentContext?.findRenderObject()?.markNeedsPaint();
   }
 
   @override
   void dispose() {
+    widget.buffering?.repaint.removeListener(_repaintTrack);
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
     _phase.dispose();
@@ -223,6 +249,7 @@ class _SquigglySliderState extends State<SquigglySlider>
           squiggleWavelength: widget.squiggleWavelength,
           phase: _phase,
           thumbGap: widget.thumbGap,
+          buffering: widget.buffering,
         ),
         thumbShape: widget.useLineThumb ? const LineThumbShape() : null,
       ),

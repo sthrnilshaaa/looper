@@ -1,14 +1,15 @@
+import 'package:looper_player/core/motion/paced_ticker.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/utils/motion.dart';
 import 'package:looper_player/features/playback/data/song_shape.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'package:looper_player/features/settings/domain/progress_bar_style.dart';
+import 'package:looper_player/ui/widgets/player/seek_buffering.dart';
 import 'package:looper_player/ui/widgets/player/seek/seek_art.dart';
 import 'package:looper_player/ui/widgets/player/seek/song_ground.dart';
 import 'package:looper_player/ui/widgets/player/seek/song_pulse.dart';
@@ -126,7 +127,12 @@ class _StyledSeekTrackState extends ConsumerState<StyledSeekTrack>
   // 60 fps, also on faster screens.
   static const double _frameTime = 0.015;
 
-  late final Ticker _ticker = createTicker(_onTick);
+  late final PacedTicker _ticker = PacedTicker(
+    this,
+    _onTick,
+    interval: const Duration(milliseconds: 16),
+  );
+  bool _tickerModeOn = true;
   late final SongPulse _pulse = SongPulse(demo: widget.demo);
   late final SeekMoment _m = SeekMoment(
     widget.demo ? (SongGround()..shape = SongShape.demo()) : SongGround(),
@@ -167,6 +173,13 @@ class _StyledSeekTrackState extends ConsumerState<StyledSeekTrack>
     _newArt();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickerModeOn = TickerMode.valuesOf(context).enabled;
+    _syncTicker();
+  }
+
   void _newArt() {
     final SeekArt? art = _art = SeekArt.of(widget.design);
     _bowBend = _bowVelocity = _pluck = 0;
@@ -200,6 +213,7 @@ class _StyledSeekTrackState extends ConsumerState<StyledSeekTrack>
 
   void _syncTicker() {
     final bool run =
+        _tickerModeOn &&
         !_m.still &&
         (widget.isPlaying || _dragging || _idle < _rest || _m.ground.settling);
     if (run && !_ticker.isActive) {
@@ -388,14 +402,18 @@ class _StyledSeekTrackState extends ConsumerState<StyledSeekTrack>
 
     final SeekArc? arc = widget.arc;
     if (arc != null) {
-      return RepaintBoundary(
-        child: CustomPaint(
-          size: Size.infinite,
-          painter: _CurvedSeekPainter(
-            _StyledSeekPainter(this),
-            arc,
-            MediaQuery.devicePixelRatioOf(context),
-            _repaint,
+      return SeekBuffering(
+        builder: (effect) => RepaintBoundary(
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: _CurvedSeekPainter(
+              _StyledSeekPainter(this, buffering: effect),
+              arc,
+              MediaQuery.devicePixelRatioOf(context),
+              effect == null
+                  ? _repaint
+                  : Listenable.merge([_repaint, effect.repaint]),
+            ),
           ),
         ),
       );
@@ -416,10 +434,18 @@ class _StyledSeekTrackState extends ConsumerState<StyledSeekTrack>
             onPanCancel: () {
               if (_touching) _handlePanEnd();
             },
-            child: RepaintBoundary(
-              child: CustomPaint(
-                size: Size(box.maxWidth, box.maxHeight),
-                painter: _StyledSeekPainter(this, repaint: _repaint),
+            child: SeekBuffering(
+              builder: (effect) => RepaintBoundary(
+                child: CustomPaint(
+                  size: Size(box.maxWidth, box.maxHeight),
+                  painter: _StyledSeekPainter(
+                    this,
+                    buffering: effect,
+                    repaint: effect == null
+                        ? _repaint
+                        : Listenable.merge([_repaint, effect.repaint]),
+                  ),
+                ),
               ),
             ),
           );
@@ -496,7 +522,9 @@ class _CurvedSeekPainter extends CustomPainter {
 class _StyledSeekPainter extends CustomPainter {
   final _StyledSeekTrackState _state;
 
-  _StyledSeekPainter(this._state, {super.repaint});
+  final SeekBufferingEffect? buffering;
+
+  _StyledSeekPainter(this._state, {this.buffering, super.repaint});
 
   SeekMoment get _m => _state._m;
   ProgressBarDesign get design => _state.widget.design;
@@ -591,6 +619,18 @@ class _StyledSeekPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (buffering case final effect?) {
+      effect.paintLinear(
+        canvas,
+        Offset.zero & size,
+        () => _paintTrack(canvas, size),
+      );
+    } else {
+      _paintTrack(canvas, size);
+    }
+  }
+
+  void _paintTrack(Canvas canvas, Size size) {
     final SeekArt? art = _state._art;
     if (art != null) {
       canvas.save();

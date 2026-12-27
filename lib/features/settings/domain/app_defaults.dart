@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 /// Centralized default settings and default orderings for Looper Player.
 ///
 /// Modifying defaults here updates initial values across the entire application,
@@ -147,7 +149,10 @@ abstract final class AppDefaults {
   static const bool saveDynamicColor = true;
   static const int accentColor = 0xFFFFFFFF; // Default White
   static const double defaultAccentVibrancy = 0.3;
-  static const bool disableBlur = true;
+  static bool get _desktop =>
+      Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+  static bool get disableBlur => !_desktop;
+  static bool? get pageHeaderBlur => _desktop ? false : null;
   static const bool alwaysBlurSheets = false;
   static const bool blurMusicBar = false;
   static const bool pillMusicBar = true;

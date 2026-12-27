@@ -1,3 +1,4 @@
+import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
@@ -42,8 +43,9 @@ Future<void> showNowPlayingSongSheet({
     for (final name in names)
       (
         name: name,
-        image: await ArtistCatalog.find(name)
-            .then((a) => a?.artistImageUrl ?? a?.artPath),
+        image: await ArtistCatalog.find(
+          name,
+        ).then((a) => a?.artistImageUrl ?? a?.artPath),
       ),
   ];
   if (!context.mounted) return;
@@ -144,7 +146,7 @@ class NowPlayingSongSheet extends StatelessWidget {
   );
 
   static TextStyle _text(double size, {double alpha = 1}) => TextStyle(
-    fontFamily: 'Space Grotesk',
+    fontFamily: AppFonts.activeFontFamily,
     fontWeight: FontWeight.w700,
     fontSize: size,
     height: 1.2,

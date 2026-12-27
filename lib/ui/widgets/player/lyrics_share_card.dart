@@ -113,7 +113,7 @@ class LyricsShareCard extends ConsumerWidget {
               child: Text(
                 line.text.trim().isEmpty ? '♫' : line.fullText,
                 style: AppFonts.familyStyle(
-                  AppFonts.sora,
+                  AppFonts.activeFontFamily,
                   color: accentColor,
                   fontSize: 21,
                   fontWeight: FontWeight.w700,

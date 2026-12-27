@@ -1,3 +1,4 @@
+import 'package:looper_player/core/motion/paced_ticker.dart';
 import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
@@ -5,7 +6,6 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' hide PlaybackState;
 
@@ -153,7 +153,7 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
   // A scene moves all over, where 45 fps shows.
   static const Duration _scenePaintInterval = Duration(milliseconds: 15);
 
-  late final Ticker _ticker = createTicker(_onTick);
+  PacedTicker? _ticker;
   late final AnimationController _colorAnim = AnimationController(
     vsync: this,
     duration: AppDurations.extraLong1,
@@ -572,12 +572,18 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
     }
 
     final bool wantTick = _active && (_isPlaying || !_scene.levels.settled);
-    if (wantTick && !_ticker.isActive) {
+    final interval = _style.type.isScene ? _scenePaintInterval : _paintInterval;
+    if (_ticker?.interval != interval) {
+      _ticker?.dispose();
+      _ticker = PacedTicker(this, _onTick, interval: interval);
+    }
+    final ticker = _ticker!;
+    if (wantTick && !ticker.isActive) {
       _lastElapsed = null;
       _lastPaint = Duration.zero;
-      _ticker.start();
-    } else if (!wantTick && _ticker.isActive) {
-      _ticker.stop();
+      ticker.start();
+    } else if (!wantTick && ticker.isActive) {
+      ticker.stop();
     }
   }
 
@@ -691,7 +697,7 @@ class _ArtworkVisualizerState extends ConsumerState<ArtworkVisualizer>
     _expand?.removeListener(_onExpand);
     _audioSub?.cancel();
     _cover?.dispose();
-    _ticker.dispose();
+    _ticker?.dispose();
     _colorAnim.dispose();
     _frame.dispose();
     super.dispose();

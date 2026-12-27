@@ -283,14 +283,6 @@ class Settings extends _$Settings {
         settings.lyricsOffsetPerSongMigrated = true;
         needsSave = true;
       }
-      if (!settings.stackSansDefaultMigrated) {
-        final font = settings.customFontFamily;
-        if (font.isEmpty || font == 'Space Grotesk') {
-          settings.customFontFamily = AppFonts.stackSansText;
-        }
-        settings.stackSansDefaultMigrated = true;
-        needsSave = true;
-      }
       if (!settings.activeLyricsIntensityDefaultMigrated) {
         final double v = settings.activeLyricsIntensity;
         if (v.isNaN || v == 0.0) settings.activeLyricsIntensity = 0.7;
@@ -411,10 +403,8 @@ class Settings extends _$Settings {
 
   static void _applyActiveFont(AppSettings activeState) {
     AppFonts.activeFontFamily = activeState.useNewFont
-        ? (activeState.customFontFamily.isEmpty
-              ? AppDefaults.customFontFamily
-              : activeState.customFontFamily)
-        : 'Stack Sans Text';
+        ? AppFonts.resolve(activeState.customFontFamily)
+        : AppFonts.dmSans;
     AppFonts.appFontWeightDelta = activeState.useNewFont
         ? activeState.customFontWeightDelta
         : 0;

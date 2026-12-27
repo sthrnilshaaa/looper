@@ -81,7 +81,7 @@ class _OverlayLyricsWidgetState extends ConsumerState<OverlayLyricsWidget> {
                         currentLine,
                         textAlign: TextAlign.center,
                         style: AppFonts.familyStyle(
-                          AppFonts.spaceGrotesk,
+                          AppFonts.activeFontFamily,
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
                           color: Theme.of(context).colorScheme.primary,
@@ -95,7 +95,7 @@ class _OverlayLyricsWidgetState extends ConsumerState<OverlayLyricsWidget> {
                           nextLine,
                           textAlign: TextAlign.center,
                           style: AppFonts.familyStyle(
-                            AppFonts.spaceGrotesk,
+                            AppFonts.activeFontFamily,
                             fontSize: 14,
                             color: Colors.white70,
                           ),

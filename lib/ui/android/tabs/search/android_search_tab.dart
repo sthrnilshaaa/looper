@@ -1,3 +1,4 @@
+import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:looper_player/core/motion/looper_scroll_physics.dart';
 import 'package:looper_player/features/library/data/services/artist_catalog.dart';
@@ -25,6 +26,7 @@ import 'package:looper_player/features/playlists/presentation/screens/playlist_v
     show playlistProvider;
 import 'package:looper_player/features/search/domain/artist_credits.dart';
 import 'package:looper_player/features/search/domain/lyric_snippet.dart';
+import 'package:looper_player/features/search/domain/search_suggestions.dart';
 import 'package:looper_player/features/search/presentation/screens/search_view.dart';
 import 'package:looper_player/features/analyze/presentation/widgets/analyze_common.dart'
     show AnalyzeCard;
@@ -44,6 +46,7 @@ part 'search_header.dart';
 part 'search_idle.dart';
 part 'search_result_widgets.dart';
 part 'search_results.dart';
+part 'search_suggestions.dart';
 
 /// Which kind of result the screen is narrowed to. [all] is the mixed
 /// overview; the rest list one kind in full.
@@ -68,6 +71,8 @@ class _AndroidSearchTabState extends ConsumerState<AndroidSearchTab> {
   // while the next keystroke's query is still loading, so the list updates
   // in place instead of blinking to a spinner.
   SearchResults? _shown;
+  // Typing since the last search, pick or tap elsewhere: suggestions show.
+  bool _suggesting = false;
 
   @override
   void initState() {
@@ -89,7 +94,32 @@ class _AndroidSearchTabState extends ConsumerState<AndroidSearchTab> {
     super.dispose();
   }
 
+  void _setSuggesting(bool value) {
+    if (_suggesting != value) setState(() => _suggesting = value);
+  }
+
+  /// Searches for a tapped suggestion, as if it had been typed and entered.
+  void _pickSuggestion(String text) {
+    AppHaptics.light();
+    _debounce?.cancel();
+    _controller.text = text;
+    ref.read(searchQueryProvider.notifier).set(text);
+    _remember();
+    _setSuggesting(false);
+    ref.read(searchFocusNodeProvider).unfocus();
+  }
+
+  void _insertSuggestion(String text) {
+    AppHaptics.light();
+    _controller.value = TextEditingValue(
+      text: '$text ',
+      selection: TextSelection.collapsed(offset: text.length + 1),
+    );
+    _onChanged(_controller.text);
+  }
+
   void _onChanged(String value) {
+    _setSuggesting(true);
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), () {
       ref.read(searchQueryProvider.notifier).set(value);
@@ -153,6 +183,7 @@ class _AndroidSearchTabState extends ConsumerState<AndroidSearchTab> {
     final l10n = context.l10n;
     final query = ref.watch(searchQueryProvider);
     final resultsAsync = ref.watch(searchResultsProvider);
+    final focusNode = ref.watch(searchFocusNodeProvider);
 
     // Keeps the field in sync when the query changes from outside it (a
     // Recent Searches chip). A new query also means a new result set, so any
@@ -180,8 +211,9 @@ class _AndroidSearchTabState extends ConsumerState<AndroidSearchTab> {
 
     if (query.isEmpty) {
       _shown = null;
-    } else if (resultsAsync case AsyncData(:final value)
-        when !resultsAsync.isLoading) {
+    } else if (resultsAsync case AsyncData(
+      :final value,
+    ) when !resultsAsync.isLoading) {
       _shown = value;
     }
     final results = _shown;
@@ -257,9 +289,12 @@ class _AndroidSearchTabState extends ConsumerState<AndroidSearchTab> {
                   : _SearchHeader(
                       key: const ValueKey('search-header'),
                       controller: _controller,
-                      focusNode: ref.watch(searchFocusNodeProvider),
+                      focusNode: focusNode,
                       onChanged: _onChanged,
-                      onSubmitted: (_) => _remember(),
+                      onSubmitted: (_) {
+                        _remember();
+                        _setSuggesting(false);
+                      },
                       onClear: _clearQuery,
                     ),
             ),
@@ -272,7 +307,25 @@ class _AndroidSearchTabState extends ConsumerState<AndroidSearchTab> {
                     )
                   : null,
             ),
-            Expanded(child: body),
+            Expanded(
+              // Scrolling the results drops the focus, and the suggestions.
+              child: ListenableBuilder(
+                listenable: focusNode,
+                builder: (context, _) =>
+                    _suggesting &&
+                        !selecting &&
+                        query.isNotEmpty &&
+                        focusNode.hasFocus
+                    ? _Suggestions(
+                        query: query,
+                        results: results,
+                        onPick: _pickSuggestion,
+                        onInsert: _insertSuggestion,
+                        child: body,
+                      )
+                    : body,
+              ),
+            ),
           ],
         ),
       ),

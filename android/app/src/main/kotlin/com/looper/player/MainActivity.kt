@@ -232,11 +232,16 @@ class MainActivity : FlutterActivity() {
                 "showChatMessage" -> {
                     ConnectChatNotification.show(
                         applicationContext,
-                        call.argument<String>("channel") ?: "Looper Connect",
+                        Bundle().apply {
+                            for (key in listOf("channel", "you", "reply", "read", "offline")) {
+                                putString(key, call.argument<String>(key))
+                            }
+                        },
                         call.argument<String>("fromId") ?: "",
                         call.argument<String>("from") ?: "Looper",
                         call.argument<String>("text") ?: "",
-                        call.argument<String>("photo")
+                        call.argument<String>("photo"),
+                        call.argument<Boolean>("group") ?: false
                     )
                     result.success(null)
                 }
@@ -246,6 +251,23 @@ class MainActivity : FlutterActivity() {
                 }
                 "hideChatMessages" -> {
                     ConnectChatNotification.hide(applicationContext)
+                    result.success(null)
+                }
+                "showInvite" -> {
+                    ConnectInviteNotification.show(
+                        applicationContext,
+                        call.argument<String>("id") ?: "",
+                        call.argument<String>("from") ?: "Looper",
+                        call.argument<String>("text") ?: "",
+                        call.argument<String>("accept") ?: "",
+                        call.argument<String>("decline") ?: "",
+                        call.argument<String>("photo"),
+                        call.argument<Number>("timeoutMs")?.toLong() ?: 60_000L
+                    )
+                    result.success(null)
+                }
+                "hideInvite" -> {
+                    ConnectInviteNotification.hide(applicationContext)
                     result.success(null)
                 }
                 "hideConnectStatus" -> {
@@ -975,6 +997,12 @@ class MainActivity : FlutterActivity() {
     // launch got a fresh engine with no music bar. "Stop on task removed" is
     // handled by LooperTaskService.onTaskRemoved, which ends the process.
     override fun shouldDestroyEngineWithHost(): Boolean = false
+
+    // connect_link.dart opens our links; Flutter would also push them as a
+    // named route, which doesn't exist. In code, not as the manifest flag:
+    // started from a launcher icon, Flutter reads the flag of the icon's
+    // activity-alias, which has none, and takes that as "on".
+    override fun shouldHandleDeeplinking(): Boolean = false
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

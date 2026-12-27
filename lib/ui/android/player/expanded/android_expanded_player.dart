@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/widgets/common/player_cover.dart';
 import 'package:looper_player/ui/desktop/shell/desktop_player_scope.dart';
 import 'package:looper_player/ui/android/player/close_without_song.dart';
 import 'package:looper_player/ui/widgets/player/artwork_visualizer/artwork_visualizer.dart';
@@ -20,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:isar_community/isar.dart';
+import 'package:looper_player/core/services/player_full_screen.dart';
 import 'package:looper_player/core/services/storage/db_service.dart';
 import 'package:looper_player/core/providers/navigation_provider.dart';
 import 'package:looper_player/l10n/app_localizations.dart';
@@ -34,6 +36,7 @@ import 'package:looper_player/core/utils/music_bar_motion_log.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'package:looper_player/ui/android/widgets/queue_bottom_sheet.dart';
 import 'package:looper_player/ui/widgets/player/premium_progress_bar.dart';
+import 'package:looper_player/ui/widgets/player/seek_buffering.dart';
 
 import '../../widgets/premium_section.dart';
 import '../lyrics/android_lyrics_screen.dart';
@@ -173,6 +176,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
   @override
   void dispose() {
     ScreenAwake.set(this, false);
+    PlayerFullScreen.set(this, false);
     _tutorialTimer?.cancel();
     _routeAnimation?.removeListener(_onRouteAnimationTick);
     _dismissController.dispose();
@@ -282,6 +286,11 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
     final isExpandedOpen =
         widget.previewStyle == null && TickerMode.valuesOf(context).enabled;
     ScreenAwake.set(this, isExpandedOpen && isPlaying && song != null);
+    PlayerFullScreen.set(
+      this,
+      isExpandedOpen && song != null,
+      ref.read(playerExpandProgressProvider),
+    );
     _maybeScheduleGesturesTutorial(
       !UiUtils.isDesktop && isExpandedOpen && song != null,
     );
@@ -932,9 +941,9 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                 final isPlaying = ref.watch(
                   playbackProvider.select((s) => s.isPlayingHere),
                 );
-                final isBuffering = ref.watch(
-                  playbackProvider.select((s) => s.isBuffering),
-                );
+                final isBuffering =
+                    widget.previewStyle != null &&
+                    ref.watch(playbackProvider.select((s) => s.isBuffering));
                 return PremiumSection(
                   heroTag: 'player_play_pause_btn',
                   borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -1343,9 +1352,8 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
         ),
       );
       final staticArt = SizedBox.expand(
-        child: SongArtworkImage(
+        child: PlayerCover(
           song: song,
-          fit: BoxFit.cover,
           cacheWidth: (screenSize.width * dpr).round(),
           placeholder: placeholder,
         ),
@@ -1801,12 +1809,12 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
     if (widget.inDesktopShell) {
       return DesktopPlayerScope(
         usesShellBackdrop: onShellBackdrop,
-        child: mainContent,
+        child: SeekBufferingScope(child: mainContent),
       );
     }
-    if (enableSlide || widget.previewStyle != null) {
-      return mainContent;
-    }
+    if (widget.previewStyle != null) return mainContent;
+    final liveContent = SeekBufferingScope(child: mainContent);
+    if (enableSlide) return liveContent;
 
     return PopScope(
       canPop: false,
@@ -1821,7 +1829,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
           Navigator.of(context).pop();
         }
       },
-      child: mainContent,
+      child: liveContent,
     );
   }
 }

@@ -133,12 +133,14 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
           l10n.catNetworkDesc,
           LucideIcons.cloud,
         ),
-        entry(
-          'connect',
-          'Looper Connect',
-          'Pair trusted devices on your local network.',
-          LucideIcons.radio,
-        ),
+        // On Android it has its own row on the Account page.
+        if (UiUtils.isDesktop)
+          entry(
+            'connect',
+            'Looper Connect',
+            'Pair trusted devices on your local network.',
+            LucideIcons.radio,
+          ),
         entry(
           'library',
           l10n.catMusicManagement,

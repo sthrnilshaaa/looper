@@ -164,6 +164,23 @@ extension _CollectionHeader on CollectionDetailView {
             () => _showSortBottomSheet(context, ref),
             l10n.sortBy,
           ),
+          // As on an online album: the whole album into a playlist.
+          if (album != null)
+            round(LucideIcons.listPlus, () async {
+              final messenger = ScaffoldMessenger.of(context);
+              final name = await showAddToPlaylistSheet(
+                context,
+                songs,
+                suggestedName: title,
+              );
+              if (name == null) return;
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(l10n.addedTo(name)),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            }, l10n.addToPlaylists),
           if (playlist != null)
             round(
               LucideIcons.moreHorizontal,

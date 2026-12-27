@@ -1,3 +1,4 @@
+import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 
@@ -68,8 +69,8 @@ class SortMenuSheet extends ConsumerWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Space Grotesk',
+                      style: TextStyle(
+                        fontFamily: AppFonts.activeFontFamily,
                         fontWeight: FontWeight.w700,
                         fontSize: 18,
                         height: 23 / 18,
@@ -163,7 +164,7 @@ class _SortMenuRow extends StatelessWidget {
                 duration: duration,
                 curve: AppCurves.inOut,
                 style: TextStyle(
-                  fontFamily: 'Stack Sans Text',
+                  fontFamily: AppFonts.activeFontFamily,
                   fontWeight: FontWeight.w500,
                   fontSize: 14,
                   letterSpacing: -0.28,

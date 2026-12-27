@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:looper_player/ui/widgets/player/seek_buffering.dart';
 
 /// A squiggly Variant of the default [Slider] track.
 /// Similar to that in the Android 13 Media Control.
@@ -41,6 +42,7 @@ class SquigglySliderTrackShape extends SliderTrackShape
     this.squigglePhaseFactor = 1.0,
     this.phase,
     this.thumbGap,
+    this.buffering,
   });
 
   final double squiggleAmplitude;
@@ -55,6 +57,7 @@ class SquigglySliderTrackShape extends SliderTrackShape
   /// Empty space between the thumb and each side of the track. Defaults to
   /// 0.75x the thumb's width.
   final double? thumbGap;
+  final SeekBufferingEffect? buffering;
 
   @override
   void paint(
@@ -116,152 +119,167 @@ class SquigglySliderTrackShape extends SliderTrackShape
       isEnabled: isEnabled,
       isDiscrete: isDiscrete,
     );
-    final Radius trackRadius = Radius.circular(trackRect.height / 2);
-    final Radius activeTrackRadius = Radius.circular(
-      (trackRect.height + additionalActiveTrackHeight) / 2,
-    );
+    final canvas = context.canvas;
+    void drawTrack() {
+      final Radius trackRadius = Radius.circular(trackRect.height / 2);
+      final Radius activeTrackRadius = Radius.circular(
+        (trackRect.height + additionalActiveTrackHeight) / 2,
+      );
 
-    final ll = trackRect.left;
-    final lt = (textDirection == TextDirection.ltr)
-        ? trackRect.top - (additionalActiveTrackHeight / 2)
-        : trackRect.top;
-    //final lr = thumbCenter.dx;
-    final thumbWidth = sliderTheme.thumbShape!
-        .getPreferredSize(true, false)
-        .width;
+      final ll = trackRect.left;
+      final lt = (textDirection == TextDirection.ltr)
+          ? trackRect.top - (additionalActiveTrackHeight / 2)
+          : trackRect.top;
+      //final lr = thumbCenter.dx;
+      final thumbWidth = sliderTheme.thumbShape!
+          .getPreferredSize(true, false)
+          .width;
 
-    final thumbGap = this.thumbGap ?? thumbWidth * 0.75;
-    final lr = max(ll, thumbCenter.dx - thumbGap);
-    final lb = (textDirection == TextDirection.ltr)
-        ? trackRect.bottom + (additionalActiveTrackHeight / 2)
-        : trackRect.bottom;
+      final thumbGap = this.thumbGap ?? thumbWidth * 0.75;
+      final lr = max(ll, thumbCenter.dx - thumbGap);
+      final lb = (textDirection == TextDirection.ltr)
+          ? trackRect.bottom + (additionalActiveTrackHeight / 2)
+          : trackRect.bottom;
 
-    final double radius = (lt - lb).abs() / 2;
-    if (squiggleAmplitude == 0 || (lr - ll) < 2 * radius) {
-      context.canvas.drawRRect(
+      final double radius = (lt - lb).abs() / 2;
+      if (squiggleAmplitude == 0 || (lr - ll) < 2 * radius) {
+        canvas.drawRRect(
+          RRect.fromLTRBAndCorners(
+            ll,
+            lt,
+            lr,
+            lb,
+            topLeft: (textDirection == TextDirection.ltr)
+                ? activeTrackRadius
+                : trackRadius,
+            bottomLeft: (textDirection == TextDirection.ltr)
+                ? activeTrackRadius
+                : trackRadius,
+          ),
+          leftTrackPaint,
+        );
+      } else {
+        // An animated phase counts whole wave cycles, so its wrap from 1 to 0
+        // is seamless at any wavelength (scaling it by the wavelength made the
+        // wave jump at each wrap unless the wavelength was a whole number).
+        final phase =
+            this.phase?.value ?? squiggleWavelength * squigglePhaseFactor;
+        final double heightCenter = (lt + lb) / 2;
+        final double startX = ll + radius;
+        final double endX = lr - radius;
+        final double totalLength = endX - startX;
+
+        // Pixels per point - the curve's resolution. A gentle sine wave looks
+        // identical well below one point per pixel; this runs on every paint
+        // while the wave animates, so the point count (and the sin() call and
+        // Offset allocation behind each one) directly sets that per-frame cost.
+        const ppp = 3.0;
+        canvas.drawPoints(
+          PointMode.polygon,
+          List.generate((totalLength / ppp).ceil() + 1, (index) {
+            final double xOff = index * ppp;
+            final double x = min(endX, startX + xOff);
+            final double easeLength = squiggleWavelength * 3;
+            final double easeFactor = (xOff < easeLength
+                ? xOff / easeLength
+                : xOff > totalLength - easeLength
+                ? (totalLength - xOff) / easeLength
+                : 1);
+            return Offset(
+              x,
+              heightCenter +
+                  (sin(x / squiggleWavelength + phase * 2 * pi) *
+                          squiggleAmplitude) *
+                      easeFactor.clamp(0.0, 1.0),
+            );
+          }),
+          Paint()
+            ..color = leftTrackPaint.color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = (lt - lb).abs()
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+
+      final rr = min(trackRect.right, thumbCenter.dx + thumbGap);
+      canvas.drawRRect(
         RRect.fromLTRBAndCorners(
-          ll,
-          lt,
-          lr,
-          lb,
-          topLeft: (textDirection == TextDirection.ltr)
+          rr,
+          (textDirection == TextDirection.rtl)
+              ? trackRect.top - (additionalActiveTrackHeight / 2)
+              : trackRect.top,
+          trackRect.right,
+          (textDirection == TextDirection.rtl)
+              ? trackRect.bottom + (additionalActiveTrackHeight / 2)
+              : trackRect.bottom,
+          topRight: (textDirection == TextDirection.rtl)
               ? activeTrackRadius
               : trackRadius,
-          bottomLeft: (textDirection == TextDirection.ltr)
+          bottomRight: (textDirection == TextDirection.rtl)
               ? activeTrackRadius
               : trackRadius,
         ),
-        leftTrackPaint,
+        rightTrackPaint,
       );
-    } else {
-      // An animated phase counts whole wave cycles, so its wrap from 1 to 0
-      // is seamless at any wavelength (scaling it by the wavelength made the
-      // wave jump at each wrap unless the wavelength was a whole number).
-      final phase =
-          this.phase?.value ?? squiggleWavelength * squigglePhaseFactor;
-      final double heightCenter = (lt + lb) / 2;
-      final double startX = ll + radius;
-      final double endX = lr - radius;
-      final double totalLength = endX - startX;
 
-      // Pixels per point - the curve's resolution. A gentle sine wave looks
-      // identical well below one point per pixel; this runs on every paint
-      // while the wave animates, so the point count (and the sin() call and
-      // Offset allocation behind each one) directly sets that per-frame cost.
-      const ppp = 3.0;
-      context.canvas.drawPoints(
-        PointMode.polygon,
-        List.generate((totalLength / ppp).ceil() + 1, (index) {
-          final double xOff = index * ppp;
-          final double x = min(endX, startX + xOff);
-          final double easeLength = squiggleWavelength * 3;
-          final double easeFactor = (xOff < easeLength
-              ? xOff / easeLength
-              : xOff > totalLength - easeLength
-              ? (totalLength - xOff) / easeLength
-              : 1);
-          return Offset(
-            x,
-            heightCenter +
-                (sin(x / squiggleWavelength + phase * 2 * pi) *
-                        squiggleAmplitude) *
-                    easeFactor.clamp(0.0, 1.0),
-          );
-        }),
-        leftTrackPaint
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = (lt - lb).abs()
-          ..strokeCap = StrokeCap.round,
-      );
-    }
+      final bool showSecondaryTrack =
+          (secondaryOffset != null) &&
+          ((textDirection == TextDirection.ltr)
+              ? (secondaryOffset.dx > thumbCenter.dx)
+              : (secondaryOffset.dx < thumbCenter.dx));
 
-    final rr = min(trackRect.right, thumbCenter.dx + thumbGap);
-    context.canvas.drawRRect(
-      RRect.fromLTRBAndCorners(
-        rr,
-        (textDirection == TextDirection.rtl)
-            ? trackRect.top - (additionalActiveTrackHeight / 2)
-            : trackRect.top,
-        trackRect.right,
-        (textDirection == TextDirection.rtl)
-            ? trackRect.bottom + (additionalActiveTrackHeight / 2)
-            : trackRect.bottom,
-        topRight: (textDirection == TextDirection.rtl)
-            ? activeTrackRadius
-            : trackRadius,
-        bottomRight: (textDirection == TextDirection.rtl)
-            ? activeTrackRadius
-            : trackRadius,
-      ),
-      rightTrackPaint,
-    );
-
-    final bool showSecondaryTrack =
-        (secondaryOffset != null) &&
-        ((textDirection == TextDirection.ltr)
-            ? (secondaryOffset.dx > thumbCenter.dx)
-            : (secondaryOffset.dx < thumbCenter.dx));
-
-    if (showSecondaryTrack) {
-      final ColorTween secondaryTrackColorTween = ColorTween(
-        begin: sliderTheme.disabledSecondaryActiveTrackColor,
-        end: sliderTheme.secondaryActiveTrackColor,
-      );
-      final Paint secondaryTrackPaint = Paint()
-        ..color = secondaryTrackColorTween.evaluate(enableAnimation)!;
-      if (textDirection == TextDirection.ltr) {
-        final startX = min(trackRect.right, thumbCenter.dx + thumbGap);
-        final endX = min(trackRect.right, secondaryOffset.dx);
-        if (endX > startX) {
-          context.canvas.drawRRect(
-            RRect.fromLTRBAndCorners(
-              startX,
-              trackRect.top,
-              endX,
-              trackRect.bottom,
-              topRight: trackRadius,
-              bottomRight: trackRadius,
-            ),
-            secondaryTrackPaint,
-          );
-        }
-      } else {
-        final startX = max(trackRect.left, secondaryOffset.dx);
-        final endX = max(trackRect.left, thumbCenter.dx - thumbGap);
-        if (endX > startX) {
-          context.canvas.drawRRect(
-            RRect.fromLTRBAndCorners(
-              startX,
-              trackRect.top,
-              endX,
-              trackRect.bottom,
-              topLeft: trackRadius,
-              bottomLeft: trackRadius,
-            ),
-            secondaryTrackPaint,
-          );
+      if (showSecondaryTrack) {
+        final ColorTween secondaryTrackColorTween = ColorTween(
+          begin: sliderTheme.disabledSecondaryActiveTrackColor,
+          end: sliderTheme.secondaryActiveTrackColor,
+        );
+        final Paint secondaryTrackPaint = Paint()
+          ..color = secondaryTrackColorTween.evaluate(enableAnimation)!;
+        if (textDirection == TextDirection.ltr) {
+          final startX = min(trackRect.right, thumbCenter.dx + thumbGap);
+          final endX = min(trackRect.right, secondaryOffset.dx);
+          if (endX > startX) {
+            canvas.drawRRect(
+              RRect.fromLTRBAndCorners(
+                startX,
+                trackRect.top,
+                endX,
+                trackRect.bottom,
+                topRight: trackRadius,
+                bottomRight: trackRadius,
+              ),
+              secondaryTrackPaint,
+            );
+          }
+        } else {
+          final startX = max(trackRect.left, secondaryOffset.dx);
+          final endX = max(trackRect.left, thumbCenter.dx - thumbGap);
+          if (endX > startX) {
+            canvas.drawRRect(
+              RRect.fromLTRBAndCorners(
+                startX,
+                trackRect.top,
+                endX,
+                trackRect.bottom,
+                topLeft: trackRadius,
+                bottomLeft: trackRadius,
+              ),
+              secondaryTrackPaint,
+            );
+          }
         }
       }
+    }
+
+    if (buffering case final effect?) {
+      effect.paintLinear(
+        canvas,
+        trackRect,
+        drawTrack,
+        reverse: textDirection == TextDirection.rtl,
+      );
+    } else {
+      drawTrack();
     }
   }
 }

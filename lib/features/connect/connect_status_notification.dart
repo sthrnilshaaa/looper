@@ -17,16 +17,17 @@ class ConnectStatusNotification {
 
   static const _channel = MethodChannel('com.looper.player/connect_network');
 
-  /// After a lost link the service stays this long: once stopped, Android
-  /// doesn't let it start again until the app is opened. No locks are held
-  /// meanwhile, so it costs little battery.
-  static const waitTime = Duration(hours: 2);
+  /// The service runs for as long as Connect is on: once stopped, Android
+  /// doesn't let it start again until the app is opened, and the others can't
+  /// reach a frozen app. After a lost link the phone is kept awake this long,
+  /// to link again; later it may sleep, so waiting costs little battery.
+  static const awakeTime = Duration(minutes: 2);
 
   final ConnectRuntime _runtime = ConnectRuntime.instance;
   AppLifecycleListener? _lifecycle;
-  Timer? _waitTimer;
+  Timer? _awakeTimer;
   String _lastNames = '';
-  bool _waitedOut = false;
+  bool _keepAwake = false;
   ({String text, bool linked, bool playHere})? _shown;
   Future<void> _tail = Future<void>.value();
 
@@ -59,9 +60,9 @@ class ConnectStatusNotification {
           connectPeerTitle(target.device.deviceId, target.device.deviceName),
     ];
     if (linked.isNotEmpty) {
-      _waitTimer?.cancel();
-      _waitTimer = null;
-      _waitedOut = false;
+      _awakeTimer?.cancel();
+      _awakeTimer = null;
+      _keepAwake = true;
       _lastNames = linked.join(', ');
       final playing = [
         for (final target in _runtime.availableTargets)
@@ -78,25 +79,40 @@ class ConnectStatusNotification {
         playHere: _runtime.pausedHere,
       );
     }
-    // Nothing was linked, Connect is off, or the last device was unpaired.
-    if (_shown == null || _lastNames.isEmpty || _waitedOut || _runtime.availableTargets.isEmpty) {
-      _waitTimer?.cancel();
-      _waitTimer = null;
+    // Connect is off, or no device is paired.
+    if (!_runtime.isEnabled || _runtime.availableTargets.isEmpty) {
+      _awakeTimer?.cancel();
+      _awakeTimer = null;
+      _keepAwake = false;
+      _lastNames = '';
       return null;
     }
-    _waitTimer ??= Timer(waitTime, () {
-      _waitedOut = true;
-      _update();
-    });
-    // A dropped link gets time to come back, and so does the button.
+    if (_keepAwake) {
+      _awakeTimer ??= Timer(awakeTime, () {
+        _keepAwake = false;
+        _update();
+      });
+    }
+    // Nothing linked since the start: every paired device is waited for.
+    final names = _lastNames.isNotEmpty
+        ? _lastNames
+        : [
+            for (final target in _runtime.availableTargets)
+              connectPeerTitle(
+                target.device.deviceId,
+                target.device.deviceName,
+              ),
+          ].join(', ');
     return (
-      text: l10n.connectStatusWaiting(_lastNames),
-      linked: false,
+      text: l10n.connectStatusWaiting(names),
+      linked: _keepAwake,
       playHere: _runtime.pausedHere,
     );
   }
 
-  Future<void> _send(({String text, bool linked, bool playHere})? status) async {
+  Future<void> _send(
+    ({String text, bool linked, bool playHere})? status,
+  ) async {
     try {
       if (status == null) {
         await _channel.invokeMethod<void>('hideConnectStatus');

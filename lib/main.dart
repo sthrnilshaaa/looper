@@ -30,6 +30,7 @@ import 'core/services/storage/storage_access.dart';
 import 'package:looper_player/core/services/storage/local_json_store.dart';
 
 import 'core/theme/app_fonts.dart';
+import 'core/theme/imported_fonts.dart';
 import 'core/services/appambit_reporter.dart';
 import 'ui/home_screen/home_screen.dart';
 
@@ -250,6 +251,8 @@ void main(List<String> args) async {
 
   // Wait for all boot-up stages concurrently
   await Future.wait([
+    // Before settings, which resolve the saved family against these.
+    timed('fonts', ImportedFonts.load(), limit: const Duration(seconds: 5)),
     timed('logs', logsInit, limit: const Duration(seconds: 5)),
     timed('window', desktopInit, limit: const Duration(seconds: 5)),
     timed(
@@ -373,8 +376,8 @@ class MyApp extends ConsumerWidget {
     final String language = settings?.language ?? '';
 
     final String fontFamily = useNewFont
-        ? (customFontFamily.isEmpty ? 'Stack Sans Text' : customFontFamily)
-        : 'Stack Sans Text';
+        ? AppFonts.resolve(customFontFamily)
+        : AppFonts.dmSans;
 
     final fontFallback = AppFonts.scriptFallbackFor(fontFamily);
     final textTheme = AppFonts.adjustTextTheme(

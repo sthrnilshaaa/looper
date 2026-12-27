@@ -89,7 +89,7 @@ class _Panel extends StatelessWidget {
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.035),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppRadius.desktopPanel),
         border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
       ),
       child: child,
@@ -232,7 +232,7 @@ class _FolderCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.25),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.desktopPanel),
         border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
       ),
       child: Row(
@@ -456,7 +456,7 @@ class _FeatureTile extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.025),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.desktopPanel),
         border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
       ),
       child: Row(

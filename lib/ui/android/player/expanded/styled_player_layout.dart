@@ -1,6 +1,9 @@
+import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/features/connect/presentation/connect_device_picker.dart';
 import 'quality_badge_spot.dart';
+import 'package:looper_player/ui/widgets/common/player_cover.dart';
+import 'package:looper_player/core/motion/tab_jelly.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 import 'package:looper_player/ui/widgets/common/scrolling_text.dart';
@@ -78,6 +81,7 @@ import 'package:looper_player/features/settings/domain/progress_bar_style.dart';
 import 'package:looper_player/ui/widgets/player/seek/song_pulse.dart';
 import 'package:looper_player/ui/widgets/player/styled_seek_track.dart';
 import 'package:looper_player/ui/desktop/shell/desktop_player_scope.dart';
+import 'package:looper_player/ui/widgets/player/seek_buffering.dart';
 part 'studio_player_layout.dart';
 part 'art_blur_background.dart';
 
@@ -126,6 +130,19 @@ enum PlayerLayoutStyle {
 
   bool get isVista => this == vista || this == immersive;
 
+  /// The entry this style goes by in the style lists. On desktop Classic is
+  /// drawn exactly like Card, and Immersive differs from Vista only in its
+  /// button row, so each pair is listed once. Saved choices are kept.
+  PlayerLayoutStyle get listedAs => !UiUtils.isDesktop
+      ? this
+      : switch (this) {
+          classic => card,
+          immersive => vista,
+          _ => this,
+        };
+
+  bool get isListed => listedAs == this;
+
   bool get isM3Expressive => switch (this) {
     m3wavy || m3scallop || m3clover || m3burst => true,
     _ => false,
@@ -168,6 +185,10 @@ class _Spec {
   final double prevFromBottom;
   final double playFromBottom;
   final double nextFromBottom;
+
+  /// Looper Connect, the last button above the queue: the column is spaced
+  /// evenly with it.
+  final double connectFromBottom;
   final double lyricsTopFromBottom;
   final double lyricsHeight;
   final double bigTitleBottomFromBottom;
@@ -177,6 +198,7 @@ class _Spec {
     required this.prevFromBottom,
     required this.playFromBottom,
     required this.nextFromBottom,
+    required this.connectFromBottom,
     required this.lyricsTopFromBottom,
     required this.lyricsHeight,
     required this.bigTitleBottomFromBottom,
@@ -184,20 +206,22 @@ class _Spec {
 
   static const arc = _Spec(
     chevronFromBottom: 401.5,
-    starFromBottom: 336,
-    prevFromBottom: 271.5,
-    playFromBottom: 205.5,
-    nextFromBottom: 140.5,
+    starFromBottom: 347,
+    prevFromBottom: 292.5,
+    playFromBottom: 237.5,
+    nextFromBottom: 183,
+    connectFromBottom: 128.5,
     lyricsTopFromBottom: 388,
     lyricsHeight: 251,
     bigTitleBottomFromBottom: 59,
   );
   static const linear = _Spec(
     chevronFromBottom: 472.5,
-    starFromBottom: 407,
-    prevFromBottom: 345.5,
-    playFromBottom: 279.5,
-    nextFromBottom: 214.5,
+    starFromBottom: 421,
+    prevFromBottom: 369.5,
+    playFromBottom: 317.5,
+    nextFromBottom: 266,
+    connectFromBottom: 214.5,
     lyricsTopFromBottom: 432,
     lyricsHeight: 251,
     // Above the seek row (its timestamps start at 722).
@@ -205,9 +229,10 @@ class _Spec {
   );
   static const card = _Spec(
     chevronFromBottom: 336,
-    prevFromBottom: 271.5,
-    playFromBottom: 205.5,
-    nextFromBottom: 140.5,
+    prevFromBottom: 283.5,
+    playFromBottom: 231,
+    nextFromBottom: 179,
+    connectFromBottom: 126.5,
     lyricsTopFromBottom: 368,
     lyricsHeight: 251,
     bigTitleBottomFromBottom: 59,
@@ -215,9 +240,10 @@ class _Spec {
   static const asymmetric = _Spec(
     chevronFromBottom: 512,
     starFromBottom: 336,
-    prevFromBottom: 271.5,
-    playFromBottom: 205.5,
-    nextFromBottom: 140.5,
+    prevFromBottom: 283.5,
+    playFromBottom: 231,
+    nextFromBottom: 179,
+    connectFromBottom: 126.5,
     lyricsTopFromBottom: 382,
     lyricsHeight: 251,
     bigTitleBottomFromBottom: 59,
@@ -581,6 +607,16 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                     colorFilter: fullFilter,
                   ),
                 ),
+                FluidSectionMotion.utilityRow,
+              ),
+            ),
+
+            // Looper Connect.
+            centeredAt(
+              cx,
+              spec.connectFromBottom,
+              fade(
+                _ConnectButton.figma(s, fullAccent),
                 FluidSectionMotion.utilityRow,
               ),
             ),
@@ -1025,6 +1061,17 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
           ),
         );
 
+        // Looper Connect, a twin of the chevron on its left.
+        Widget connectBtn({Color? bg}) => _ConnectButton(
+          width: 44 * s,
+          height: 44 * s,
+          iconSize: 19 * s,
+          background: bg ?? Colors.white.withValues(alpha: 0.08),
+          color: Colors.white,
+          activeBackground: c.primary,
+          activeColor: c.onPrimary,
+        );
+
         Widget starBtn({double? radius, Color? bg}) {
           final fullAccent = ref.watch(_fullAccentColorProvider);
           final useFullAccent = fullAccent != Colors.white;
@@ -1266,6 +1313,11 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                     ),
                                   ),
                                 ),
+                                SizedBox(width: 12 * s),
+                                connectBtn(
+                                  bg: Colors.black.withValues(alpha: 0.28),
+                                ),
+                                SizedBox(width: 8 * s),
                                 chevronBtn(
                                   bg: Colors.black.withValues(alpha: 0.28),
                                 ),
@@ -1375,7 +1427,8 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              fontFamily: 'Stack Sans Text',
+                                              fontFamily:
+                                                  AppFonts.activeFontFamily,
                                               fontSize: 42 * s,
                                               fontWeight: FontWeight.w800,
                                               height: 0.98,
@@ -1571,6 +1624,7 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
               required bool active,
               required VoidCallback onTap,
               Color? activeColor,
+              Widget Function(Widget icon)? badge,
             }) => GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onTap,
@@ -1586,12 +1640,14 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                           ? Duration.zero
                           : AppDurations.short4,
                       curve: AppCurves.overshoot,
-                      child: PlayerControlIcon(
-                        icon,
-                        size: 22 * s,
-                        color: active
-                            ? (activeColor ?? Colors.white)
-                            : btnSurface.withValues(alpha: 0.90),
+                      child: (badge ?? (icon) => icon)(
+                        PlayerControlIcon(
+                          icon,
+                          size: 22 * s,
+                          color: active
+                              ? (activeColor ?? Colors.white)
+                              : btnSurface.withValues(alpha: 0.90),
+                        ),
                       ),
                     ),
                     SizedBox(height: 3 * s),
@@ -1740,7 +1796,7 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontFamily: 'Playfair Display',
+                                    fontFamily: AppFonts.activeFontFamily,
                                     fontStyle: FontStyle.italic,
                                     fontWeight: FontWeight.w700,
                                     fontSize: (hasLyrics ? 24 : 35) * s,
@@ -1762,7 +1818,7 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontFamily: 'JetBrains Mono',
+                                          fontFamily: AppFonts.activeFontFamily,
                                           fontSize: 12 * s,
                                           letterSpacing: 1.3 * s,
                                           color: textSecondary,
@@ -1868,8 +1924,8 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                                 Text(
                                                   'Sheet',
                                                   style: TextStyle(
-                                                    fontFamily:
-                                                        'JetBrains Mono',
+                                                    fontFamily: AppFonts
+                                                        .activeFontFamily,
                                                     fontSize: 10.5 * s,
                                                     color: btnSurface,
                                                   ),
@@ -1994,6 +2050,21 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                 widget.onShowOptions();
                               },
                             ),
+                            ConnectStatusBuilder(
+                              builder: (context, active, label) => Semantics(
+                                button: true,
+                                label: label,
+                                child: actionDotBtn(
+                                  icon: LucideIcons.radio,
+                                  active: active,
+                                  badge: (icon) => ConnectNewsDot(child: icon),
+                                  onTap: () {
+                                    AppHaptics.light();
+                                    showConnectDevicePicker(context);
+                                  },
+                                ),
+                              ),
+                            ),
                             actionDotBtn(
                               icon: Icons.shuffle_rounded,
                               active: isShuffle,
@@ -2096,7 +2167,7 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                 child: Text(
                                   _pillToast!,
                                   style: TextStyle(
-                                    fontFamily: 'JetBrains Mono',
+                                    fontFamily: AppFonts.activeFontFamily,
                                     fontSize: 11.5 * s,
                                     letterSpacing: 0.4 * s,
                                     color: textPrimary,
@@ -2153,7 +2224,7 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontFamily: 'Space Grotesk',
+                              fontFamily: AppFonts.activeFontFamily,
                               fontSize: 16 * s,
                               fontWeight: FontWeight.w700,
                               color: c.on,
@@ -2208,7 +2279,7 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                     Text(
                                       badgeText,
                                       style: TextStyle(
-                                        fontFamily: 'Space Grotesk',
+                                        fontFamily: AppFonts.activeFontFamily,
                                         fontSize: 12 * s,
                                         fontWeight: FontWeight.w700,
                                         letterSpacing: 0.06 * 12 * s,
@@ -2221,7 +2292,14 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                             )
                           else
                             const SizedBox.shrink(),
-                          chevronBtn(),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              connectBtn(),
+                              SizedBox(width: 8 * s),
+                              chevronBtn(),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -2348,7 +2426,7 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Stack Sans Text',
+                                  fontFamily: AppFonts.activeFontFamily,
                                   fontSize: 28 * s,
                                   fontWeight: FontWeight.w800,
                                   height: 1.05,
@@ -2476,7 +2554,14 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                               ],
                             ),
                           ),
-                          chevronBtn(),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              connectBtn(),
+                              SizedBox(width: 8 * s),
+                              chevronBtn(),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -2616,7 +2701,8 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
-                                                fontFamily: 'Stack Sans Text',
+                                                fontFamily:
+                                                    AppFonts.activeFontFamily,
                                                 fontSize: 34 * s,
                                                 fontWeight: FontWeight.w800,
                                                 height: 1.04,
@@ -3230,10 +3316,9 @@ class _StyledArtworkImage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final staticArt = SongArtworkImage(
+    final staticArt = PlayerCover(
       song: song,
       key: ValueKey(song.id),
-      fit: BoxFit.cover,
       cacheWidth: (MediaQuery.sizeOf(context).width * dpr).toInt(),
     );
 
@@ -3497,6 +3582,69 @@ class _IconTapState extends State<_IconTap> {
   }
 }
 
+/// Looper Connect in the round (or pill) buttons of the styled players:
+/// quiet like its neighbours, filled while a session is on.
+class _ConnectButton extends StatelessWidget {
+  final double width;
+  final double height;
+  final double iconSize;
+  final Color background;
+  final Color color;
+  final Color activeBackground;
+  final Color activeColor;
+  const _ConnectButton({
+    required this.width,
+    required this.height,
+    required this.iconSize,
+    required this.background,
+    required this.color,
+    required this.activeBackground,
+    required this.activeColor,
+  });
+
+  /// The 30-unit circle of the Figma players, a twin of the chevron / queue.
+  factory _ConnectButton.figma(double s, Color accent) => _ConnectButton(
+    width: 30 * s,
+    height: 30 * s,
+    iconSize: 14 * s,
+    background: accent.withValues(alpha: 0.05),
+    color: accent,
+    // Brighter, not solid: a filled circle outshone the play button.
+    activeBackground: accent.withValues(alpha: 0.24),
+    activeColor: accent,
+  );
+
+  @override
+  Widget build(BuildContext context) => ConnectStatusBuilder(
+    builder: (context, active, label) => _IconTap(
+      semanticLabel: label,
+      // At least 44 to touch, also around the 30-unit circle.
+      size: math.max(44, math.max(width, height)),
+      onTap: () {
+        AppHaptics.light();
+        showConnectDevicePicker(context);
+      },
+      child: AnimatedContainer(
+        duration: AppDurations.short4,
+        width: width,
+        height: height,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active ? activeBackground : background,
+          borderRadius: BorderRadius.circular(height / 2),
+        ),
+        child: ConnectNewsDot(
+          child: Icon(
+            LucideIcons.radio,
+            size: iconSize,
+            color: active ? activeColor : color,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class _PlayPauseButton extends ConsumerWidget {
   final double scale;
   const _PlayPauseButton({required this.scale});
@@ -3506,9 +3654,9 @@ class _PlayPauseButton extends ConsumerWidget {
     final isPlaying = ref.watch(
       playbackProvider.select((p) => p.isPlayingHere),
     );
-    final isBuffering = ref.watch(
-      playbackProvider.select((p) => p.isBuffering),
-    );
+    final isBuffering =
+        !SeekBufferingScope.isEnabled(context) &&
+        ref.watch(playbackProvider.select((p) => p.isBuffering));
     final l10n = AppLocalizations.of(context)!;
     final activeColor = ref.watch(_fullAccentColorProvider);
     return _IconTap(
@@ -3629,7 +3777,16 @@ class _ExtrasMenu extends ConsumerStatefulWidget {
 }
 
 class _ExtrasMenuState extends ConsumerState<_ExtrasMenu>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  // One wobble per open or close; outlasts [_c], so the items land first.
+  late final AnimationController _jelly;
+
+  @override
+  void initState() {
+    super.initState();
+    _jelly = AnimationController(vsync: this, duration: kMenuJellyDuration);
+  }
+
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: AppDurations.medium4,
@@ -3646,12 +3803,14 @@ class _ExtrasMenuState extends ConsumerState<_ExtrasMenu>
     super.didUpdateWidget(old);
     if (old.open != widget.open) {
       widget.open ? _c.forward() : _c.reverse();
+      if (!Motion.reducedOf(context)) _jelly.forward(from: 0);
     }
   }
 
   @override
   void dispose() {
     _c.dispose();
+    _jelly.dispose();
     super.dispose();
   }
 
@@ -3815,7 +3974,7 @@ class _ExtrasMenuState extends ConsumerState<_ExtrasMenu>
         ];
 
     final label = TextStyle(
-      fontFamily: 'Stack Sans Text',
+      fontFamily: AppFonts.activeFontFamily,
       fontWeight: FontWeight.w500,
       fontSize: 14 * s,
       letterSpacing: -0.28 * s,
@@ -3827,7 +3986,7 @@ class _ExtrasMenuState extends ConsumerState<_ExtrasMenu>
 
     // Rebuilt only while the controller runs (a few small widgets).
     return AnimatedBuilder(
-      animation: _c,
+      animation: Listenable.merge([_c, _jelly]),
       builder: (context, _) {
         final double t = _c.value;
         // Closed: nothing painted or hit tested.
@@ -3856,21 +4015,27 @@ class _ExtrasMenuState extends ConsumerState<_ExtrasMenu>
                 final double it = AppCurves.standard.transform(
                   ((t - start) / 0.64).clamp(0.0, 1.0),
                 );
-                final double cy = down
-                    ? a.dy + _offsets[i] * s
-                    : a.dy - _offsets[i] * s;
+                // The stack stretches away from the button, like jelly.
+                final double jelly = menuJelly(_jelly.value, i);
+                final double reach = _offsets[i] * s * (1 + jelly);
+                final double cy = down ? a.dy + reach : a.dy - reach;
                 // Rises out of the button: starts 24 units toward it.
                 final double lag = (1 - it) * 24 * s * (down ? -1 : 1);
                 final item = items[i];
-                final Widget circle = Container(
-                  width: 2 * r,
-                  height: 2 * r,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: AppColors.grey26,
-                    shape: BoxShape.circle,
+                // Exaggerated: 3 % of a 34 px circle can't be seen.
+                final Widget circle = Transform.scale(
+                  scaleX: 1 - jelly,
+                  scaleY: 1 + jelly * 2.5,
+                  child: Container(
+                    width: 2 * r,
+                    height: 2 * r,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                      color: AppColors.grey26,
+                      shape: BoxShape.circle,
+                    ),
+                    child: item.icon,
                   ),
-                  child: item.icon,
                 );
                 final Widget text = Text(item.label, style: label);
                 final bool labelsOnLeft = !down || widget.alignRight;
@@ -4086,7 +4251,7 @@ class _LyricsBlockState extends ConsumerState<_LyricsBlock> {
     final s = widget.scale;
     final active = ref.watch(_activeColorProvider);
     final style = TextStyle(
-      fontFamily: 'Stack Sans Text',
+      fontFamily: AppFonts.activeFontFamily,
       fontWeight: FontWeight.w700,
       fontSize: 30 * s,
       height: 40 / 30,
@@ -4339,7 +4504,7 @@ class _StyledQualityBadge extends ConsumerWidget {
                   QualityBadge.tierShortLabel(qualityInfo.tier),
               maxLines: 1,
               style: TextStyle(
-                fontFamily: _studioHeadline,
+                fontFamily: AppFonts.activeFontFamily,
                 fontVariations: const [FontVariation.weight(700)],
                 fontWeight: FontWeight.w700,
                 fontSize: 11.5 * scale,
@@ -4370,7 +4535,7 @@ class _StyledQualityBadge extends ConsumerWidget {
                   text,
                   maxLines: 1,
                   style: TextStyle(
-                    fontFamily: 'DM Sans',
+                    fontFamily: AppFonts.activeFontFamily,
                     fontWeight: FontWeight.w700,
                     fontSize: 12 * scale,
                     color: textColor,
@@ -4411,7 +4576,7 @@ class _SmallTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = TextStyle(
-      fontFamily: 'Space Grotesk',
+      fontFamily: AppFonts.activeFontFamily,
       fontWeight: FontWeight.w700,
       fontSize: 18 * scale,
       height: 23 / 18,
@@ -4451,7 +4616,7 @@ class _SmallTitle extends StatelessWidget {
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: base.copyWith(color: Colors.white.withValues(alpha: 0.3)),
+            style: base.copyWith(color: Colors.white.withValues(alpha: 0.62)),
           ),
         ],
       ),
@@ -4474,7 +4639,7 @@ class _BigTitle extends StatelessWidget {
   // single-word title never breaks mid-word.
   static TextStyle _titleStyle(String title, double maxWidth, double scale) {
     TextStyle at(double size) => TextStyle(
-      fontFamily: 'Stack Sans Text',
+      fontFamily: AppFonts.activeFontFamily,
       fontWeight: FontWeight.w700,
       fontSize: size,
       height: 43 / 42,
@@ -4529,12 +4694,12 @@ class _BigTitle extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: 'Stack Sans Text',
+                      fontFamily: AppFonts.activeFontFamily,
                       fontWeight: FontWeight.w700,
                       fontSize: 25 * scale,
                       height: 30 / 25,
                       letterSpacing: -0.5 * scale,
-                      color: Colors.white.withValues(alpha: 0.3),
+                      color: Colors.white.withValues(alpha: 0.62),
                     ),
                   ),
                 ),
@@ -4590,7 +4755,7 @@ Widget _seekHero(Widget child) => Hero(
 );
 
 TextStyle _timeStyle(double s) => TextStyle(
-  fontFamily: 'DM Sans',
+  fontFamily: AppFonts.activeFontFamily,
   fontSize: 15 * s,
   color: Colors.white,
   fontFeatures: const [FontFeature.tabularFigures()],
@@ -4764,20 +4929,23 @@ class _ArcBar extends ConsumerWidget {
         dragging: dragging,
       );
     }
-    return RepaintBoundary(
-      child: BeatBuilder(
-        enabled: style.wave,
-        builder: (context, beat) => CustomPaint(
-          size: Size.infinite,
-          painter: _ArcPainter(
-            color: color,
-            center: arc.center,
-            rx: arc.rx,
-            ry: arc.ry,
-            stroke: 6.5 * scale * (1 + 0.4 * beat),
-            fraction: fraction,
-            startDeg: arc.startDeg,
-            endDeg: arc.endDeg,
+    return SeekBuffering(
+      builder: (effect) => RepaintBoundary(
+        child: BeatBuilder(
+          enabled: style.wave,
+          builder: (context, beat) => CustomPaint(
+            size: Size.infinite,
+            painter: _ArcPainter(
+              buffering: effect,
+              color: color,
+              center: arc.center,
+              rx: arc.rx,
+              ry: arc.ry,
+              stroke: 6.5 * scale * (1 + 0.4 * beat),
+              fraction: fraction,
+              startDeg: arc.startDeg,
+              endDeg: arc.endDeg,
+            ),
           ),
         ),
       ),
@@ -4789,7 +4957,9 @@ class _ArcPainter extends CustomPainter {
   final Offset center;
   final double rx, ry, stroke, fraction, startDeg, endDeg;
   final Color color;
-  const _ArcPainter({
+  final SeekBufferingEffect? buffering;
+  _ArcPainter({
+    this.buffering,
     required this.color,
     required this.center,
     required this.rx,
@@ -4798,13 +4968,24 @@ class _ArcPainter extends CustomPainter {
     required this.fraction,
     required this.startDeg,
     required this.endDeg,
-  });
+  }) : super(repaint: buffering?.repaint);
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Rect.fromCenter(center: center, width: rx * 2, height: ry * 2);
     const toRad = math.pi / 180;
     final sweep = (startDeg - endDeg) * toRad;
+    if (buffering case final effect?) {
+      effect.paintArc(canvas, rect, startDeg * toRad, -sweep, () {
+        _paintTrack(canvas, rect, sweep);
+      });
+    } else {
+      _paintTrack(canvas, rect, sweep);
+    }
+  }
+
+  void _paintTrack(Canvas canvas, Rect rect, double sweep) {
+    const toRad = math.pi / 180;
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
@@ -4838,6 +5019,7 @@ class _ArcPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ArcPainter old) =>
+      old.buffering != buffering ||
       old.fraction != fraction ||
       old.stroke != stroke ||
       old.color != color ||
@@ -4915,22 +5097,26 @@ class _LinearSeekRowState extends ConsumerState<_LinearSeekRow>
                           enabled: pbStyle.wave,
                           builder: (context, beat) => Transform.scale(
                             scaleY: 1 + 0.4 * beat,
-                            child: Container(
-                              height: widget.barHeight * s,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(
-                                  (widget.barHeight / 2) * s,
+                            child: SeekBuffering.mask(
+                              child: Container(
+                                height: widget.barHeight * s,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(
+                                    (widget.barHeight / 2) * s,
+                                  ),
                                 ),
-                              ),
-                              alignment: Alignment.centerLeft,
-                              child: FractionallySizedBox(
-                                widthFactor: math.max(f, 0.0001),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: ref.watch(_fullAccentColorProvider),
-                                    borderRadius: BorderRadius.circular(
-                                      (widget.barHeight / 2) * s,
+                                alignment: Alignment.centerLeft,
+                                child: FractionallySizedBox(
+                                  widthFactor: math.max(f, 0.0001),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: ref.watch(
+                                        _fullAccentColorProvider,
+                                      ),
+                                      borderRadius: BorderRadius.circular(
+                                        (widget.barHeight / 2) * s,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -5016,10 +5202,10 @@ Rect styledLandscapeArtRect(
       412.856 * f.s,
     ),
     _ => Rect.fromLTWH(
-      f.left + 24 * f.s,
-      (h - 351 * f.s) / 2,
-      351 * f.s,
-      351 * f.s,
+      f.left + 34 * f.s,
+      (h - 330 * f.s) / 2,
+      330 * f.s,
+      330 * f.s,
     ),
   };
 }
@@ -5178,27 +5364,36 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
 
         // Transport anchors (design units): arc is one row along the
         // bottom, classic / linear a column on the right.
-        final ({Offset prev, Offset play, Offset next, Offset star}) t =
-            switch (style) {
-              PlayerLayoutStyle.arc || PlayerLayoutStyle.disc => (
-                prev: const Offset(537, 334.5),
-                play: const Offset(599.5, 334.5),
-                next: const Offset(662, 334.5),
-                star: const Offset(760.5, 334.5),
-              ),
-              PlayerLayoutStyle.fullbleed => (
-                prev: const Offset(810, 136.5),
-                play: const Offset(810, 202.5),
-                next: const Offset(810, 267.5),
-                star: const Offset(810, 67.5),
-              ),
-              _ => (
-                prev: const Offset(810, 145.5),
-                play: const Offset(810, 211.5),
-                next: const Offset(810, 276.5),
-                star: const Offset(810, 76.5),
-              ),
-            };
+        final ({
+          Offset prev,
+          Offset play,
+          Offset next,
+          Offset star,
+          Offset connect,
+        })
+        t = switch (style) {
+          PlayerLayoutStyle.arc || PlayerLayoutStyle.disc => (
+            prev: const Offset(537, 334.5),
+            play: const Offset(591.5, 334.5),
+            next: const Offset(646, 334.5),
+            star: const Offset(701, 334.5),
+            connect: const Offset(755.5, 334.5),
+          ),
+          PlayerLayoutStyle.fullbleed => (
+            prev: const Offset(810, 123),
+            play: const Offset(810, 178),
+            next: const Offset(810, 233.5),
+            star: const Offset(810, 67.5),
+            connect: const Offset(810, 288.5),
+          ),
+          _ => (
+            prev: const Offset(810, 130),
+            play: const Offset(810, 183.5),
+            next: const Offset(810, 237),
+            star: const Offset(810, 76.5),
+            connect: const Offset(810, 290.5),
+          ),
+        };
         final Offset queue = arc
             ? const Offset(810, 335)
             : const Offset(810, 344);
@@ -5371,6 +5566,16 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
                     colorFilter: fullFilter,
                   ),
                 ),
+                FluidSectionMotion.utilityRow,
+              ),
+            ),
+
+            // Looper Connect, beside the queue in the same row or column.
+            at(
+              t.connect.dx,
+              t.connect.dy,
+              fade(
+                _ConnectButton.figma(s, fullAccent),
                 FluidSectionMotion.utilityRow,
               ),
             ),
@@ -5744,43 +5949,6 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
                           ),
                         ),
                       ),
-                      if (ref.watch(
-                        settingsProvider.select((s) => s.showQualityBadge),
-                      ))
-                        Positioned(
-                          left: safe.left + 16 * s,
-                          bottom: safe.bottom + 20 * s,
-                          child: GestureDetector(
-                            onTap: () => showQualityDetailsSheet(context, song),
-                            child: Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: AppSpacing.s10 * s,
-                                vertical: AppSpacing.s5 * s,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.35),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.full,
-                                ),
-                              ),
-                              child: Text(
-                                QualityBadge.textFor(
-                                  context,
-                                  _m3QualityInfo(ref, song),
-                                  QualityBadgeStyle.fromSettings(
-                                    ref.watch(settingsProvider),
-                                  ),
-                                  shortTier: true,
-                                ),
-                                style: TextStyle(
-                                  fontSize: 10 * s,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                 ),
@@ -5871,7 +6039,7 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: 'Space Grotesk',
+                                  fontFamily: AppFonts.activeFontFamily,
                                   fontSize: 13 * s,
                                   fontWeight: FontWeight.w700,
                                   color: c.on,
@@ -6336,6 +6504,15 @@ class _StyledLandscapeLayoutState extends ConsumerState<StyledLandscapeLayout>
                             ),
                           ),
                         ],
+                        _ConnectButton(
+                          width: 40 * s,
+                          height: 34 * s,
+                          iconSize: 17 * s,
+                          background: Colors.white.withValues(alpha: 0.08),
+                          color: Colors.white.withValues(alpha: 0.8),
+                          activeBackground: c.primary,
+                          activeColor: c.onPrimary,
+                        ),
                         if (style != PlayerLayoutStyle.m3burst)
                           IconButton(
                             tooltip: l10n.queue,
@@ -6404,7 +6581,7 @@ class _LandscapeBigTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     TextStyle style(double alpha) => TextStyle(
-      fontFamily: 'Stack Sans Text',
+      fontFamily: AppFonts.activeFontFamily,
       fontWeight: FontWeight.w700,
       fontSize: 40 * scale,
       height: 1,
@@ -6444,7 +6621,7 @@ class _LandscapeBigTitle extends StatelessWidget {
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: style(0.1),
+            style: style(0.62),
           ),
         ],
       ),
@@ -6872,7 +7049,7 @@ class _M3CloverLyricsPopupSheetState
                   child: Text(
                     l10n.lyrics,
                     style: TextStyle(
-                      fontFamily: 'Playfair Display',
+                      fontFamily: AppFonts.activeFontFamily,
                       fontStyle: FontStyle.italic,
                       fontWeight: FontWeight.w700,
                       fontSize: 22 * s,
@@ -6901,7 +7078,7 @@ class _M3CloverLyricsPopupSheetState
                         child: Text(
                           'Sheet',
                           style: TextStyle(
-                            fontFamily: 'JetBrains Mono',
+                            fontFamily: AppFonts.activeFontFamily,
                             fontSize: 10.5 * s,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF222220),
@@ -6926,7 +7103,7 @@ class _M3CloverLyricsPopupSheetState
                           child: Text(
                             'Inline',
                             style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
+                              fontFamily: AppFonts.activeFontFamily,
                               fontSize: 10.5 * s,
                               color: Colors.white.withValues(alpha: 0.72),
                             ),
@@ -6966,7 +7143,7 @@ class _M3CloverLyricsPopupSheetState
                           Text(
                             l10n.noLyrics,
                             style: TextStyle(
-                              fontFamily: 'JetBrains Mono',
+                              fontFamily: AppFonts.activeFontFamily,
                               fontSize: 12 * s,
                               color: Colors.white.withValues(alpha: 0.55),
                             ),

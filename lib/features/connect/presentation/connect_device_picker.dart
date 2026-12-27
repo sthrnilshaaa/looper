@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:looper_player/core/providers/navigation_provider.dart';
-import 'package:looper_player/core/providers/player_expand_provider.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/theme/app_icons.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
@@ -14,6 +13,8 @@ import 'package:looper_player/core/utils/motion.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/features/playback/data/device_audio_info.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
+import 'package:looper_player/features/settings/presentation/screens/settings_category_screen.dart'
+    show showSettingsCategorySheet;
 import 'package:looper_player/features/settings/presentation/widgets/settings_widgets.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -40,15 +41,45 @@ class ConnectStatusBuilder extends StatelessWidget {
   Widget build(BuildContext context) {
     final runtime = ConnectRuntime.instance;
     return ListenableBuilder(
-      listenable: runtime,
+      listenable: Listenable.merge([runtime, runtime.room]),
       builder: (context, _) => builder(
         context,
         runtime.hasLiveSession,
         'Looper Connect · '
-        '${runtime.isControllingRemote ? runtime.activeDeviceName : 'Devices'}',
+        '${runtime.isControllingRemote ? runtime.activeDeviceName : 'Devices'}'
+        '${_hasConnectNews ? ' · ${context.l10n.connectNews}' : ''}',
       ),
     );
   }
+}
+
+/// An unread message, or an invite waiting for an answer.
+bool get _hasConnectNews {
+  final runtime = ConnectRuntime.instance;
+  return runtime.room.hasNews || runtime.requests.incoming != null;
+}
+
+/// A green dot on the player's Connect icon while something there is new.
+/// Opening the chat clears it.
+class ConnectNewsDot extends StatelessWidget {
+  const ConnectNewsDot({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      ConnectRuntime.instance,
+      ConnectRuntime.instance.room,
+    ]),
+    builder: (context, child) => Badge(
+      isLabelVisible: _hasConnectNews,
+      backgroundColor: ConnectColors.online,
+      smallSize: 7,
+      child: child,
+    ),
+    child: child,
+  );
 }
 
 class ConnectDevicePickerButton extends StatelessWidget {
@@ -77,7 +108,9 @@ class ConnectDevicePickerButton extends StatelessWidget {
         final iconColor = active
             ? (color ?? Theme.of(context).colorScheme.primary)
             : (inactiveColor ?? color);
-        final icon = Icon(LucideIcons.radio, size: iconSize, color: iconColor);
+        final icon = ConnectNewsDot(
+          child: Icon(LucideIcons.radio, size: iconSize, color: iconColor),
+        );
         if (iconOnly) {
           return IconButton(
             tooltip: 'Looper Connect · $label',
@@ -147,7 +180,25 @@ class _ConnectDevicePickerSheetState
         (_) => unawaited(_readOutput()),
       );
     }
-    unawaited(_startLiveDiscovery());
+    // After the sheet is up: starting discovery and growing the list while
+    // it slid in made it stutter.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _discoverWhenOpen());
+  }
+
+  void _discoverWhenOpen() {
+    if (!mounted) return;
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation == null || animation.isCompleted) {
+      unawaited(_startLiveDiscovery());
+      return;
+    }
+    void onStatus(AnimationStatus status) {
+      if (status != AnimationStatus.completed) return;
+      animation.removeStatusListener(onStatus);
+      if (mounted) unawaited(_startLiveDiscovery());
+    }
+
+    animation.addStatusListener(onStatus);
   }
 
   @override
@@ -270,7 +321,7 @@ class _ConnectDevicePickerSheetState
       await action();
       return true;
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = connectErrorText(error));
       return false;
     } finally {
       if (mounted) setState(() => _connecting = false);
@@ -349,14 +400,13 @@ class _ConnectDevicePickerSheetState
       return;
     }
     if (ModalRoute.of(context)?.isCurrent != true) return;
-    // This sheet, the lyrics page, and the player when it is a page.
-    Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
-    if (ref.read(playerExpandProgressProvider).value > 0.01) {
-      ref.read(playerCollapseTriggerProvider.notifier).bump();
-    }
-    ref
-        .read(appNavigationProvider.notifier)
-        .showSettingsCategory(id: 'connect', title: 'Looper Connect');
+    unawaited(
+      showSettingsCategorySheet(
+        context,
+        categoryId: 'connect',
+        title: 'Looper Connect',
+      ),
+    );
   }
 
   static const _collapsedHeight = 324.0;
@@ -596,7 +646,7 @@ class _ConnectDevicePickerSheetState
               radius: 24,
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(18, 19, 2, 3),
-                child: _BusyIcon(busy: _searching),
+                child: RepaintBoundary(child: _BusyIcon(busy: _searching)),
               ),
             ),
           ),
@@ -629,7 +679,7 @@ class _ConnectDevicePickerSheetState
       l10n.connectChat,
       _openChat,
       Badge(
-        isLabelVisible: _runtime.room.unread > 0,
+        isLabelVisible: _runtime.room.hasNews,
         backgroundColor: ConnectColors.online,
         smallSize: 9,
         child: SvgPicture.asset(AppIcons.connectChat, width: 24, height: 24),
@@ -672,7 +722,7 @@ class _ConnectDevicePickerSheetState
         _roundButton(
           l10n.connectSearchAgain,
           _searching ? null : _discover,
-          _BusyIcon(busy: _searching),
+          RepaintBoundary(child: _BusyIcon(busy: _searching)),
         ),
       ],
     );
@@ -712,21 +762,25 @@ class _ConnectDevicePickerSheetState
           children: [
             Flexible(
               child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: AppSpacing.s2),
-                    _thisDeviceCard(context),
-                    if (targets.isNotEmpty) ...[
-                      _devicesHeading(context),
-                      _devicesCard(context, targets),
+                // Scrolling moves one layer instead of repainting the
+                // rows on every frame.
+                child: RepaintBoundary(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: AppSpacing.s2),
+                      _thisDeviceCard(context),
+                      if (targets.isNotEmpty) ...[
+                        _devicesHeading(context),
+                        _devicesCard(context, targets),
+                      ],
+                      for (final notice in notices) ...[
+                        const SizedBox(height: AppSpacing.s10),
+                        notice,
+                      ],
                     ],
-                    for (final notice in notices) ...[
-                      const SizedBox(height: AppSpacing.s10),
-                      notice,
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -748,6 +802,7 @@ class _ConnectDevicePickerSheetState
         final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
         return AppBottomSheetContainer(
           overrideUseBlur: false,
+          jelly: false,
           color: ConnectColors.sheet,
           handleColor: ConnectColors.handle,
           padding: EdgeInsets.fromLTRB(

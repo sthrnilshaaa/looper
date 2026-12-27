@@ -5,8 +5,10 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:isar_community/isar.dart';
 import 'package:looper_player/core/services/storage/db_service.dart';
+import 'package:looper_player/core/utils/logger_helper.dart';
 
 import 'connect_media_share.dart';
 import 'connect_peer.dart';
@@ -169,6 +171,9 @@ class ConnectPairingService {
   void Function(String deviceId)? onAuthenticatedSessionClosed;
   void Function()? onTrustedDevicesChanged;
 
+  /// Anything arrived from a device linked to this one's server.
+  void Function(String deviceId)? onHeard;
+
   HttpServer? _server;
   StreamSubscription<HttpRequest>? _requests;
   String? _pin;
@@ -188,11 +193,7 @@ class ConnectPairingService {
   Future<int> start() async {
     if (_server != null) return port;
     await _identityService.load();
-    final server = await HttpServer.bind(
-      InternetAddress.anyIPv4,
-      0,
-      shared: false,
-    );
+    final server = await bind();
     _server = server;
     _requests = server.listen(
       (request) => unawaited(_handleRequest(request)),
@@ -201,6 +202,21 @@ class ConnectPairingService {
     rotatePin();
     await ConnectMediaShare.instance.start(server.port);
     return server.port;
+  }
+
+  /// On a computer always the same port, so its firewall can allow it.
+  static const desktopPort = 28732;
+
+  @visibleForTesting
+  static Future<HttpServer> bind() async {
+    if (!Platform.isAndroid) {
+      try {
+        return await HttpServer.bind(InternetAddress.anyIPv4, desktopPort);
+      } on SocketException catch (error) {
+        LoggerHelper.write('Connect: port $desktopPort is taken', error);
+      }
+    }
+    return HttpServer.bind(InternetAddress.anyIPv4, 0);
   }
 
   void rotatePin() {
@@ -389,6 +405,20 @@ class ConnectPairingService {
     } catch (_) {
       await pump.close();
       rethrow;
+    }
+  }
+
+  /// Closes the links of a device that went silent. They count as gone at
+  /// once: closing a dead socket takes seconds.
+  void dropDevice(String deviceId) {
+    for (final socket in _authenticatedSockets.keys.toList()) {
+      if (_authenticatedSockets[socket] != deviceId) continue;
+      _authenticatedSockets.remove(socket);
+      unawaited(
+        socket
+            .close(WebSocketStatus.goingAway, 'No sign of life')
+            .catchError((Object _) {}),
+      );
     }
   }
 
@@ -667,6 +697,7 @@ class ConnectPairingService {
       authenticated = true;
       pump.startForwarding().listen(
         (message) {
+          onHeard?.call(deviceId);
           final data = _decodeMessage(message);
           if (data == null) {
             unawaited(
@@ -732,6 +763,24 @@ class ConnectPairingService {
         return null;
       },
     );
+  }
+
+  Future<void> markSeen(Set<String> deviceIds, DateTime at) async {
+    try {
+      await DbService.withRecovery<void>(
+        operation: 'updating when devices were last seen',
+        action: (database) => database.writeTxn(() async {
+          for (final device
+              in await database.trustedDevices.where().findAll()) {
+            if (!deviceIds.contains(device.deviceId)) continue;
+            device.lastSeenAt = at;
+            await database.trustedDevices.put(device);
+          }
+        }),
+      );
+    } catch (error, stack) {
+      LoggerHelper.write('Connect: could not save last seen', error, stack);
+    }
   }
 
   Future<void> _saveTrustedDevice(TrustedDevice device) async {

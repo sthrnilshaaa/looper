@@ -408,7 +408,7 @@ class _SongInfoScreenState extends ConsumerState<SongInfoScreen> {
               Text(
                 displayedLines.join('\n'),
                 style: AppFonts.familyStyle(
-                  AppFonts.plusJakartaSans,
+                  AppFonts.activeFontFamily,
                   color: Colors.white.withValues(alpha: 0.7),
                   fontSize: 14,
                   height: 1.6,

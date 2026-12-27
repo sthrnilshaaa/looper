@@ -1,3 +1,4 @@
+import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/ui/android/player/expanded/quality_badge_spot.dart';
 import 'dart:math' as math;
 
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
+import 'package:looper_player/core/theme/imported_fonts.dart';
 import 'package:looper_player/features/settings/domain/app_defaults.dart';
 import 'package:looper_player/core/theme/theme_provider.dart';
 import 'package:looper_player/core/utils/ui_scale_steps.dart';
@@ -34,7 +36,7 @@ import 'package:looper_player/features/settings/domain/artwork_visualizer_style.
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/ui/android/player/expanded/player_style_picker.dart';
 import 'package:looper_player/ui/android/player/expanded/styled_player_layout.dart'
-    show ArtBlurStyle;
+    show ArtBlurStyle, PlayerLayoutStyle;
 import 'package:looper_player/ui/android/player/lyrics/lyrics_screen_style.dart';
 import 'package:looper_player/ui/android/player/lyrics/lyrics_style_picker.dart';
 import 'package:looper_player/ui/android/shell/bar_styles.dart';

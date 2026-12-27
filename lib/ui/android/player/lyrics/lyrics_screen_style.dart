@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:looper_player/core/services/storage/local_json_store.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 
+import 'package:looper_player/core/theme/app_fonts.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
 
 /// Layout and visual styles for [AndroidLyricsScreen].
@@ -66,7 +67,6 @@ FontWeight? lyricsWeightOverrideOf(AppSettings settings) =>
 
 /// Per-style typography defaults (used whenever a setting is on Auto).
 class LyricsTextSpec {
-  final String family;
   final FontWeight weight;
   final double activeSize;
   final double height;
@@ -75,7 +75,6 @@ class LyricsTextSpec {
   final double? letterSpacingEm;
 
   const LyricsTextSpec({
-    this.family = 'Space Grotesk',
     this.weight = FontWeight.w700,
     this.activeSize = 25,
     this.height = 1.22,
@@ -88,14 +87,12 @@ class LyricsTextSpec {
   static const LyricsTextSpec arc = LyricsTextSpec(activeSize: 24);
   static const LyricsTextSpec spatial = LyricsTextSpec(activeSize: 28);
   static const LyricsTextSpec vinyl = LyricsTextSpec(
-    family: 'Playfair Display',
     weight: FontWeight.w500,
     activeSize: 23,
     height: 1.24,
     activeColorOverride: AppColors.sand,
   );
   static const LyricsTextSpec editorial = LyricsTextSpec(
-    family: 'Playfair Display',
     weight: FontWeight.w500,
     activeSize: 23,
     height: 1.24,
@@ -183,9 +180,10 @@ class ResolvedLyricsTextConfig {
       (LyricsScreenStyle.zen, true) => 26,
       _ => spec.activeSize,
     };
-    final family = (settings.customFontFamilyLyrics?.isNotEmpty ?? false)
-        ? settings.customFontFamilyLyrics!
-        : spec.family;
+    final chosen = settings.customFontFamilyLyrics;
+    final family = AppFonts.selectableFamilies.contains(chosen)
+        ? chosen!
+        : AppFonts.activeFontFamily;
     final weight = lyricsWeightOverrideOf(settings) ?? spec.weight;
     final fontStyle = settings.lyricsItalic
         ? FontStyle.italic

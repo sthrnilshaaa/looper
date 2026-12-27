@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
+import 'package:looper_player/core/motion/app_routes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:looper_player/core/providers/providers.dart';
@@ -11,6 +11,7 @@ import 'package:looper_player/core/utils/logger_helper.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'connect_chat_notification.dart';
+import 'connect_invite_notification.dart';
 import 'connect_lan_cache.dart';
 import 'connect_music_code.dart';
 import 'connect_peer.dart';
@@ -192,9 +193,10 @@ class ConnectLinkHandler with WidgetsBindingObserver {
     }
 
     ConnectRequestPrompt.start(navigator);
+    ConnectInviteNotification.start();
     ConnectRuntime.instance
       ..requests.onError = ((error) {
-        if (visible()) _showNotice('$error');
+        if (visible()) _showNotice(connectErrorText(error));
       })
       ..requests.onAnswer = ((deviceId, answer) {
         if (!visible()) return;
@@ -257,7 +259,7 @@ class ConnectLinkHandler with WidgetsBindingObserver {
         );
       }
       ..room.onMessage = (message) {
-        if (!visible()) {
+        if (Platform.isLinux || !visible()) {
           unawaited(ConnectChatNotification.show(message));
           return;
         }
@@ -272,13 +274,20 @@ class ConnectLinkHandler with WidgetsBindingObserver {
           onTap: _openChat,
         );
       };
-    if (!Platform.isAndroid) return;
+    if (!Platform.isAndroid && !Platform.isLinux) return;
     if (!_started) {
       _started = true;
       WidgetsBinding.instance.addObserver(_instance);
+      if (Platform.isLinux) return;
       _channel.setMethodCallHandler((call) async {
         if (call.method == 'onLink' && call.arguments is String) {
           open(call.arguments as String);
+        } else if (call.method == 'onInviteAnswer') {
+          await ConnectInviteNotification.answer(call.arguments);
+        } else if (call.method == 'onChatReply') {
+          return ConnectChatNotification.reply(call.arguments);
+        } else if (call.method == 'onChatRead') {
+          ConnectChatNotification.markRead();
         }
         return null;
       });
@@ -303,6 +312,11 @@ class ConnectLinkHandler with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      if (ConnectRuntime.instance.room.isOnScreen) {
+        ConnectChatNotification.hide();
+        ConnectRuntime.instance.room.markRead();
+      }
+      ConnectRuntime.instance.cameToFront();
       unawaited(checkPendingLink());
     }
   }
@@ -364,11 +378,7 @@ class ConnectLinkHandler with WidgetsBindingObserver {
         WidgetsBinding.instance.scheduleFrame();
         return;
       }
-      unawaited(
-        navigator.push(
-          MaterialPageRoute<void>(builder: (_) => SheetBackdrop(child: screen)),
-        ),
-      );
+      unawaited(navigator.push(drillRoute<void>(screen)));
     }
 
     push();

@@ -1,3 +1,4 @@
+import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/ui/widgets/common/info_circle_button.dart';
 import 'dart:math' as math;
 import 'dart:io';
@@ -644,7 +645,7 @@ class SettingsCardBox extends StatelessWidget {
     color: SettingsNested.of(context)
         ? Colors.transparent
         : settingsSubCardColor(context),
-    borderRadius: BorderRadius.circular(AppRadius.xl),
+    borderRadius: BorderRadius.circular(UiUtils.cardCorner(AppRadius.xl)),
     clipBehavior: Clip.antiAlias,
     child: padding == null ? child : Padding(padding: padding!, child: child),
   );
@@ -985,6 +986,7 @@ abstract final class SettingsIcons {
   static const gear = '$_d/gear.svg';
   static const headerGear = '$_d/header_gear.svg';
   static const userCircle = '$_d/user_circle.svg';
+  static const connect = '$_d/connect.svg';
   static const edit = '$_d/edit.svg';
   static const forward = '$_d/forward.svg';
   static const palette = '$_d/palette.svg';
@@ -1065,7 +1067,7 @@ class SettingsGroupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: settingsCardColor(context),
-      borderRadius: BorderRadius.circular(AppRadius.xl),
+      borderRadius: BorderRadius.circular(UiUtils.cardCorner(AppRadius.xl)),
       clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1172,7 +1174,7 @@ class SettingsNavRow extends StatelessWidget {
 /// doesn't set its own style (chips, dialogs, default list text).
 TextTheme _settingsText(TextTheme t) {
   TextStyle? z(TextStyle? s) =>
-      s?.copyWith(fontFamily: AppFonts.dmSans, letterSpacing: 0);
+      s?.copyWith(fontFamily: AppFonts.activeFontFamily);
   return t.copyWith(
     displayLarge: z(t.displayLarge),
     displayMedium: z(t.displayMedium),

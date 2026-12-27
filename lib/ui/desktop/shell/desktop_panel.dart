@@ -5,7 +5,7 @@ import 'package:looper_player/features/settings/presentation/providers/settings_
 
 /// Corner radius of every pane of the desktop window: the page, the player,
 /// Looper Connect, the sidebar and the music bar.
-const double kDesktopPanelRadius = AppRadius.xxxl;
+const double kDesktopPanelRadius = AppRadius.desktopPanel;
 
 /// Space between two panes, and between a pane and the window's edge.
 const double kDesktopPanelGap = AppSpacing.s8;
@@ -48,7 +48,10 @@ class DesktopPanel extends ConsumerWidget {
           borderRadius: radius,
           // Own Material: ink from the page paints on the pane, inside its
           // corners, instead of on the window behind it.
-          child: Material(type: MaterialType.transparency, child: child),
+          // Own layer: one pane repainting leaves the others alone.
+          child: RepaintBoundary(
+            child: Material(type: MaterialType.transparency, child: child),
+          ),
         ),
       ),
     );

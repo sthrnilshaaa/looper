@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -387,6 +386,15 @@ class AccountView extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 _NavRow(
+                  svg: SettingsIcons.connect,
+                  title: 'Looper Connect',
+                  onTap: () => nav.showSettingsCategory(
+                    id: 'connect',
+                    title: 'Looper Connect',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _NavRow(
                   svg: SettingsIcons.userCircle,
                   title: l10n.accountSettings,
                   onTap: () => nav.showSettingsCategory(
@@ -473,7 +481,8 @@ class _HeroCard extends ConsumerWidget {
                 // player title (and holds still with reduced motion).
                 child: ScrollingText(
                   text: tag * 8,
-                  style: GoogleFonts.pixelifySans(
+                  style: TextStyle(
+                    fontFamily: AppFonts.activeFontFamily,
                     color: Colors.black.withValues(alpha: 0.15),
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
