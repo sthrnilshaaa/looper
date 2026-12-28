@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:looper_player/core/motion/pause_when_offscreen.dart';
@@ -95,28 +96,17 @@ class _ConnectHeroState extends State<ConnectHero>
           Stack(
             children: [
               ExcludeSemantics(
-                child: Container(
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: AppColors.grey10,
-                    borderRadius: BorderRadius.circular(AppRadius.xxxl),
-                  ),
-                  foregroundDecoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadius.xxxl),
-                    border: Border.all(color: AppColors.grey26),
-                  ),
-                  child: AspectRatio(
-                    aspectRatio: widget.compact
-                        ? _WebPainter.compactBox.aspectRatio
-                        : _WebPainter.box.aspectRatio,
-                    child: CustomPaint(
-                      painter: _WebPainter(
-                        _time,
-                        l10n,
-                        AppFonts.activeFontFamily,
-                        Directionality.of(context),
-                        widget.compact,
-                      ),
+                child: AspectRatio(
+                  aspectRatio: widget.compact
+                      ? _WebPainter.compactBox.aspectRatio
+                      : _WebPainter.box.aspectRatio,
+                  child: CustomPaint(
+                    painter: _WebPainter(
+                      _time,
+                      l10n,
+                      AppFonts.activeFontFamily,
+                      Directionality.of(context),
+                      widget.compact,
                     ),
                   ),
                 ),
@@ -296,7 +286,14 @@ class _WebPainter extends CustomPainter {
     _Device.tablet: LucideIcons.tablet,
     _Device.pc: LucideIcons.monitor,
   };
-  static const _threads = [46.0, 70.0, 94.0, 118.0, 144.0, 170.0];
+
+  /// Far enough out that the top of the web reaches the screen's corners; the
+  /// drawing is not clipped to its own box.
+  static const _threads = [
+    46.0, 70.0, 94.0, 118.0, 144.0, 170.0, //
+    198.0, 228.0, 260.0, 294.0, 330.0,
+  ];
+  static const _reach = 460.0;
 
   static Offset _polar(Offset center, double radius, double angle) =>
       center + Offset(math.cos(angle), math.sin(angle)) * radius;
@@ -374,30 +371,42 @@ class _WebPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
     Paint fill(Color color) => Paint()..color = color;
 
-    for (var y = view.top + 11; y < view.bottom; y += 14) {
-      for (var x = view.left + 12; x < view.right; x += 14) {
-        canvas.drawCircle(Offset(x, y), .8, fill(AppColors.white8));
-      }
+    // The web, with a glow running outwards over its threads. It fades out
+    // above and below the middle, so the title and text stay clear.
+    final from = _hub.dy - 230;
+    final to = view.bottom;
+    double at(double y) => (y - from) / (to - from);
+    Paint faded(Color color, double shiftY) {
+      final clear = color.withValues(alpha: 0);
+      // Opaque paint: its alpha would dim the gradient a second time.
+      return stroke(Colors.white)
+        ..shader = ui.Gradient.linear(
+          Offset(0, from - shiftY),
+          Offset(0, to - shiftY),
+          [clear, color, color, clear],
+          [0, at(_hub.dy - 70), at(_hub.dy + 30), 1],
+        );
     }
 
-    // The web, with a glow running outwards over its threads.
     for (var i = 0; i < 16; i++) {
       canvas.drawLine(
         _hub,
-        _polar(_hub, 190, i * math.pi / 8),
-        stroke(i.isOdd ? const Color(0xFF222222) : const Color(0xFF2C2C2C)),
+        _polar(_hub, _reach, i * math.pi / 8),
+        faded(i.isOdd ? const Color(0xFF3C3C3C) : const Color(0xFF484848), 0),
       );
     }
+    final shift = _hub - _middle;
     canvas
       ..save()
-      ..translate(_hub.dx - _middle.dx, _hub.dy - _middle.dy);
+      ..translate(shift.dx, shift.dy);
     for (final (i, thread) in _web.indexed) {
       final wave = math.cos(turning(10) - i / _threads.length * 2 * math.pi);
       final glow = math.pow(math.max(0, wave), 6);
       canvas.drawPath(
         thread,
-        stroke(
-          Colors.white.withValues(alpha: (.09 + glow * .2) * (1 - i * .09)),
+        faded(
+          Colors.white.withValues(alpha: (.15 + glow * .25) * (1 - i * .035)),
+          shift.dy,
         ),
       );
     }

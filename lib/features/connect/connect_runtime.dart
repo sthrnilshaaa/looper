@@ -48,6 +48,7 @@ class ConnectDeviceTarget {
     this.peer,
     this.isConnected = false,
     this.meshHops = 0,
+    this.isAway = false,
   });
 
   final TrustedDevice device;
@@ -58,7 +59,11 @@ class ConnectDeviceTarget {
   final int meshHops;
 
   bool get isRelayed => isConnected && meshHops > 0;
-  bool get isAvailable => peer != null || isConnected;
+  /// Was linked and has been gone too long to be a short drop. [peer] is kept
+  /// for dialling, but an address once seen doesn't mean it is still there.
+  final bool isAway;
+
+  bool get isAvailable => isConnected || (peer != null && !isAway);
 }
 
 class _ConnectPeerSession {
@@ -831,6 +836,10 @@ class ConnectRuntime extends ChangeNotifier {
 
   final Set<String> _reaching = {};
   final Set<String> _unreached = {};
+
+  /// Devices the chat calls disconnected, until they are linked or announce
+  /// themselves again.
+  final Set<String> _away = {};
 
   /// The user's "Reconnect" is running for this device.
   bool isReaching(String deviceId) => _reaching.contains(deviceId);
@@ -1866,6 +1875,7 @@ class ConnectRuntime extends ChangeNotifier {
     _mesh.clear();
     _latestPeers.clear();
     _unreached.clear();
+    _away.clear();
     _legacyControllers.clear();
     _syncedDirections.clear();
     _syncedHostByPeer.clear();
@@ -1912,6 +1922,7 @@ class ConnectRuntime extends ChangeNotifier {
     final localId = (await identity.load()).deviceId;
     if (peer.deviceId == localId) return;
     _latestPeers[peer.deviceId] = peer;
+    _away.remove(peer.deviceId);
     final trusted = await _findTrustedDevice(peer.deviceId);
     if (trusted != null &&
         _shouldInitiate(localId, peer.deviceId) &&
@@ -2009,6 +2020,7 @@ class ConnectRuntime extends ChangeNotifier {
       peer: found ?? session?.peer ?? _latestPeers[id],
       isConnected: direct.contains(id) || hops != null,
       meshHops: hops ?? 0,
+      isAway: _away.contains(id),
     );
   }
 
@@ -2090,6 +2102,17 @@ class ConnectRuntime extends ChangeNotifier {
         }
       }
       final gone = _presence.gone(now);
+      _away
+        ..addAll(gone)
+        ..removeAll([
+          for (final target in _availableTargets)
+            if (target.isConnected) target.device.deviceId,
+        ]);
+      if (gone.isNotEmpty) {
+        _availableTargets = [
+          for (final device in trusted) _targetFor(device, direct),
+        ];
+      }
       for (final target in _availableTargets) {
         if (gone.contains(target.device.deviceId)) {
           room.deviceEvent(

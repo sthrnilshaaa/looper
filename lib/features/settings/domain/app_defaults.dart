@@ -235,7 +235,7 @@ abstract final class AppDefaults {
   // ===========================================================================
   static const bool dynamicLyrics = false;
   static const bool blurredArtworkForLyrics = true;
-  static const bool dynamicColorActiveLyrics = true;
+  static const bool dynamicColorActiveLyrics = false;
   static const double activeLyricsIntensity = 0.7;
   static const double defaultInactiveLyricsOpacity = 0.35;
   static const bool lyricsNoLineGrouping = false;
