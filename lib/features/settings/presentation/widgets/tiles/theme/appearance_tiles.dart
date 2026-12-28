@@ -543,14 +543,32 @@ class _AppIconTileState extends State<AppIconTile> {
     }
   }
 
+  // These have a plain SVG, far smaller than a PNG. The rest stay PNG: their
+  // art is missing or uses blur filters that flutter_svg doesn't draw.
+  static const _svgIcons = {
+    'dark_headphones',
+    'dark_play',
+    'lime_headphones',
+    'lime_play',
+    'red_headphones',
+    'red_play',
+  };
+
   Widget _icon(String id, double size, double radius) => ClipRRect(
     borderRadius: BorderRadius.circular(radius),
-    child: Image.asset(
-      'assets/icons/launcher/$id.png',
-      width: size,
-      height: size,
-      fit: BoxFit.cover,
-    ),
+    child: _svgIcons.contains(id)
+        ? SvgPicture.asset(
+            'assets/icons/launcher/$id.svg',
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+          )
+        : Image.asset(
+            'assets/icons/launcher/$id.png',
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+          ),
   );
 
   @override

@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/ui/android/player/expanded/quality_badge_spot.dart';
 import 'dart:math' as math;
