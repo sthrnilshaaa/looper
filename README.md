@@ -206,13 +206,22 @@ There is no account, no ads and no subscription. Your music stays on your device
   <img src="media/gallery/desktop/home.png" width="100%" alt="Home on desktop" />
 </p>
 <p align="center">
-  <img src="media/gallery/desktop/library.png" width="49%" alt="Library on desktop" />
-  <img src="media/gallery/desktop/lyrics.png" width="49%" alt="Synced lyrics on desktop" />
+  <img src="media/gallery/desktop/player.png" width="49%" alt="Full-screen player on desktop" />
+  <img src="media/gallery/desktop/player-colour.png" width="49%" alt="Player taking its colours from the cover" />
 </p>
 <p align="center">
-  <img src="media/gallery/desktop/analyze.png" width="49%" alt="Looper Analyze on desktop" />
-  <img src="media/gallery/desktop/settings.png" width="49%" alt="Settings on desktop" />
+  <img src="media/gallery/desktop/lyrics.png" width="49%" alt="Synced lyrics on desktop" />
+  <img src="media/gallery/desktop/player-menu.png" width="49%" alt="Player menu on desktop" />
 </p>
+<p align="center">
+  <img src="media/gallery/desktop/style-arc.png" width="49%" alt="Arc player style on desktop" />
+  <img src="media/gallery/desktop/style-wavy.png" width="49%" alt="M3 Wavy player style on desktop" />
+</p>
+<p align="center">
+  <img src="media/gallery/desktop/songs.png" width="49%" alt="Songs on desktop" />
+  <img src="media/gallery/desktop/queue.png" width="49%" alt="Play queue on desktop" />
+</p>
+
 
 ---
 
