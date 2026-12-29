@@ -25,6 +25,9 @@ test/
 test/*
 !test/features/
 test/features/*
+!test/features/analyze/
+test/features/analyze/*
+!test/features/analyze/year_in_review_test.dart
 !test/features/playback/
 test/features/playback/*
 !test/features/playback/domain/
