@@ -144,6 +144,7 @@ class ConnectRuntime extends ChangeNotifier {
 
   static final ConnectRuntime instance = ConnectRuntime._();
   static const _enabledKey = 'connect_enabled_v1';
+  static const _maxStartRetryAttempts = 6;
   static const _listenTogetherKey = 'connect_listen_together_v1';
   static const _shareFilesKey = 'connect_share_files_v1';
   static const _zeroLatencyKey = 'connect_zero_latency_v1';
@@ -199,6 +200,7 @@ class ConnectRuntime extends ChangeNotifier {
   Timer? _meshGossipTimer;
   StreamSubscription<ConnectPeer>? _peerEventsSubscription;
   Timer? _startRetryTimer;
+  Future<void>? _startInProgress;
   Future<List<ConnectPeer>>? _peerScan;
   bool _scanningForPeers = false;
   bool _userSelectedLocal = false;
@@ -1829,24 +1831,61 @@ class ConnectRuntime extends ChangeNotifier {
     notifyListeners();
     _startRetryTimer?.cancel();
     _startRetryTimer = null;
+    _startRetryAttempts = 0;
 
     try {
       await LocalJsonStore.write(_enabledKey, true, throwOnError: true);
       LoggerHelper.write('Connect enable requested; saved $_enabledKey=true.');
       if (_startComplete) return;
-      await _startServices(promptForPermission: promptForPermission);
-    } catch (error, stack) {
-      lastError = 'Waiting to start Looper Connect: $error';
-      LoggerHelper.write(
-        'Connect startup failed; the saved enabled preference is retained and '
-        'startup will be retried.',
-        error,
-        stack,
+      await _startServicesSingleFlight(
+        promptForPermission: promptForPermission,
       );
-      _scheduleStartRetry();
+    } catch (error, stack) {
+      if (error is ConnectLocalNetworkDenied) {
+        lastError = error.toString();
+        LoggerHelper.write(
+          'Connect startup paused because local network permission was denied.',
+          error,
+          stack,
+        );
+      } else {
+        lastError = 'Waiting to start Looper Connect: $error';
+        LoggerHelper.write(
+          'Connect startup failed; the saved enabled preference is retained and '
+          'startup will be retried.',
+          error,
+          stack,
+        );
+        _scheduleStartRetry();
+      }
       notifyListeners();
       rethrow;
     }
+  }
+
+  Future<void> _startServicesSingleFlight({
+    bool promptForPermission = false,
+  }) async {
+    if (!_enabledRequested || _startComplete) return;
+    final pending = _startInProgress;
+    if (pending != null) {
+      await pending;
+      if (_enabledRequested && !_startComplete) {
+        await _startServicesSingleFlight();
+      }
+      return;
+    }
+
+    late final Future<void> starting;
+    starting = () async {
+      try {
+        await _startServices(promptForPermission: promptForPermission);
+      } finally {
+        if (identical(_startInProgress, starting)) _startInProgress = null;
+      }
+    }();
+    _startInProgress = starting;
+    await starting;
   }
 
   Future<void> _startServices({bool promptForPermission = false}) async {
@@ -1899,7 +1938,22 @@ class ConnectRuntime extends ChangeNotifier {
   }
 
   void _scheduleStartRetry() {
-    if (!_enabledRequested || _startRetryTimer?.isActive == true) return;
+    if (!_enabledRequested ||
+        _startComplete ||
+        _startRetryTimer?.isActive == true) {
+      return;
+    }
+    if (_startRetryAttempts >= _maxStartRetryAttempts) {
+      lastError =
+          'Looper Connect could not start after $_maxStartRetryAttempts retries.';
+      LoggerHelper.write(
+        'Connect automatic startup retries stopped after '
+        '$_maxStartRetryAttempts attempts.',
+      );
+      notifyListeners();
+      return;
+    }
+
     final shift = _startRetryAttempts.clamp(0, 5).toInt();
     final seconds = math.min(60, 2 << shift).toInt();
     _startRetryAttempts++;
@@ -1908,8 +1962,19 @@ class ConnectRuntime extends ChangeNotifier {
       if (!_enabledRequested || _startComplete) return;
       try {
         await LocalJsonStore.write(_enabledKey, true, throwOnError: true);
-        await _startServices();
+        await _startServicesSingleFlight();
       } catch (error, stack) {
+        if (error is ConnectLocalNetworkDenied) {
+          lastError = error.toString();
+          LoggerHelper.write(
+            'Connect automatic startup paused because local network '
+            'permission was denied.',
+            error,
+            stack,
+          );
+          notifyListeners();
+          return;
+        }
         lastError = 'Waiting to start Looper Connect: $error';
         LoggerHelper.write(
           'Connect automatic startup retry failed; enabled remains saved.',
@@ -1990,13 +2055,23 @@ class ConnectRuntime extends ChangeNotifier {
       notifyListeners();
       await start(promptForPermission: false);
     } catch (error, stack) {
-      lastError = 'Waiting to start Looper Connect: $error';
-      LoggerHelper.write(
-        'Connect restore/start failed; $_enabledKey is not being cleared.',
-        error,
-        stack,
-      );
-      _scheduleStartRetry();
+      if (error is ConnectLocalNetworkDenied) {
+        lastError = error.toString();
+        LoggerHelper.write(
+          'Connect restore paused because local network permission was denied; '
+          'the saved enabled preference is retained.',
+          error,
+          stack,
+        );
+      } else {
+        lastError = 'Waiting to start Looper Connect: $error';
+        LoggerHelper.write(
+          'Connect restore/start failed; $_enabledKey is not being cleared.',
+          error,
+          stack,
+        );
+        _scheduleStartRetry();
+      }
       notifyListeners();
     }
   }
