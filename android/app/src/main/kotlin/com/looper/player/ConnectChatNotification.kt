@@ -249,17 +249,25 @@ object ConnectChatNotification {
     }
 
     /**
-     * The chat's own short sound. As a notification sound it follows the
-     * phone's silent mode and Do Not Disturb, and it never takes the audio
-     * focus, so the music plays on underneath.
+     * The chat's own short sound. On silent or vibrate Android mutes
+     * notification sounds, so there it plays as media, at the media volume:
+     * the switch in the settings decides, not the ringer. Do Not Disturb still
+     * keeps it quiet. It never takes the audio focus, so the music plays on
+     * underneath.
      */
     fun playSound(context: Context) {
         try {
+            val ringerOff = context.getSystemService(AudioManager::class.java)
+                .ringerMode != AudioManager.RINGER_MODE_NORMAL
+            val doNotDisturb = context.getSystemService(NotificationManager::class.java)
+                .currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
+            val usage = if (ringerOff && !doNotDisturb) AudioAttributes.USAGE_MEDIA
+                else AudioAttributes.USAGE_NOTIFICATION
             MediaPlayer.create(
                 context,
                 R.raw.connect_chat_message,
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setUsage(usage)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build(),
                 AudioManager.AUDIO_SESSION_ID_GENERATE

@@ -791,8 +791,8 @@ class LibraryScanner {
         } on TimeoutException {
           transient = true;
         }
-      } else if (Platform.isWindows && metadata == null) {
-        // Windows has no system ffmpeg; read the tags in pure Dart instead.
+      } else if ((Platform.isWindows || Platform.isMacOS) && metadata == null) {
+        // Neither has a system ffmpeg; read the tags in pure Dart instead.
         try {
           linuxTags = await WindowsTagReader.read(
             file.path,
@@ -873,7 +873,8 @@ class LibraryScanner {
         }
       }
 
-      if (pictureData == null && Platform.isWindows) {
+      if (pictureData == null &&
+          (Platform.isWindows || (Platform.isMacOS && metadata == null))) {
         try {
           pictureData = await WindowsTagReader.readCover(
             file.path,

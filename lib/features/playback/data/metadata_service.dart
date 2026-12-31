@@ -24,7 +24,7 @@ class MetadataService {
     if (Platform.isLinux) {
       return await _getLyricsLinux(path);
     }
-    if (Platform.isWindows) {
+    if (Platform.isWindows || Platform.isMacOS) {
       return await WindowsTagReader.readLyrics(path);
     }
     return null;

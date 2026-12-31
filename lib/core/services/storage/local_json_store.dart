@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'package:looper_player/core/utils/desktop_paths.dart';
 
 /// A tiny per-key JSON file store for small, non-critical UI state that
 /// doesn't belong in the Isar schema - custom EQ presets, excluded scan
@@ -21,7 +21,7 @@ class LocalJsonStore {
 
   static Future<Directory> _getDir() async {
     if (_dir != null) return _dir!;
-    final appDir = await getApplicationDocumentsDirectory();
+    final appDir = await appFilesDirectory();
     final dir = Directory(p.join(appDir.path, 'local_prefs'));
     if (!await dir.exists()) {
       await dir.create(recursive: true);
@@ -30,9 +30,19 @@ class LocalJsonStore {
   }
 
   /// Initializes the store and preloads critical startup keys into memory.
+  /// A setting read only with [readSync] must be listed here, or it goes back
+  /// to its default on every restart.
   static Future<void> init([
     List<String> preloadKeys = const [
       'has_completed_setup_v1',
+      'jelly_player',
+      'player_slide_up',
+      'player_full_screen',
+      'player_art_scale_v1',
+      'm3_art_v1',
+      'm3clover_lyrics_sheet_v1',
+      'quality_badge_spot',
+      'connect_chat_how_read_v1',
       connectNotificationSkips,
     ],
   ]) async {

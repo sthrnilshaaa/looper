@@ -45,6 +45,7 @@ import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/ui/widgets/sheets/add_to_playlist_sheet.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 
+import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 export 'song_tile.dart';
 part 'sort_bottom_sheet.dart';
 

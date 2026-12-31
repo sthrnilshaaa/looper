@@ -39,6 +39,7 @@ class AnalyzeTopSongsSection extends ConsumerWidget {
       children: [
         AnalyzeSectionHeader(
           title: context.l10n.topSongs,
+          subtitle: context.l10n.analyzeByListens,
           trailing: topSongs.length > 10
               ? _LimitToggle(current: limit, accent: accent)
               : null,
@@ -230,7 +231,9 @@ class _TopSongRow extends ConsumerWidget {
                   ),
                   const SizedBox(width: 10),
                   Text(
-                    formatCount(context, stat.playCount),
+                    stat.score.round() == 0
+                        ? '<1'
+                        : formatCount(context, stat.score.round()),
                     style: AppFonts.jostStyle(
                       color: rankColor ?? accent,
                       fontSize: 15,

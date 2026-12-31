@@ -1,3 +1,4 @@
+import 'package:looper_player/ui/widgets/common/top_bar_blur.dart';
 import 'dart:async';
 import 'package:looper_player/features/settings/presentation/screens/account_view.dart'
     show headerProfilePhoto;
@@ -687,69 +688,7 @@ class HomeTopBar extends ConsumerWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              IgnorePointer(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Single BackdropFilter pass with quantized sigma so scrolling
-                    // doesn't resize the blur kernel on every pixel; the
-                    // gradient scrim below handles the smooth visual fade.
-                    if (blur && t > 0)
-                      ClipRect(
-                        child: BackdropFilter(
-                          filter: ui.ImageFilter.blur(
-                            sigmaX: baseSigma * ((t * 4).ceil() / 4),
-                            sigmaY: baseSigma * ((t * 4).ceil() / 4),
-                          ),
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        // Over the hero, the soft shade that keeps the
-                        // buttons readable; scrolled, the Frosted Music
-                        // Bar's light white frost over the blur.
-                        gradient: blur
-                            ? LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                stops: const [0, 0.7, 1],
-                                colors: [
-                                  Color.lerp(AppColors.black35, _frostTint, t)!,
-                                  Color.lerp(
-                                    const Color(0x1A000000),
-                                    _frostTint,
-                                    t,
-                                  )!,
-                                  AppColors.whiteClear,
-                                ],
-                              )
-                            // No blur to hide the page behind the buttons:
-                            // near-solid black at the status bar, holding
-                            // dark past the buttons before it fades.
-                            : LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                stops: const [0, 0.6, 1],
-                                colors: [
-                                  Color.lerp(
-                                    AppColors.black35,
-                                    const Color(0xF2000000),
-                                    t,
-                                  )!,
-                                  Color.lerp(
-                                    const Color(0x26000000),
-                                    const Color(0xB3000000),
-                                    t,
-                                  )!,
-                                  const Color(0x00000000),
-                                ],
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              TopBarBlur(blur: blur, t: t, sigma: baseSigma),
               Positioned(top: rowTop, left: 21, right: 22, child: row!),
             ],
           ),
@@ -757,10 +696,6 @@ class HomeTopBar extends ConsumerWidget {
       },
     );
   }
-
-  // The Frosted Music Bar's frost (PremiumMusicBarState.frostBarColor):
-  // an even, light tint over the single BackdropFilter pass.
-  static const _frostTint = AppColors.white5;
 }
 
 class _HeaderRow extends ConsumerWidget {
@@ -973,12 +908,19 @@ class _CoverBackground extends StatelessWidget {
             maxHeight: side,
             child: Transform.translate(
               offset: const Offset(0, -6),
-              child: OptimizedImage(
-                imagePath: imagePath,
-                imageUrl: imageUrl,
-                width: side,
-                height: side,
-                fit: BoxFit.cover,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  OptimizedImage(
+                    imagePath: imagePath,
+                    imageUrl: imageUrl,
+                    width: side,
+                    height: side,
+                    fit: BoxFit.cover,
+                  ),
+                  // With the page fade, the middle comes out 20% dark.
+                  const ColoredBox(color: Color(0x1D000000)),
+                ],
               ),
             ),
           ),
@@ -1064,8 +1006,8 @@ class _MixBackground extends StatelessWidget {
                             width: tile,
                             height: tile,
                             borderRadius: BorderRadius.circular(AppRadius.xs),
-                            cacheWidth: 180,
-                            cacheHeight: 180,
+                            // No cache size: a fixed 180 px was soft on 3x
+                            // screens (243 px) and squashed wide covers.
                           ),
                         ),
                     ],
@@ -1077,13 +1019,14 @@ class _MixBackground extends StatelessWidget {
         ),
         // The design keeps the wall in the background: dimmed, with a grey
         // wash at the top.
-        const ColoredBox(color: Color(0x66000000)),
+        // With the page fade, the middle comes out 44% dark.
+        const ColoredBox(color: Color(0x25000000)),
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x99272727), Color(0x00272727)],
+              colors: [Color(0x80272727), Color(0x00272727)],
             ),
           ),
         ),

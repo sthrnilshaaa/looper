@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
@@ -550,6 +551,16 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         state == AppLifecycleState.hidden) {
       unawaited(_savePlaybackSession(capturePlayerPosition: true, flush: true));
     }
+  }
+
+  /// Cmd+Q and the menu quit without closing the window first, so
+  /// [onWindowClose] never runs for them.
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    if (Platform.isMacOS) {
+      await _savePlaybackSession(capturePlayerPosition: true, flush: true);
+    }
+    return AppExitResponse.exit;
   }
 
   @override

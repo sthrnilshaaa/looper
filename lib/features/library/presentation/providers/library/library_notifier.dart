@@ -865,8 +865,8 @@ class Library extends _$Library {
             }
           } catch (_) {}
           scanRoots.add(defaultPath);
-        } else if (Platform.isWindows) {
-          scanRoots.add(windowsMusicFolder(Platform.environment));
+        } else if (Platform.isWindows || Platform.isMacOS) {
+          scanRoots.add(await desktopMusicFolder());
         }
 
         for (final f in savedFolders) {
@@ -897,13 +897,13 @@ class Library extends _$Library {
             }
           } else if (Platform.isLinux) {
             scanRoots.add('${Platform.environment['HOME']}/Music');
-          } else if (Platform.isWindows) {
-            scanRoots.add(windowsMusicFolder(Platform.environment));
+          } else if (Platform.isWindows || Platform.isMacOS) {
+            scanRoots.add(await desktopMusicFolder());
           }
         }
       }
 
-      if (scanRoots.isEmpty && !Platform.isWindows) {
+      if (scanRoots.isEmpty && !Platform.isWindows && !Platform.isMacOS) {
         scanRoots.add('/storage/emulated/0');
       }
 

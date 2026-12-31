@@ -7,9 +7,9 @@ import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 
 import 'linux_tag_reader.dart';
 
-/// Reads embedded tags, cover art and lyrics in pure Dart. Windows only: the
-/// scanner falls back to it when metadata_god is unavailable, the same way
-/// Linux falls back to [LinuxTagReader] (Windows has no system ffmpeg).
+/// Reads embedded tags, cover art and lyrics in pure Dart. Windows and macOS:
+/// the scanner falls back to it when metadata_god is unavailable, the same way
+/// Linux falls back to [LinuxTagReader] (neither has a system ffmpeg).
 ///
 /// Every call returns null when the file can't be parsed; only a timeout
 /// throws ([TimeoutException]), matching [LinuxTagReader].

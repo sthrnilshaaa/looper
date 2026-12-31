@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:looper_player/features/connect/presentation/desktop_connect_state.dart';
 import 'package:looper_player/ui/android/player/expanded/player_style_picker.dart';
 import 'package:looper_player/ui/android/player/expanded/visualizer_full_screen.dart';
@@ -11,6 +13,18 @@ import 'package:looper_player/core/utils/ui_scale_steps.dart';
 import 'package:looper_player/core/utils/ui_utils.dart';
 import 'package:looper_player/features/playback/presentation/widgets/lyrics/lyrics_scale.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
+
+/// The Cmd combinations [KeyboardHandler] uses itself on macOS.
+final _macCommandKeys = {
+  LogicalKeyboardKey.equal,
+  LogicalKeyboardKey.add,
+  LogicalKeyboardKey.numpadAdd,
+  LogicalKeyboardKey.minus,
+  LogicalKeyboardKey.numpadSubtract,
+  LogicalKeyboardKey.digit0,
+  LogicalKeyboardKey.numpad0,
+  LogicalKeyboardKey.keyF,
+};
 
 class KeyboardHandler extends ConsumerStatefulWidget {
   final Widget child;
@@ -91,6 +105,17 @@ class _KeyboardHandlerState extends ConsumerState<KeyboardHandler> {
       return false; // Let it bubble to TextField
     }
 
+    // Shortcuts use Cmd on macOS and Ctrl elsewhere.
+    final keyboard = HardwareKeyboard.instance;
+    final bool commandPressed = Platform.isMacOS
+        ? keyboard.isMetaPressed
+        : keyboard.isControlPressed;
+    // Leave Cmd+Q, Cmd+M and the like to the macOS menu bar; without this
+    // they would open the queue or mute.
+    if (Platform.isMacOS && commandPressed && !_macCommandKeys.contains(key)) {
+      return false;
+    }
+
     final playback = ref.read(playbackProvider.notifier);
     final nav = ref.read(appNavigationProvider.notifier);
 
@@ -107,7 +132,7 @@ class _KeyboardHandlerState extends ConsumerState<KeyboardHandler> {
           key == LogicalKeyboardKey.minus ||
           key == LogicalKeyboardKey.numpadSubtract;
 
-      if (HardwareKeyboard.instance.isControlPressed) {
+      if (commandPressed) {
         if (larger) {
           settingsNotifier.updateDesktopUiScale(
             UiScaleSteps.next(settings.desktopUiScale),
@@ -170,8 +195,7 @@ class _KeyboardHandlerState extends ConsumerState<KeyboardHandler> {
 
     // Functional Shortcuts
     if (key == LogicalKeyboardKey.slash ||
-        (key == LogicalKeyboardKey.keyF &&
-            HardwareKeyboard.instance.isControlPressed)) {
+        (key == LogicalKeyboardKey.keyF && commandPressed)) {
       if (UiUtils.isDesktop) nav.setPlayerExpansion(false);
       nav.setItem(NavItem.search);
       ref.read(searchFocusNodeProvider).requestFocus();

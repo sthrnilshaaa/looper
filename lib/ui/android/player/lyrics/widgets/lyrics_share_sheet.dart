@@ -23,6 +23,8 @@ import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/services/haptics/haptic_snack_bar.dart';
 
+import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
+
 /// Opens the "Share Lyrics" preview sheet for [lines] of [song]. Pre-caches
 /// the album art first so the card's first paint (the one that gets
 /// captured) never shows a blank placeholder image.
@@ -47,6 +49,7 @@ Future<void> showLyricsShareSheet(
   await showModalBottomSheet(
     context: context,
     useRootNavigator: true,
+    routeSettings: const RouteSettings(name: SheetBackdrop.holdStill),
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (context) => _LyricsShareSheetContent(song: song, lines: lines),

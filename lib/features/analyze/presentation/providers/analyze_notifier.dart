@@ -6,15 +6,14 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'analyze_notifier.g.dart';
 
-/// Recent play-event log, newest first, capped generously so the trend
-/// chart, streaks, and activity heatmap have plenty of history to work with
-/// without ever loading the entire (pruned) table into memory.
+/// Play-event log, newest first, behind the trend chart, streaks and heatmap.
+// ponytail: 50,000 plays is years of listening; aggregate per day past that.
 @Riverpod(keepAlive: true)
 Stream<List<PlayEvent>> playEvents(Ref ref) {
   return DbService.isar.playEvents
       .where()
       .sortByPlayedAtDesc()
-      .limit(5000)
+      .limit(50000)
       .watch(fireImmediately: true);
 }
 
@@ -22,13 +21,37 @@ Stream<List<PlayEvent>> playEvents(Ref ref) {
 /// or play-event log changes. Reuses [libraryProvider] instead of watching
 /// songs a second time.
 @Riverpod(keepAlive: true)
-AnalyzeSnapshot analyzeSnapshot(Ref ref) {
-  final library = ref.watch(libraryProvider);
-  final events = ref.watch(playEventsProvider).value ?? [];
+AnalyzeSnapshot analyzeSnapshot(Ref ref) => _compute(ref, AnalyzePeriod.all);
 
-  if (!library.isInitialized) return AnalyzeSnapshot.empty;
+/// The period picked on the Analyze screen.
+@Riverpod(keepAlive: true)
+class AnalyzePeriodChoice extends _$AnalyzePeriodChoice {
+  @override
+  AnalyzePeriod build() => AnalyzePeriod.all;
+
+  void set(AnalyzePeriod value) => state = value;
+}
+
+/// The report for the picked period. Other screens keep the all-time one.
+@riverpod
+AnalyzeSnapshot analyzePeriodSnapshot(Ref ref) {
+  final period = ref.watch(analyzePeriodChoiceProvider);
+  return period == AnalyzePeriod.all
+      ? ref.watch(analyzeSnapshotProvider)
+      : _compute(ref, period);
+}
+
+AnalyzeSnapshot _compute(Ref ref, AnalyzePeriod period) {
+  final library = ref.watch(libraryProvider);
+  final eventLog = ref.watch(playEventsProvider);
+
+  if (!library.isInitialized || (eventLog.isLoading && !eventLog.hasValue)) {
+    return AnalyzeSnapshot.loading;
+  }
+  final events = eventLog.value ?? [];
 
   return AnalyzeSnapshot.compute(
+    period: period,
     songs: library.songs,
     events: events,
     artists: library.artists,

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:isar_community/isar.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../../features/library/domain/models/models.dart';
@@ -10,6 +11,13 @@ class DbService {
   static Future<void>? _opening;
   static Future<void>? _reopening;
   static bool _invalidated = false;
+
+  /// Tests open their own named database and hand it in here.
+  @visibleForTesting
+  static set isar(Isar value) {
+    _instance = value;
+    _invalidated = false;
+  }
 
   static Isar get isar {
     final active = Isar.getInstance();

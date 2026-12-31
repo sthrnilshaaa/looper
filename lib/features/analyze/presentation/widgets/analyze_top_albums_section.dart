@@ -26,11 +26,7 @@ class AnalyzeTopAlbumsSection extends ConsumerWidget {
 
   void _open(WidgetRef ref, BuildContext context, AlbumStat stat) {
     AppHaptics.light();
-    final songs = ref
-        .read(libraryProvider)
-        .songs
-        .where((s) => s.album?.trim().toLowerCase() == stat.name.toLowerCase())
-        .toList();
+    final songs = ref.read(libraryProvider).songs.where(stat.contains).toList();
     ref
         .read(appNavigationProvider.notifier)
         .showCollection(
@@ -154,7 +150,7 @@ class _AlbumCard extends StatelessWidget {
                   Icon(Icons.play_arrow_rounded, color: accent, size: 14),
                   const SizedBox(width: 2),
                   Text(
-                    context.l10n.playsCount(stat.totalPlays),
+                    formatListens(context, stat.listens),
                     style: AppFonts.jostStyle(
                       color: accent,
                       fontSize: 11.5,

@@ -17,19 +17,32 @@ class CustomTitleBar extends StatelessWidget {
     if (Platform.isAndroid || Platform.isIOS) {
       return const SizedBox.shrink();
     }
+    if (Platform.isMacOS) {
+      // macOS draws its own close, minimize and zoom buttons at the top left.
+      return DragToMoveArea(
+        child: SizedBox.expand(
+          child: Padding(
+            padding: const EdgeInsets.only(left: 76),
+            child: _controls(context),
+          ),
+        ),
+      );
+    }
     return WindowCaption(
       brightness: Brightness.dark,
       backgroundColor: Colors.transparent,
-      title: Row(
-        children: [
-          ...nowPlayingControls,
-          if (showMenu)
-            IconButton(
-              icon: const Icon(LucideIcons.menu, color: Colors.white),
-              onPressed: () => Scaffold.of(context).openDrawer(),
-            ),
-        ],
-      ),
+      title: _controls(context),
     );
   }
+
+  Widget _controls(BuildContext context) => Row(
+    children: [
+      ...nowPlayingControls,
+      if (showMenu)
+        IconButton(
+          icon: const Icon(LucideIcons.menu, color: Colors.white),
+          onPressed: () => Scaffold.of(context).openDrawer(),
+        ),
+    ],
+  );
 }

@@ -5,6 +5,7 @@ extension _CollectionSortSheet on CollectionDetailView {
     showModalBottomSheet(
       context: context,
       useRootNavigator: true,
+      routeSettings: const RouteSettings(name: SheetBackdrop.holdStill),
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => Consumer(

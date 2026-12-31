@@ -28,6 +28,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/settings_widgets.dart';
 import '../widgets/settings_previews.dart';
+import '../widgets/tiles/theme/m3_art_tiles.dart';
 import '../widgets/tiles/theme/theme_settings_tiles.dart';
 import '../widgets/tiles/dashboard_settings_tiles.dart';
 import '../widgets/tiles/playback_settings_tiles.dart';
@@ -217,13 +218,6 @@ class SettingsCategoryScreen extends ConsumerWidget {
       // while one is on, the other is hidden.
       final dynamicBg = settings.playerDynamicBackground;
       final gradient = settings.enablePlayerGradient;
-      final artScale = const {
-        'capsule',
-        'm3wavy',
-        'm3scallop',
-        'm3clover',
-        'm3burst',
-      }.contains(playerStyle);
       // Figma "Now Playing setting" order: styles | background, blur and
       // darkness | animated artworks | the rest.
       sections = [
@@ -293,7 +287,8 @@ class SettingsCategoryScreen extends ConsumerWidget {
             sub(settings.showQualityBadgeStyle(playerStyle), const [
               QualityBadgeStyleTile(),
             ]),
-            if (artScale)
+            if (playerStyle.startsWith('m3')) ...m3ArtTiles(playerStyle),
+            if (playerStyle == 'capsule')
               SettingsSliderTile(
                 icon: LucideIcons.scaling,
                 title: l10n.playerArtShapeSize,
@@ -674,6 +669,7 @@ class SettingsCategoryScreen extends ConsumerWidget {
                                     endIndent: 20,
                                     color: kSettingsDivider,
                                   ),
+                                  const AppLicenseTile(),
                                   const OpenSourceLicensesTile(),
                                 ],
                               ),

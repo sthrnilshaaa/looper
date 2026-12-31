@@ -51,6 +51,9 @@ class ConnectRequests {
   leave;
   final void Function() onChanged;
 
+  /// The user said yes to [deviceId], or it said yes to us.
+  void Function(String deviceId)? onAllowed;
+
   /// How an invite sent from here, or a rejoin, ended.
   void Function(String deviceId, ConnectInviteAnswer answer)? onAnswer;
   void Function(Object error)? onError;
@@ -74,6 +77,25 @@ class ConnectRequests {
   bool _loaded = false;
 
   bool isInviting(String deviceId) => _sent.containsKey(deviceId);
+
+  /// Invites waited on by [ask]: the caller joins, not [join].
+  final Map<String, Completer<bool>> _asking = {};
+
+  /// Invites [deviceId] and says whether it accepted, without joining.
+  Future<bool> ask(String deviceId) async {
+    if (_asking[deviceId] case final waiting?) return waiting.future;
+    final answer = _asking[deviceId] = Completer();
+    try {
+      await invite(deviceId);
+    } catch (_) {
+      _asking.remove(deviceId);
+      rethrow;
+    }
+    return answer.future;
+  }
+
+  void _answerAsk(String deviceId, bool accepted) =>
+      _asking.remove(deviceId)?.complete(accepted);
 
   /// [deviceId] was restarted, and its user has not said yet whether it comes
   /// back.
@@ -124,6 +146,7 @@ class ConnectRequests {
 
   void cancelInvite(String deviceId) {
     final id = _endSent(deviceId);
+    _answerAsk(deviceId, false);
     if (id == null) return;
     _trySend(deviceId, {'type': 'connect_invite_cancel', 'id': id});
   }
@@ -157,6 +180,11 @@ class ConnectRequests {
           // session, or each would follow the other.
           _endSent(deviceId);
           _past.remove(deviceId);
+          onAllowed?.call(deviceId);
+          if (_asking.containsKey(deviceId)) {
+            _answerAsk(deviceId, true);
+            return true;
+          }
           if (localId.compareTo(deviceId) < 0) unawaited(_join(deviceId));
           return true;
         }
@@ -177,8 +205,15 @@ class ConnectRequests {
         if (id is! String || _sent[deviceId]?.id != id) return true;
         _endSent(deviceId);
         if (message['accept'] == true) {
-          // Not awaited: joining waits for more messages from this device.
-          unawaited(_join(deviceId));
+          onAllowed?.call(deviceId);
+          if (_asking.containsKey(deviceId)) {
+            _answerAsk(deviceId, true);
+          } else {
+            // Not awaited: joining waits for more messages from this device.
+            unawaited(_join(deviceId));
+          }
+        } else if (_asking.containsKey(deviceId)) {
+          _answerAsk(deviceId, false);
         } else {
           onAnswer?.call(deviceId, ConnectInviteAnswer.declined);
         }
@@ -329,6 +364,7 @@ class ConnectRequests {
       if (accept) {
         _past.remove(deviceId);
         _held.remove(deviceId);
+        onAllowed?.call(deviceId);
       }
       _endReceived(deviceId);
       _trySend(deviceId, {

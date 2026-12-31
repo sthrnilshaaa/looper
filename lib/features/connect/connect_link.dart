@@ -170,7 +170,8 @@ class ConnectInvite {
 }
 
 /// Opens the pair screen when a pairing QR link launches or reaches the app
-/// (Android: MainActivity's `connect_link` channel).
+/// (Android: MainActivity's `connect_link` channel). On macOS the channel only
+/// carries the notification answers (ConnectNotifications.swift).
 class ConnectLinkHandler with WidgetsBindingObserver {
   ConnectLinkHandler._();
 
@@ -259,7 +260,7 @@ class ConnectLinkHandler with WidgetsBindingObserver {
         );
       }
       ..room.onMessage = (message) {
-        if (Platform.isLinux || !visible()) {
+        if (Platform.isLinux || Platform.isMacOS || !visible()) {
           unawaited(ConnectChatNotification.show(message));
           return;
         }
@@ -274,7 +275,7 @@ class ConnectLinkHandler with WidgetsBindingObserver {
           onTap: _openChat,
         );
       };
-    if (!Platform.isAndroid && !Platform.isLinux) return;
+    if (!Platform.isAndroid && !Platform.isLinux && !Platform.isMacOS) return;
     if (!_started) {
       _started = true;
       WidgetsBinding.instance.addObserver(_instance);

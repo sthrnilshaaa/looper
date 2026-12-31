@@ -109,6 +109,18 @@ String formatListeningTime(BuildContext context, int ms) {
   return context.l10n.durationMinutesOnly(minutes);
 }
 
+String analyzePeriodLabel(BuildContext context, AnalyzePeriod period) =>
+    switch (period) {
+      AnalyzePeriod.week => context.l10n.analyzeWeek,
+      AnalyzePeriod.month => context.l10n.analyzeMonth,
+      AnalyzePeriod.year => context.l10n.analyzeYear,
+      AnalyzePeriod.all => context.l10n.analyzeAll,
+    };
+
+/// What songs, artists and albums are ranked by.
+String formatListens(BuildContext context, double listens) =>
+    context.l10n.analyzeListens(listens.round());
+
 /// Grouped integer, e.g. "1,234" / "1.234".
 String formatCount(BuildContext context, int value) =>
     NumberFormat.decimalPattern(analyzeLocale(context)).format(value);

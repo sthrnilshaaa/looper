@@ -66,8 +66,9 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout>
   );
   late final AnimationController _menuCtrl = AnimationController(
     vsync: this,
-    duration: AppDurations.short3,
-    reverseDuration: AppDurations.short2,
+    // At 150/100 ms the dim behind the menu read as a flash.
+    duration: AppDurations.medium1,
+    reverseDuration: AppDurations.short4,
   );
   late final CurvedAnimation _menuCurve = CurvedAnimation(
     parent: _menuCtrl,
@@ -801,7 +802,9 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout>
                     behavior: HitTestBehavior.opaque,
                     onTap: () => _setMenu(false),
                     child: ColoredBox(
-                      color: Colors.black.withValues(alpha: 0.5 * t),
+                      color: Colors.black.withValues(
+                        alpha: 0.3 * Curves.easeInOut.transform(t),
+                      ),
                     ),
                   );
                 },

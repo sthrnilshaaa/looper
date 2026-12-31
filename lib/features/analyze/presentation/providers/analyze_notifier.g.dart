@@ -8,16 +8,14 @@ part of 'analyze_notifier.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Recent play-event log, newest first, capped generously so the trend
-/// chart, streaks, and activity heatmap have plenty of history to work with
-/// without ever loading the entire (pruned) table into memory.
+/// Play-event log, newest first, behind the trend chart, streaks and heatmap.
+// ponytail: 50,000 plays is years of listening; aggregate per day past that.
 
 @ProviderFor(playEvents)
 final playEventsProvider = PlayEventsProvider._();
 
-/// Recent play-event log, newest first, capped generously so the trend
-/// chart, streaks, and activity heatmap have plenty of history to work with
-/// without ever loading the entire (pruned) table into memory.
+/// Play-event log, newest first, behind the trend chart, streaks and heatmap.
+// ponytail: 50,000 plays is years of listening; aggregate per day past that.
 
 final class PlayEventsProvider
     extends
@@ -27,9 +25,8 @@ final class PlayEventsProvider
           Stream<List<PlayEvent>>
         >
     with $FutureModifier<List<PlayEvent>>, $StreamProvider<List<PlayEvent>> {
-  /// Recent play-event log, newest first, capped generously so the trend
-  /// chart, streaks, and activity heatmap have plenty of history to work with
-  /// without ever loading the entire (pruned) table into memory.
+  /// Play-event log, newest first, behind the trend chart, streaks and heatmap.
+  // ponytail: 50,000 plays is years of listening; aggregate per day past that.
   PlayEventsProvider._()
     : super(
         from: null,
@@ -56,7 +53,7 @@ final class PlayEventsProvider
   }
 }
 
-String _$playEventsHash() => r'f11aa86418279250d0e533e390dce8da5c834d01';
+String _$playEventsHash() => r'18784d01b9b00362e42fbdda671eef004fc77f5f';
 
 /// The full computed Looper Analyze report, recomputed whenever the library
 /// or play-event log changes. Reuses [libraryProvider] instead of watching
@@ -109,7 +106,114 @@ final class AnalyzeSnapshotProvider
   }
 }
 
-String _$analyzeSnapshotHash() => r'99ee4bc85a6f73e004aa60000db182b976ce6be2';
+String _$analyzeSnapshotHash() => r'a80785ac52129e6d34e566aee79441c59c8c9765';
+
+/// The period picked on the Analyze screen.
+
+@ProviderFor(AnalyzePeriodChoice)
+final analyzePeriodChoiceProvider = AnalyzePeriodChoiceProvider._();
+
+/// The period picked on the Analyze screen.
+final class AnalyzePeriodChoiceProvider
+    extends $NotifierProvider<AnalyzePeriodChoice, AnalyzePeriod> {
+  /// The period picked on the Analyze screen.
+  AnalyzePeriodChoiceProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'analyzePeriodChoiceProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$analyzePeriodChoiceHash();
+
+  @$internal
+  @override
+  AnalyzePeriodChoice create() => AnalyzePeriodChoice();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(AnalyzePeriod value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<AnalyzePeriod>(value),
+    );
+  }
+}
+
+String _$analyzePeriodChoiceHash() =>
+    r'cb07fd779693825330d4e2529dd7210f4e72a9d0';
+
+/// The period picked on the Analyze screen.
+
+abstract class _$AnalyzePeriodChoice extends $Notifier<AnalyzePeriod> {
+  AnalyzePeriod build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<AnalyzePeriod, AnalyzePeriod>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AnalyzePeriod, AnalyzePeriod>,
+              AnalyzePeriod,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+/// The report for the picked period. Other screens keep the all-time one.
+
+@ProviderFor(analyzePeriodSnapshot)
+final analyzePeriodSnapshotProvider = AnalyzePeriodSnapshotProvider._();
+
+/// The report for the picked period. Other screens keep the all-time one.
+
+final class AnalyzePeriodSnapshotProvider
+    extends
+        $FunctionalProvider<AnalyzeSnapshot, AnalyzeSnapshot, AnalyzeSnapshot>
+    with $Provider<AnalyzeSnapshot> {
+  /// The report for the picked period. Other screens keep the all-time one.
+  AnalyzePeriodSnapshotProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'analyzePeriodSnapshotProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$analyzePeriodSnapshotHash();
+
+  @$internal
+  @override
+  $ProviderElement<AnalyzeSnapshot> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  AnalyzeSnapshot create(Ref ref) {
+    return analyzePeriodSnapshot(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(AnalyzeSnapshot value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<AnalyzeSnapshot>(value),
+    );
+  }
+}
+
+String _$analyzePeriodSnapshotHash() =>
+    r'ff1e733f1bfb030c9bf5ff5101953a1b570eb4e5';
 
 /// The Top Songs list toggle: 10 or 20 entries shown.
 

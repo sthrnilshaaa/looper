@@ -1,7 +1,9 @@
 import 'dart:math' as math;
+import 'dart:ui' show FramePhase, PlatformDispatcher;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,9 +26,45 @@ abstract final class ActivityLog {
     _installed = true;
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     _lifecycle = AppLifecycleListener(
-      onStateChange: (s) => log('[app] ${s.name}'),
+      onStateChange: (s) {
+        final now = DateTime.now();
+        if (s == AppLifecycleState.paused) {
+          _leftAt = now;
+          final fps = _frames.flush();
+          if (fps != null) log(fps);
+        }
+        final left = s == AppLifecycleState.resumed ? _leftAt : null;
+        if (left != null) _leftAt = null;
+        log(
+          '[app] ${s.name}'
+          '${left == null ? '' : ', opened again after ${now.difference(left).inSeconds} s'}',
+        );
+      },
     );
+    // A screen that stands still shows here with where the time went.
+    SchedulerBinding.instance.addTimingsCallback((timings) {
+      final rate =
+          PlatformDispatcher.instance.implicitView?.display.refreshRate;
+      for (final t in timings) {
+        final fps = _frames.add(
+          vsync: t.timestampInMicroseconds(FramePhase.vsyncStart),
+          build: t.buildDuration.inMicroseconds,
+          raster: t.rasterDuration.inMicroseconds,
+          hz: rate == null || rate <= 0 ? 60 : rate,
+        );
+        if (fps != null) log(fps);
+        if (t.buildDuration < _stall && t.rasterDuration < _stall) continue;
+        log(
+          '[frozen] a frame took ${t.buildDuration.inMilliseconds} ms to '
+          'build, ${t.rasterDuration.inMilliseconds} ms to draw',
+        );
+      }
+    });
   }
+
+  static const _stall = Duration(milliseconds: 700);
+  static final _frames = FrameStats();
+  static DateTime? _leftAt;
 
   static void log(String line) => LoggerHelper.record(line);
 
@@ -169,5 +207,53 @@ final class LogProviderObserver extends ProviderObserver {
   ) {
     if (!watched.contains(context.provider)) return;
     ActivityLog.log('[state] ${_name(context)}: $previousValue -> $newValue');
+  }
+}
+
+/// Frame times summed up per stretch of movement, so an exported log shows
+/// where the app dropped frames. A stretch ends after half a second without a
+/// frame, or after 5 s; only one with slow frames is worth a line.
+class FrameStats {
+  int _count = 0, _slow = 0, _build = 0, _raster = 0, _moving = 0;
+  int? _first, _last;
+  double _hz = 60;
+
+  /// Times are in microseconds. Returns the line of the stretch this frame
+  /// closed, if it had slow frames.
+  String? add({
+    required int vsync,
+    required int build,
+    required int raster,
+    required double hz,
+  }) {
+    final gap = _last == null ? 0 : vsync - _last!;
+    final line = gap > 500000 || (_first != null && vsync - _first! > 5000000)
+        ? flush()
+        : null;
+    final budget = 1000000 / hz;
+    _hz = hz;
+    _count++;
+    // Building and drawing run side by side: each has a whole frame.
+    if (build > budget || raster > budget) _slow++;
+    if (build > _build) _build = build;
+    if (raster > _raster) _raster = raster;
+    // Longer gaps are an animation resting (a typing cursor), not a drop.
+    if (_last != null && vsync - _last! < 100000) _moving += vsync - _last!;
+    _first ??= vsync;
+    _last = vsync;
+    return line;
+  }
+
+  /// Ends the stretch now.
+  String? flush() {
+    final line = _slow == 0
+        ? null
+        : '[fps] ${_moving == 0 ? '?' : ((_count - 1) * 1000000 / _moving).round()}'
+              ' of ${_hz.round()} fps, $_slow of $_count frames slow, '
+              'worst: ${(_build / 1000).round()} ms to build, '
+              '${(_raster / 1000).round()} ms to draw';
+    _count = _slow = _build = _raster = _moving = 0;
+    _first = _last = null;
+    return line;
   }
 }

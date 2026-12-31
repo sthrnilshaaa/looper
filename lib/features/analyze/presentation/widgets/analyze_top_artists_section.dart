@@ -180,7 +180,7 @@ class _ArtistAvatar extends StatelessWidget {
               ),
             ),
             Text(
-              context.l10n.playsCount(stat.totalPlays),
+              formatListens(context, stat.listens),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,

@@ -66,9 +66,8 @@ extension SettingsVisibility on AppSettings {
       musicBarStyle != 'artglow' &&
       (!enableDynamicTheming || !disableBlur || frostedMusicBar);
 
-  // Classic, Capsule, and Minimal navbars blur (with Dynamic Theming or Enable blur).
-  bool get showNavbarBlur =>
-      navbarStyle != 'premium' && (!enableDynamicTheming || !disableBlur);
+  // Every navbar style blurs (with Dynamic Theming or Enable blur).
+  bool get showNavbarBlur => !enableDynamicTheming || !disableBlur;
 
   bool get showSheetBlurSliders => sheetShouldBlur;
 

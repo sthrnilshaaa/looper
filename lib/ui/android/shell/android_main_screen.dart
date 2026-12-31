@@ -1,3 +1,4 @@
+import 'dart:ui' show ImageFilter;
 import 'package:looper_player/ui/android/player/expanded/visualizer_full_screen.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 import 'package:looper_player/features/settings/domain/app_defaults.dart';
@@ -64,6 +65,7 @@ import 'package:looper_player/ui/android/player/expanded/styled_player_layout.da
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/services/support_prompt.dart';
 import 'package:looper_player/ui/widgets/sheets/support_us_sheet.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:looper_player/core/utils/app_links.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -236,7 +238,7 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
   bool _supportPromptPending = false;
 
   /// Opens the support sheet on first launch and then on SupportPrompt's
-  /// 3 / 5 / 7-day schedule.
+  /// 3 / 5 / 7-day schedule, or one of [SupportMoments] when it is due.
   Future<void> _maybeShowSupportPrompt() async {
     if (_supportPromptPending) return;
     _supportPromptPending = true;
@@ -245,10 +247,24 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
       final remoteMessage = await RemoteMessagePrompt.checkDue(
         allowInternet: allowInternet,
       );
-      final supportSchedule = remoteMessage == null
-          ? await SupportPrompt.checkDue(allowInternet: allowInternet)
-          : SupportSchedule.skip;
-      if (remoteMessage == null && !supportSchedule.shouldShow) return;
+      int? age;
+      var askEnjoying = false;
+      var supportSchedule = SupportSchedule.skip;
+      if (remoteMessage == null) {
+        // One a day; a missed one is still due tomorrow.
+        if (await SupportMoments.hadSheetToday()) return;
+        final installed = (await PackageInfo.fromPlatform()).installTime;
+        age = await SupportMoments.dueAge(installed: installed);
+        askEnjoying =
+            age == null &&
+            await SupportMoments.isEnjoyDue(installed: installed);
+        if (age == null && !askEnjoying) {
+          supportSchedule = await SupportPrompt.checkDue(
+            allowInternet: allowInternet,
+          );
+          if (!supportSchedule.shouldShow) return;
+        }
+      }
       // Let startup (permissions, library refresh) settle first.
       await Future<void>.delayed(const Duration(seconds: 8));
       if (!mounted ||
@@ -260,6 +276,10 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
       }
       if (remoteMessage != null) {
         await showRemoteMessageSheet(context, ref, message: remoteMessage);
+      } else if (age != null) {
+        await showLooperAgeSheet(context, ref, months: age);
+      } else if (askEnjoying) {
+        await showEnjoyingSheet(context, ref);
       } else {
         await showSupportUsSheet(context, ref, schedule: supportSchedule);
       }
@@ -1205,43 +1225,80 @@ class _AndroidMainScreenState extends ConsumerState<AndroidMainScreen>
                                 // Starts behind the mini player's middle and is
                                 // near-solid under the tabs, which have no surface.
                                 // The Classic Navbar keeps its old, taller fade.
-                                child: Container(
-                                  height: classicNavbar
-                                      ? 180
-                                      : barStyle == MusicBarStyle.bare
-                                      ? navbarHeight + 90.0
-                                      : navbarHeight +
-                                            4.0 +
-                                            musicBarHeight / 2 +
-                                            8,
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: classicNavbar
-                                          ? [
-                                              Colors.transparent,
-                                              Colors.black.withValues(
-                                                alpha: 0.45,
+                                child: Stack(
+                                  alignment: Alignment.bottomCenter,
+                                  children: [
+                                    // Premium has no box of its own to blur:
+                                    // blur the page up to the music bar's
+                                    // bottom edge, under the black fade.
+                                    if (navbarStyle == NavbarStyle.premium &&
+                                        _navAtRoot)
+                                      Consumer(
+                                        builder: (context, ref, _) {
+                                          final (blur, sigma) = ref.watch(
+                                            settingsProvider.select(
+                                              (s) => (
+                                                s.navbarShouldBlur,
+                                                s.navbarBlurSigma,
                                               ),
-                                              Colors.black.withValues(
-                                                alpha: 0.8,
+                                            ),
+                                          );
+                                          if (!blur) {
+                                            return const SizedBox.shrink();
+                                          }
+                                          return ClipRect(
+                                            child: BackdropFilter(
+                                              filter: ImageFilter.blur(
+                                                sigmaX: sigma,
+                                                sigmaY: sigma,
                                               ),
-                                              Colors.black,
-                                            ]
-                                          : [
-                                              Colors.transparent,
-                                              Colors.black.withValues(
-                                                alpha: 0.95,
+                                              child: SizedBox(
+                                                width: double.infinity,
+                                                height: navbarHeight + 4.0,
                                               ),
-                                            ],
-                                      stops: classicNavbar
-                                          ? const [0.0, 0.35, 0.7, 1.0]
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    Container(
+                                      height: classicNavbar
+                                          ? 180
                                           : barStyle == MusicBarStyle.bare
-                                          ? const [0.0, 0.50]
-                                          : const [0.0, 0.61],
+                                          ? navbarHeight + 90.0
+                                          : navbarHeight +
+                                                4.0 +
+                                                musicBarHeight / 2 +
+                                                8,
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: classicNavbar
+                                              ? [
+                                                  Colors.transparent,
+                                                  Colors.black.withValues(
+                                                    alpha: 0.45,
+                                                  ),
+                                                  Colors.black.withValues(
+                                                    alpha: 0.8,
+                                                  ),
+                                                  Colors.black,
+                                                ]
+                                              : [
+                                                  Colors.transparent,
+                                                  Colors.black.withValues(
+                                                    alpha: 0.95,
+                                                  ),
+                                                ],
+                                          stops: classicNavbar
+                                              ? const [0.0, 0.35, 0.7, 1.0]
+                                              : barStyle == MusicBarStyle.bare
+                                              ? const [0.0, 0.50]
+                                              : const [0.0, 0.61],
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ),
                               ),
                             ),

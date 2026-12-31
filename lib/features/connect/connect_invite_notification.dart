@@ -22,7 +22,9 @@ abstract final class ConnectInviteNotification {
   static String? _shownId;
 
   static void start() {
-    if (Platform.isAndroid || Platform.isLinux) startForTest();
+    if (Platform.isAndroid || Platform.isLinux || Platform.isMacOS) {
+      startForTest();
+    }
   }
 
   @visibleForTesting
@@ -39,7 +41,8 @@ abstract final class ConnectInviteNotification {
     // On Android an inactive activity can still be showing the invite sheet.
     final away = switch (WidgetsBinding.instance.lifecycleState) {
       AppLifecycleState.inactive =>
-        defaultTargetPlatform == TargetPlatform.linux,
+        defaultTargetPlatform == TargetPlatform.linux ||
+            defaultTargetPlatform == TargetPlatform.macOS,
       AppLifecycleState.hidden ||
       AppLifecycleState.paused ||
       AppLifecycleState.detached => true,

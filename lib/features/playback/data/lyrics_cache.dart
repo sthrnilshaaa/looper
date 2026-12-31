@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:path_provider/path_provider.dart';
+import 'package:looper_player/core/utils/desktop_paths.dart';
 import 'package:path/path.dart' as p;
 
 /// Per-song lyrics file cache, alongside song.lyrics. Entries (found lyrics
@@ -17,7 +17,7 @@ class LyricsCache {
   static Directory? debugDir;
 
   static Future<Directory> _getCacheDir() async {
-    final appDir = debugDir ?? await getApplicationDocumentsDirectory();
+    final appDir = debugDir ?? await appFilesDirectory();
     final cacheDir = Directory(p.join(appDir.path, 'lyrics_cache'));
     if (!await cacheDir.exists()) {
       await cacheDir.create(recursive: true);

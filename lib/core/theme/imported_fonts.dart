@@ -4,7 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'package:looper_player/core/utils/desktop_paths.dart';
 
 import '../utils/logger_helper.dart';
 import 'app_fonts.dart';
@@ -15,9 +15,8 @@ import 'app_fonts.dart';
 class ImportedFonts {
   static final families = ValueNotifier<List<String>>(const []);
 
-  static Future<Directory> _dir() async => Directory(
-    p.join((await getApplicationDocumentsDirectory()).path, 'fonts'),
-  );
+  static Future<Directory> _dir() async =>
+      Directory(p.join((await appFilesDirectory()).path, 'fonts'));
 
   static String familyOf(String fileName) {
     final base = p.basenameWithoutExtension(fileName);

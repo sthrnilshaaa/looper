@@ -25,6 +25,7 @@ import 'package:looper_player/features/settings/presentation/widgets/settings_wi
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/features/playback/data/auto_eq_service.dart';
 import 'package:looper_player/features/playback/data/device_audio_info.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 export 'equalizer_curve_painter.dart';
 
 part 'android_equalizer_screen.g.dart';

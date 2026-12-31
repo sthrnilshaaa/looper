@@ -7,11 +7,13 @@ import 'package:looper_player/features/settings/presentation/widgets/settings_wi
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 
 import 'connect_ui.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 
 Future<T?> _show<T>(BuildContext context, Widget sheet) =>
     showModalBottomSheet<T>(
       context: context,
       useRootNavigator: true,
+      routeSettings: const RouteSettings(name: SheetBackdrop.holdStill),
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => sheet,

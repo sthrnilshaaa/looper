@@ -408,6 +408,7 @@ class _HeadphoneCorrectionCardState
     showModalBottomSheet(
       context: context,
       useRootNavigator: true,
+      routeSettings: const RouteSettings(name: SheetBackdrop.holdStill),
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) => AppBottomSheetContainer(

@@ -3,5 +3,18 @@
   "defaultDays": 3,
   "starDays": 5,
   "kofiDays": 7,
-  "noThanksDays": 3
+  "noThanksDays": 3,
+  "payments": {
+    "upi": true,
+    "paypal": true,
+    "kofi": true
+  },
+  "goal": {
+    "enabled": false,
+    "title": "This month's goal",
+    "raised": 0,
+    "target": 10000,
+    "currency": "₹",
+    "updated": "2026-12-29"
+  }
 }

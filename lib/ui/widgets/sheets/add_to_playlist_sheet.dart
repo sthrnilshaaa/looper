@@ -14,6 +14,8 @@ import 'package:looper_player/ui/android/widgets/premium_section.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
+
 /// Picks a playlist for [songs] from a bottom sheet - each playlist with its
 /// cover and song count, plus a button to create a new one - and adds them.
 /// Returns the playlist's name, or null if the sheet was dismissed.
@@ -28,6 +30,7 @@ Future<String?> showAddToPlaylistSheet(
   final choice = await showModalBottomSheet<Object>(
     context: context,
     useRootNavigator: true,
+    routeSettings: const RouteSettings(name: SheetBackdrop.holdStill),
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (_) => _AddToPlaylistSheet(songs: songs),

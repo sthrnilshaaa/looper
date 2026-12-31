@@ -9,6 +9,7 @@ void showSongSortSheet(
   showModalBottomSheet(
     context: context,
     useRootNavigator: true,
+    routeSettings: const RouteSettings(name: SheetBackdrop.holdStill),
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black54,
     isScrollControlled: true,

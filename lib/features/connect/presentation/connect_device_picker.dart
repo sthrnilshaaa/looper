@@ -27,6 +27,7 @@ import 'connect_pill.dart';
 import 'connect_playing_meter.dart';
 import 'connect_sheets.dart';
 import 'connect_ui.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 import 'desktop_connect_state.dart';
 
 /// Rebuilds [builder] when a Connect session starts, ends or changes device.
@@ -139,6 +140,7 @@ Future<void> showConnectDevicePicker(BuildContext context) async {
   await showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
+    routeSettings: const RouteSettings(name: SheetBackdrop.holdStill),
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (context) => const ConnectDevicePicker(),

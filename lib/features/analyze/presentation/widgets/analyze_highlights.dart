@@ -40,7 +40,9 @@ class AnalyzeHighlights extends StatelessWidget {
           icon: LucideIcons.calendarDays,
           label: l10n.analyzeBusiestDay,
           value: DateFormat.MMMd(analyzeLocale(context)).format(busiest.date),
-          caption: l10n.playsCount(busiest.plays),
+          caption:
+              '${l10n.playsCount(busiest.plays)} · '
+              '${snapshot.period == AnalyzePeriod.week ? l10n.last7Days : l10n.last30Days}',
         ),
       if (topGenre != null)
         _Highlight(

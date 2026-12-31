@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The chat stays on the device: the app says so. Everything else is backed up as before. -->
+<full-backup-content>
+    <exclude domain="root" path="app_flutter/local_prefs/connect_chat_v1.json" />
+</full-backup-content>

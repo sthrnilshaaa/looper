@@ -75,6 +75,7 @@ import 'package:looper_player/core/services/screen_awake.dart';
 
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/features/connect/presentation/connect_device_picker.dart';
+import 'package:looper_player/ui/widgets/sheets/sheet_backdrop.dart';
 export 'position_reporter.dart';
 export 'player_backgrounds.dart';
 
@@ -255,6 +256,7 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
+      routeSettings: const RouteSettings(name: SheetBackdrop.holdStill),
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => const QueueBottomSheet(),
@@ -511,97 +513,86 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                 ],
               ),
             ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const ConnectDevicePickerButton(iconOnly: true),
-                Consumer(
-                  builder: (context, ref, child) {
-                    final isSleepActive = ref.watch(
-                      playbackProvider.select((s) => s.isSleepTimerActive),
-                    );
-                    final durationRemaining = ref.watch(
-                      playbackProvider.select(
-                        (s) => s.sleepTimerDurationRemaining,
-                      ),
-                    );
-                    final durationInitial = ref.watch(
-                      playbackProvider.select(
-                        (s) => s.sleepTimerDurationInitial,
-                      ),
-                    );
-                    final songsRemaining = ref.watch(
-                      playbackProvider.select(
-                        (s) => s.sleepTimerSongsRemaining,
-                      ),
-                    );
-                    final songsInitial = ref.watch(
-                      playbackProvider.select((s) => s.sleepTimerSongsInitial),
-                    );
+            Consumer(
+              builder: (context, ref, child) {
+                final isSleepActive = ref.watch(
+                  playbackProvider.select((s) => s.isSleepTimerActive),
+                );
+                final durationRemaining = ref.watch(
+                  playbackProvider.select((s) => s.sleepTimerDurationRemaining),
+                );
+                final durationInitial = ref.watch(
+                  playbackProvider.select((s) => s.sleepTimerDurationInitial),
+                );
+                final songsRemaining = ref.watch(
+                  playbackProvider.select((s) => s.sleepTimerSongsRemaining),
+                );
+                final songsInitial = ref.watch(
+                  playbackProvider.select((s) => s.sleepTimerSongsInitial),
+                );
 
-                    Widget iconChild;
-                    if (isSleepActive) {
-                      double progress = 1.0;
-                      String label = '';
-                      if (durationRemaining != null) {
-                        if (durationInitial != null &&
-                            durationInitial.inMilliseconds > 0) {
-                          progress =
-                              (durationRemaining.inMilliseconds /
-                                      durationInitial.inMilliseconds)
-                                  .clamp(0.0, 1.0);
-                        }
-                        final minutes = durationRemaining.inMinutes;
-                        if (minutes >= 1) {
-                          label = '${minutes}m';
-                        } else {
-                          final seconds = durationRemaining.inSeconds;
-                          label = '${seconds}s';
-                        }
-                      } else if (songsRemaining != null) {
-                        if (songsInitial != null && songsInitial > 0) {
-                          progress = (songsRemaining / songsInitial).clamp(
-                            0.0,
-                            1.0,
-                          );
-                        }
-                        label = '$songsRemaining';
-                      }
-
-                      iconChild = SleepTimerClock(
-                        progress: progress,
-                        label: label,
-                        color: Theme.of(context).colorScheme.primary,
-                      );
+                Widget iconChild;
+                if (isSleepActive) {
+                  double progress = 1.0;
+                  String label = '';
+                  if (durationRemaining != null) {
+                    if (durationInitial != null &&
+                        durationInitial.inMilliseconds > 0) {
+                      progress =
+                          (durationRemaining.inMilliseconds /
+                                  durationInitial.inMilliseconds)
+                              .clamp(0.0, 1.0);
+                    }
+                    final minutes = durationRemaining.inMinutes;
+                    if (minutes >= 1) {
+                      label = '${minutes}m';
                     } else {
-                      iconChild = SvgPicture.asset(
-                        AppIcons.more,
-                        colorFilter: const ColorFilter.mode(
-                          Colors.white,
-                          BlendMode.srcIn,
-                        ),
-                        width: AppIcons.morebuttonsize.s,
-                        height: AppIcons.morebuttonsize.s,
+                      final seconds = durationRemaining.inSeconds;
+                      label = '${seconds}s';
+                    }
+                  } else if (songsRemaining != null) {
+                    if (songsInitial != null && songsInitial > 0) {
+                      progress = (songsRemaining / songsInitial).clamp(
+                        0.0,
+                        1.0,
                       );
                     }
+                    label = '$songsRemaining';
+                  }
 
-                    return PremiumSection(
-                      height: 48,
-                      width: 48,
-                      useBlur: true,
-                      useExpanded: false,
-                      showShadow: false,
-                      forceNoBlur: true,
-                      backgroundColor: Colors.transparent,
-                      showBorder: false,
-                      onTap: () => _showMoreOptionsBottomSheet(context, ref),
-                      borderRadius: BorderRadius.circular(AppRadius.x5l),
+                  iconChild = SleepTimerClock(
+                    progress: progress,
+                    label: label,
+                    color: Theme.of(context).colorScheme.primary,
+                  );
+                } else {
+                  iconChild = SvgPicture.asset(
+                    AppIcons.more,
+                    colorFilter: const ColorFilter.mode(
+                      Colors.white,
+                      BlendMode.srcIn,
+                    ),
+                    width: AppIcons.morebuttonsize.s,
+                    height: AppIcons.morebuttonsize.s,
+                  );
+                }
 
-                      child: iconChild,
-                    );
-                  },
-                ),
-              ],
+                return PremiumSection(
+                  height: 48,
+                  width: 48,
+                  useBlur: true,
+                  useExpanded: false,
+                  showShadow: false,
+                  forceNoBlur: true,
+                  backgroundColor: Colors.transparent,
+                  showBorder: false,
+                  onTap: () => _showMoreOptionsBottomSheet(context, ref),
+                  borderRadius: BorderRadius.circular(AppRadius.x5l),
+
+                  // Looper Connect is in this menu, so its news dot is here.
+                  child: ConnectNewsDot(child: iconChild),
+                );
+              },
             ),
           ],
         ),
@@ -1219,6 +1210,9 @@ class _AndroidExpandedPlayerState extends ConsumerState<AndroidExpandedPlayer>
                                   showModalBottomSheet(
                                     context: context,
                                     useRootNavigator: true,
+                                    routeSettings: const RouteSettings(
+                                      name: SheetBackdrop.holdStill,
+                                    ),
                                     isScrollControlled: true,
                                     backgroundColor: Colors.transparent,
                                     builder: (context) =>

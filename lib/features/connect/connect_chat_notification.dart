@@ -24,9 +24,19 @@ abstract final class ConnectChatNotification {
   static final enabled = ValueNotifier(true);
   static final sound = ValueNotifier(true);
 
+  /// Chat with devices that are online but not Live, on every platform.
+  static const _onlineKey = 'connect_chat_online_v1';
+  static final online = ValueNotifier(true);
+
+  static Future<void> setOnline(bool value) async {
+    online.value = value;
+    await LocalJsonStore.write(_onlineKey, value);
+  }
+
   static Future<void> load() async {
     enabled.value = await LocalJsonStore.read(_key) != false;
     sound.value = await LocalJsonStore.read(_soundKey) != false;
+    online.value = await LocalJsonStore.read(_onlineKey) != false;
   }
 
   static Future<void> setSound(bool value) async {
@@ -38,7 +48,7 @@ abstract final class ConnectChatNotification {
   }
 
   static Future<void> playSound() async {
-    if (!Platform.isAndroid && !Platform.isLinux) return;
+    if (!Platform.isAndroid && !Platform.isLinux && !Platform.isMacOS) return;
     await load();
     await _playSound();
   }
@@ -51,7 +61,7 @@ abstract final class ConnectChatNotification {
       return;
     }
     _soundAt = now;
-    if (Platform.isLinux) {
+    if (Platform.isLinux || Platform.isMacOS) {
       await SystemSound.play(SystemSoundType.alert);
     } else if (Platform.isAndroid) {
       await _call('playChatSound');
@@ -65,8 +75,8 @@ abstract final class ConnectChatNotification {
   }
 
   static Future<void> show(ConnectChatMessage message) async {
-    if (!Platform.isAndroid && !Platform.isLinux) return;
-    if (Platform.isLinux) {
+    if (!Platform.isAndroid && !Platform.isLinux && !Platform.isMacOS) return;
+    if (Platform.isLinux || Platform.isMacOS) {
       try {
         if (await windowManager.isFocused()) return;
       } catch (error, stack) {

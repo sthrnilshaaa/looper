@@ -116,9 +116,9 @@ class AnalyzeHeroCard extends ConsumerWidget {
                         ),
                         child: Text(
                           stat.listenedMs >= 60000
-                              ? '${context.l10n.playsCount(stat.playCount)} · '
+                              ? '${formatListens(context, stat.score)} · '
                                     '${formatListeningTime(context, stat.listenedMs)}'
-                              : context.l10n.playsCount(stat.playCount),
+                              : formatListens(context, stat.score),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppFonts.jostStyle(

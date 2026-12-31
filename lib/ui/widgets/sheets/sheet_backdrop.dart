@@ -19,6 +19,11 @@ class SheetBackdrop extends StatefulWidget {
 
   final Widget child;
 
+  /// Route name of a sheet that keeps the page behind it frozen while open,
+  /// not just while moving. Redrawing that page on every scroll frame held the
+  /// chat at 64 fps over the player on a 120 Hz phone.
+  static const holdStill = 'sheet_hold_still';
+
   /// Register on the root navigator.
   static final NavigatorObserver observer = _SheetObserver();
 
@@ -198,6 +203,8 @@ class _SheetBackdropState extends State<SheetBackdrop> {
     // the zoom abruptly on open and close.
     curve: AppCurves.inOutCubic,
     pageKey: _pageKey,
+    holdAtRest: () =>
+        _sheets.keys.any((r) => r.settings.name == SheetBackdrop.holdStill),
     child: widget.child,
   );
 }
@@ -218,6 +225,7 @@ class RecedingPage extends StatefulWidget {
     this.backdropColor = Colors.black,
     this.alignment,
     this.forceFreeze = false,
+    this.holdAtRest,
   });
 
   final ValueListenable<double> depth;
@@ -227,6 +235,9 @@ class RecedingPage extends StatefulWidget {
   final Color? backdropColor;
   final AlignmentGeometry? alignment;
   final bool forceFreeze;
+
+  /// Asked at [depth] 1: whether the picture stays instead of the live page.
+  final ValueGetter<bool>? holdAtRest;
 
   @override
   State<RecedingPage> createState() => _RecedingPageState();
@@ -267,7 +278,10 @@ class _RecedingPageState extends State<RecedingPage> {
                       ),
                     ),
               child: FrozenSnapshot(
-                frozen: widget.forceFreeze || (raw > 0 && raw < 1),
+                frozen:
+                    widget.forceFreeze ||
+                    raw > 0 &&
+                        (raw < 1 || (widget.holdAtRest?.call() ?? false)),
                 boundaryKey: _pageKey,
                 child: page!,
               ),

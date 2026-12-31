@@ -41,10 +41,6 @@ class AppLinks {
   // Support & Donation
   static const String koFi = 'https://ko-fi.com/L2L124TL7L';
 
-  /// UPI payment link (`upi://pay?pa=<vpa>&pn=Looper`). Empty hides the
-  /// "Support Via UPI" row in setup.
-  static const String upi = '';
-
   // Maintainers & Developer Profiles
   static const String nileshGithub = 'https://github.com/SthrNilshaaa';
   static const String nileshTelegram = 'https://t.me/neelshy';

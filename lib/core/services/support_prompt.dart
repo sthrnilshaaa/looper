@@ -75,6 +75,55 @@ String? _nonEmptyString(Map<String, dynamic> json, String key) {
   return trimmed.isEmpty ? null : trimmed;
 }
 
+/// Progress of the donation goal, from `goal` in `media/support.json`:
+/// `{"title": "This month's goal", "raised": 3200, "target": 10000,
+/// "currency": "₹", "updated": "2026-12-29"}`. Ko-fi has no way to read a goal
+/// from an app, so the numbers are kept there by hand.
+class SupportGoal {
+  const SupportGoal({
+    required this.title,
+    required this.raised,
+    required this.target,
+    this.currency = '',
+    this.updated,
+  });
+
+  final String title;
+  final num raised;
+  final num target;
+  final String currency;
+
+  /// When the numbers were last changed (UTC day).
+  final DateTime? updated;
+
+  double get progress => (raised / target).clamp(0, 1).toDouble();
+
+  /// Null, so nothing is shown, when it is switched off or incomplete.
+  static SupportGoal? fromJson(Object? json) {
+    if (json is! Map<String, dynamic> || json['enabled'] == false) return null;
+    final title = _nonEmptyString(json, 'title');
+    final raised = json['raised'];
+    final target = json['target'];
+    if (title == null ||
+        raised is! num ||
+        target is! num ||
+        !raised.isFinite ||
+        !target.isFinite ||
+        raised < 0 ||
+        target <= 0) {
+      return null;
+    }
+    final updated = DateTime.tryParse(_nonEmptyString(json, 'updated') ?? '');
+    return SupportGoal(
+      title: title,
+      raised: raised,
+      target: target,
+      currency: _nonEmptyString(json, 'currency') ?? '',
+      updated: updated == null ? null : _utcDay(updated),
+    );
+  }
+}
+
 /// Remote schedule & enablement for the Support Us (Ko-fi) sheet.
 class SupportSchedule {
   final bool shouldShow;
@@ -111,6 +160,22 @@ class SupportPrompt {
   static const int kofiDays = 7;
   static const String _storeKey = 'support_sheet';
 
+  /// `media/support.json`, for the goal and the ways to pay. Without
+  /// [allowInternet] it is the one fetched last; null when there is none.
+  static Future<Map<String, dynamic>?> config({
+    required bool allowInternet,
+    String? flavor,
+    http.Client? client,
+  }) async => _loadDailyRemoteMap(
+    storeKey: _storeKey,
+    data: await _readStore(_storeKey),
+    url: AppLinks.remoteSupportConfig,
+    today: _utcDay(),
+    allowInternet: allowInternet,
+    flavor: flavor,
+    client: client,
+  );
+
   /// Evaluates whether the Support Us sheet should open automatically now.
   static Future<SupportSchedule> checkDue({
     required bool allowInternet,
@@ -136,14 +201,18 @@ class SupportPrompt {
       return SupportSchedule.skip;
     }
 
-    final effDefault =
-        remote == null ? defaultDays : (_positiveInt(remote, 'defaultDays') ?? defaultDays);
-    final effStar =
-        remote == null ? starDays : (_positiveInt(remote, 'starDays') ?? starDays);
-    final effKofi =
-        remote == null ? kofiDays : (_positiveInt(remote, 'kofiDays') ?? kofiDays);
-    final effNoThanks =
-        remote == null ? effDefault : (_positiveInt(remote, 'noThanksDays') ?? effDefault);
+    final effDefault = remote == null
+        ? defaultDays
+        : (_positiveInt(remote, 'defaultDays') ?? defaultDays);
+    final effStar = remote == null
+        ? starDays
+        : (_positiveInt(remote, 'starDays') ?? starDays);
+    final effKofi = remote == null
+        ? kofiDays
+        : (_positiveInt(remote, 'kofiDays') ?? kofiDays);
+    final effNoThanks = remote == null
+        ? effDefault
+        : (_positiveInt(remote, 'noThanksDays') ?? effDefault);
 
     final last = DateTime.tryParse(data['lastShown'] as String? ?? '');
     final wait = data['intervalDays'] as int? ?? effDefault;
@@ -184,6 +253,87 @@ class SupportPrompt {
     data['dismissed'] = true;
     await LocalJsonStore.write(_storeKey, data);
   }
+}
+
+/// Decides when "Enjoying Looper?" and Looper's age open by themselves, and
+/// keeps all these sheets to one a day.
+class SupportMoments {
+  SupportMoments._();
+
+  /// The first commit of Looper.
+  static final DateTime birthday = DateTime.utc(2026, 5, 2);
+
+  static const int enjoyAfterDays = 7;
+  static const int _enjoyTimes = 3;
+  static const int _ageWindowDays = 14;
+  static const String _storeKey = 'support_moments_v1';
+
+  /// Months whose sheet may show on [today]: 3, 6, 9, 12, then every 6. Null
+  /// when the last one is more than [_ageWindowDays] ago.
+  static int? milestone(DateTime today) {
+    final day = _utcDay(today);
+    var months = (day.year - birthday.year) * 12 + day.month - birthday.month;
+    if (day.day < birthday.day) months--;
+    if (months < 3) return null;
+    final step = months < 12 ? 3 : 6;
+    final reached = months - months % step;
+    final since = day.difference(
+      DateTime.utc(birthday.year, birthday.month + reached, birthday.day),
+    );
+    return since.inDays <= _ageWindowDays ? reached : null;
+  }
+
+  /// Any of the sheets opened: no other one opens by itself today.
+  static Future<void> noteSheet({DateTime? now}) =>
+      _write({'lastSheet': _utcDay(now).toIso8601String()});
+
+  static Future<bool> hadSheetToday({DateTime? now}) async =>
+      (await _readStore(_storeKey))['lastSheet'] ==
+      _utcDay(now).toIso8601String();
+
+  /// The months of the age sheet that is due, or null.
+  static Future<int?> dueAge({DateTime? installed, DateTime? now}) async {
+    final reached = milestone(now ?? DateTime.now());
+    if (reached == null || _usedFor(installed, now) < 3) return null;
+    final shown = (await _readStore(_storeKey))['ageShown'];
+    return shown is int && shown >= reached ? null : reached;
+  }
+
+  static Future<void> markAge(int months) => _write({'ageShown': months});
+
+  static Future<bool> isEnjoyDue({DateTime? installed, DateTime? now}) async {
+    if (_usedFor(installed, now) < enjoyAfterDays) return false;
+    final data = await _readStore(_storeKey);
+    if (data['enjoyDone'] == true) return false;
+    final next = DateTime.tryParse(data['enjoyNext'] as String? ?? '');
+    return next == null || !_utcDay(now).isBefore(next);
+  }
+
+  /// Opened: asked again in a week unless [markEnjoyDone] follows, but only
+  /// [_enjoyTimes] times in all.
+  static Future<void> markEnjoyAsked({DateTime? now}) async {
+    final asked = (await _readStore(_storeKey))['enjoyAsked'];
+    final times = (asked is int ? asked : 0) + 1;
+    await _write({
+      'enjoyAsked': times,
+      'enjoyNext': _utcDay(
+        now,
+      ).add(const Duration(days: enjoyAfterDays)).toIso8601String(),
+      if (times >= _enjoyTimes) 'enjoyDone': true,
+    });
+  }
+
+  static Future<void> markEnjoyDone() => _write({'enjoyDone': true});
+
+  static int _usedFor(DateTime? installed, DateTime? now) => installed == null
+      ? 0
+      : _utcDay(now).difference(_utcDay(installed)).inDays;
+
+  static Future<void> _write(Map<String, Object> values) async =>
+      LocalJsonStore.write(_storeKey, {
+        ...await _readStore(_storeKey),
+        ...values,
+      });
 }
 
 /// Remote alert / announcement from `media/messages.json`, shown in the same

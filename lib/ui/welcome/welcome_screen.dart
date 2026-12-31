@@ -1,6 +1,7 @@
 import 'package:looper_player/core/theme/app_tokens.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
+import 'package:looper_player/core/services/support_payments.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -143,6 +144,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
   @override
   void initState() {
     super.initState();
+    unawaited(_loadWays());
     WidgetsBinding.instance.addObserver(this);
     _checkPermissionStatus();
   }
@@ -265,8 +267,8 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
         }
       } catch (_) {}
       scanRoots.add(defaultPath);
-    } else if (Platform.isWindows) {
-      scanRoots.add(windowsMusicFolder(Platform.environment));
+    } else if (Platform.isWindows || Platform.isMacOS) {
+      scanRoots.add(await desktopMusicFolder());
     } else if (Platform.isAndroid && await StorageAccess.hasAllFilesAccess()) {
       // github flavor with All Files Access: walk the whole internal storage
       // root and every SD card; the real per-song folders are recorded after.
@@ -425,6 +427,16 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
     );
   }
 
+  /// What can be used to pay here. The config isn't read during setup.
+  var _ways = SupportPayments.ways(country: null);
+
+  Future<void> _loadWays() async {
+    final country = await SupportPayments.country();
+    if (mounted) {
+      setState(() => _ways = SupportPayments.ways(country: country));
+    }
+  }
+
   Widget _community(AppLocalizations l10n) {
     Widget link(String title, String desc, Widget icon, String url) => SetupRow(
       title: title,
@@ -450,7 +462,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
             const Icon(LucideIcons.send, color: Colors.white, size: 20),
             AppLinks.socialTelegram,
           ),
-          if (AppLinks.upi.isNotEmpty)
+          if (_ways.contains(SupportWay.upi))
             link(
               l10n.setupUpi,
               l10n.setupUpiDesc,
@@ -469,14 +481,15 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                   ),
                 ),
               ),
-              AppLinks.upi,
+              SupportPayments.upiLink,
             ),
-          link(
-            l10n.setupKofi,
-            l10n.setupKofiDesc,
-            const Icon(LucideIcons.cupSoda, color: Colors.white, size: 20),
-            AppLinks.koFi,
-          ),
+          if (_ways.contains(SupportWay.kofi))
+            link(
+              l10n.setupKofi,
+              l10n.setupKofiDesc,
+              const Icon(LucideIcons.cupSoda, color: Colors.white, size: 20),
+              AppLinks.koFi,
+            ),
         ],
       ),
       bottom: SetupBottomBar(

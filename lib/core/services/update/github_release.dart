@@ -95,6 +95,10 @@ class GithubRelease {
       apks.any((a) => _labelled(a, 'online') || _labelled(a, 'offline')) &&
       !apks.any((a) => _labelled(a, apkEdition));
 
+  /// Whether the release has a macOS disk image to download.
+  bool get hasMacDownload =>
+      assets.any((a) => a.name.toLowerCase().endsWith('.dmg'));
+
   ApkAsset? apkFor(List<String> abis) {
     const labelled = _labelled;
     final mine = apks.where((a) => labelled(a, apkEdition)).toList();
