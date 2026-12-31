@@ -28,7 +28,7 @@ dependencies:
   riverpod_annotation: ^4.0.2
 
   # Audio Playback
-  mpv_audio_kit: ^0.8.1
+  mpv_audio_kit: ^0.8.4
 
   # Animated (motion) artwork
   video_player: ^2.9.2

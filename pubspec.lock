@@ -990,10 +990,10 @@ packages:
     dependency: "direct main"
     description:
       name: mpv_audio_kit
-      sha256: "80fe3fcd2ec5e67f4c4b9133f3ae17fa76ddc11ec7972706e0d6f761cda4263e"
+      sha256: "80d5c87ceb3a556725bbb834fbbd7a4938ee3d4f94e4896e8920dd6cc2082f3e"
       url: "https://pub.dev"
     source: hosted
-    version: "0.8.1"
+    version: "0.8.4"
   msix:
     dependency: transitive
     description:
