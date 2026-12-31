@@ -2,20 +2,21 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:looper_player/core/providers/providers.dart';
-import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/utils/l10n.dart';
 import 'package:looper_player/core/utils/logger_helper.dart';
 
 import '../connect_runtime.dart';
+import 'connect_request_sheet.dart';
 import 'connect_ui.dart';
 
-/// The snackbar with a "Play here" button: this phone was paused from its
-/// notification while the others play on, or the device it follows is gone.
-/// The same button is on the Looper Connect notification.
+/// Asks "Play here?" in a sheet: this phone was paused from its notification
+/// while the others play on, or the device it follows is gone. It stays until
+/// the user picks, or there is nothing left to ask. The same button is on the
+/// Looper Connect notification.
 abstract final class ConnectPlayHere {
   static AppLifecycleListener? _lifecycle;
   static bool _toldPaused = false;
-  static ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _bar;
+  static bool _open = false;
 
   static void start() {
     if (_lifecycle != null) return;
@@ -28,10 +29,7 @@ abstract final class ConnectPlayHere {
   static void _update() {
     final runtime = ConnectRuntime.instance;
     if (!runtime.pausedHere) {
-      if (_toldPaused) {
-        _toldPaused = false;
-        _bar?.close();
-      }
+      _toldPaused = false; // An open sheet closes itself.
       return;
     }
     final lifecycle = WidgetsBinding.instance.lifecycleState;
@@ -39,57 +37,71 @@ abstract final class ConnectPlayHere {
         (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
       return;
     }
-    final names = [
+    final playing = [
       for (final target in runtime.availableTargets)
         if (target.device.deviceId == runtime.activeDevice?.deviceId ||
             runtime.zoneMembers.contains(target.device.deviceId))
-          connectPeerTitle(target.device.deviceId, target.device.deviceName),
+          target.device,
     ];
-    if (names.isEmpty) return;
-    _toldPaused = _show(
-      currentL10n().connectStatusPausedHere(names.join(', ')),
+    if (playing.isEmpty) return;
+    _toldPaused = _ask(
+      deviceId: playing.first.deviceId,
+      title: [
+        for (final d in playing) connectPeerTitle(d.deviceId, d.deviceName),
+      ].join(', '),
+      message: (names) => currentL10n().connectStatusPausedHere(names),
+      stillOpen: () => runtime.pausedHere,
     );
   }
 
   /// The followed device did not react to a tap, or is offline.
   static void showNoAnswer() {
-    final device = ConnectRuntime.instance.activeDevice;
+    final runtime = ConnectRuntime.instance;
+    final device = runtime.activeDevice;
     if (device == null) return;
-    _show(
-      currentL10n().connectNoAnswer(
-        connectPeerTitle(device.deviceId, device.deviceName),
-      ),
+    _ask(
+      deviceId: device.deviceId,
+      title: connectPeerTitle(device.deviceId, device.deviceName),
+      message: (name) => currentL10n().connectNoAnswer(name),
+      stillOpen: () => runtime.activeDevice?.deviceId == device.deviceId,
     );
   }
 
-  static bool _show(String message) {
-    final messenger = scaffoldMessengerKey.currentState;
-    if (messenger == null) return false;
-    messenger.clearSnackBars();
-    final bar = _bar = messenger.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(seconds: 8),
-        // A snackbar with a button would else stay until it is tapped.
-        persist: false,
-        action: SnackBarAction(
-          label: currentL10n().connectPlayHere,
-          onPressed: () {
-            AppHaptics.medium();
-            unawaited(
-              Future<void>.value(
-                ConnectRuntime.instance.onPlayHere?.call(),
-              ).catchError((Object error, StackTrace stack) {
-                LoggerHelper.write('"Play here" failed', error, stack);
-              }),
-            );
-          },
-        ),
-      ),
-    );
-    bar.closed.whenComplete(() {
-      if (identical(_bar, bar)) _bar = null;
-    });
+  static bool _ask({
+    required String deviceId,
+    required String title,
+    required String Function(String name) message,
+    required bool Function() stillOpen,
+  }) {
+    if (_open || rootNavigatorKey.currentState == null) return false;
+    _open = true;
+    // May be called while a frame is being built.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) async {
+        try {
+          final context = rootNavigatorKey.currentContext;
+          if (context == null || !context.mounted || !stillOpen()) return;
+          final play = await showModalBottomSheet<bool>(
+            context: context,
+            useRootNavigator: true,
+            isScrollControlled: true,
+            backgroundColor: Colors.transparent,
+            builder: (context) => ConnectPromptSheet(
+              deviceId: deviceId,
+              title: title,
+              subtitle: message(title),
+              accept: context.l10n.connectPlayHere,
+              stillOpen: stillOpen,
+            ),
+          );
+          if (play == true) await ConnectRuntime.instance.onPlayHere?.call();
+        } catch (error, stack) {
+          LoggerHelper.write('"Play here" failed', error, stack);
+        } finally {
+          _open = false;
+        }
+      })
+      ..ensureVisualUpdate();
     return true;
   }
 }
