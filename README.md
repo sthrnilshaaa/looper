@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="media/screenshots/looper-music-banner.png" width="100%" alt="Looper" />
+  <img src="media/screenshots/looper-player-banner.png" width="100%" alt="Looper" />
 </p>
 
 <h1 align="center">Looper Player</h1>
