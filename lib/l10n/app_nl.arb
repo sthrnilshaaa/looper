@@ -424,6 +424,8 @@
   "updateLibraryIndexing": "Bibliotheekindex bijwerken",
   "useAbsoluteBlackBg": "Gebruik absoluut zwart voor achtergronden",
   "useStaticTextTimestamps": "Gebruik statische tekst in plaats van rollende animaties voor de voortgangsduur",
+  "coverBend": "Zachte bocht tussen nummers",
+  "coverBendDesc": "Hoezen over de volle breedte wisselen met een zachte rand die meebuigt als je veegt. Uit: gewoon schuiven",
   "fluidPlayer": "Vloeiende speler",
   "fluidPlayerDesc": "Sleep de minispeler omhoog om hem in de volledige speler te laten overgaan",
   "hapticFeedback": "Haptische feedback",

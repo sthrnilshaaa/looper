@@ -424,6 +424,8 @@
   "updateLibraryIndexing": "ライブラリファイルのインデックスを更新",
   "useAbsoluteBlackBg": "背景に絶対的な黒を使用する",
   "useStaticTextTimestamps": "進行時間にはローリングアニメーションの代わりに静的テキストを使用します",
+  "coverBend": "曲間のやわらかなカーブ",
+  "coverBendDesc": "全幅のジャケットが、スワイプに合わせて曲がるやわらかな境界で切り替わります。オフにすると通常のスライドになります",
   "fluidPlayer": "フルイドプレーヤー",
   "fluidPlayerDesc": "ミニプレーヤーを上にドラッグしてフルプレーヤーに切り替えます",
   "hapticFeedback": "触覚フィードバック",

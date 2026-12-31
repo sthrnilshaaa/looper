@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:looper_player/core/motion/app_routes.dart';
+import 'package:looper_player/ui/android/player/expanded/cover_bend.dart';
 import 'package:looper_player/ui/android/shell/music_bar/fluid_player_motion.dart';
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
 import 'package:looper_player/core/theme/app_fonts.dart';
@@ -522,6 +523,28 @@ class PlayerSlideUpTile extends StatelessWidget {
         ),
         value: on,
         onChanged: setPlayerSlideUp,
+      ),
+    );
+  }
+}
+
+class CoverBendTile extends StatelessWidget {
+  const CoverBendTile({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return ValueListenableBuilder<bool>(
+      valueListenable: coverBend,
+      builder: (context, on, _) => SettingsSwitchTile(
+        secondary: const Icon(LucideIcons.wind),
+        title: Text(l10n.coverBend, style: _tileTitleStyle()),
+        subtitle: settingsDesc(
+          context,
+          Text(l10n.coverBendDesc, style: _tileSubtitleStyle()),
+        ),
+        value: on,
+        onChanged: setCoverBend,
       ),
     );
   }

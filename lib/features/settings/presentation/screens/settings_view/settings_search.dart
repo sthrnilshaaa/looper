@@ -532,6 +532,13 @@ extension _SettingsSearch on _SettingsViewState {
         category: '${l10n.catPlayerInterface} · ${l10n.sectionHomeRows}',
         widget: const ReorderDashboardSectionsTile(),
       ),
+      if (settings.showCoverBend(null, immersiveArt: true))
+        SettingsSearchItem(
+          title: l10n.coverBend,
+          subtitle: l10n.coverBendDesc,
+          category: '${l10n.nowPlaying} · ${l10n.sectionPlayer}',
+          widget: const CoverBendTile(),
+        ),
       SettingsSearchItem(
         title: l10n.playerSlideUp,
         subtitle: l10n.playerSlideUpDesc,

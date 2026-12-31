@@ -19,6 +19,9 @@ class _StudioLayout extends ConsumerStatefulWidget {
   final Widget Function(Widget art) decorateArt;
   final Widget artImage;
   final CoverSwipe? coverSwipe;
+
+  /// Portrait: drives the bending song change of the full-width art.
+  final CoverBendController? bend;
   final VoidCallback onShowLyrics;
   final VoidCallback onShowOptions;
   final VoidCallback onShowSongInfo;
@@ -43,6 +46,7 @@ class _StudioLayout extends ConsumerStatefulWidget {
     required this.decorateArt,
     required this.artImage,
     this.coverSwipe,
+    this.bend,
     required this.onShowLyrics,
     required this.onShowOptions,
     required this.onShowSongInfo,
@@ -85,6 +89,9 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout>
   void initState() {
     super.initState();
     _expandProgress.addListener(_closeMenuWhenCollapsed);
+    coverBend.addListener(_rebuild);
+    CoverBend.ready.addListener(_rebuild);
+    unawaited(CoverBend.load());
     _menuCtrl.addStatusListener(_onMenuStatus);
     _menuJelly = AnimationController(vsync: this, duration: kMenuJellyDuration);
   }
@@ -92,6 +99,8 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout>
   @override
   void dispose() {
     _expandProgress.removeListener(_closeMenuWhenCollapsed);
+    coverBend.removeListener(_rebuild);
+    CoverBend.ready.removeListener(_rebuild);
     _menuCtrl.removeStatusListener(_onMenuStatus);
     _menuSettled.dispose();
     _menuCurve.dispose();
@@ -101,6 +110,8 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout>
     if (_navHidden) SystemNavigationBar.setHidden(false);
     super.dispose();
   }
+
+  void _rebuild() => setState(() {});
 
   void _onMenuStatus(AnimationStatus status) {
     final settled = status == AnimationStatus.completed;
@@ -949,16 +960,37 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout>
             ? math.min(344 * sx, rowTop - 53 * s - artTop)
             : 346.735 * s * studioScaleFit;
         final double artH = v ? artW : 351 * s * studioScaleFit;
+        final bend = widget.bend;
+        final bool bends =
+            bend != null &&
+            immersive &&
+            coverBend.value &&
+            CoverBend.ready.value != null &&
+            !Motion.reducedOf(context);
+        // Vista (Figma 667): a 485 square attached to the top, fading out
+        // from 242 to 436.5. Studio ends the art 398 down the frame. Whole
+        // device pixels: on a fractional edge the ShaderMask leaves the last
+        // pixel row unfaded, a 1 px line.
+        final double heroH = _snap(context, v ? 436.5 * s : rowTop - 54 * s);
+        ImmersiveHeroArt heroArt(Song song, {bool still = false}) =>
+            ImmersiveHeroArt(
+              song: song,
+              still: still,
+              fadeHeight: (v ? 194.5 : 149) * s,
+              // Vista: 4 px smaller each side while paused.
+              zoom: v
+                  ? 485 / 402 * (paused ? 477 / 485 : 1)
+                  : (paused ? 1 : 1.03),
+              whole: v,
+              zoomAlignment: v ? Alignment.topCenter : Alignment.center,
+              swipe: still || bends ? null : widget.coverSwipe,
+            );
         final Widget art = immersive
             ? Positioned(
                 left: 0,
                 right: 0,
                 top: 0,
-                // Vista (Figma 667): a 485 square attached to the top,
-                // fading out from 242 to 436.5. Studio ends the art 398 down
-                // the frame. Whole device pixels: on a fractional edge the
-                // ShaderMask leaves the last pixel row unfaded, a 1 px line.
-                height: _snap(context, v ? 436.5 * s : rowTop - 54 * s),
+                height: heroH,
                 child: widget.decorateArt(
                   ArtworkVisualizer(
                     artPath: song.artPath,
@@ -967,17 +999,7 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout>
                     playerStyle: v
                         ? (widget.immersiveStyle ? 'immersive' : 'vista')
                         : 'studio',
-                    child: ImmersiveHeroArt(
-                      song: song,
-                      fadeHeight: (v ? 194.5 : 149) * s,
-                      // Vista: 4 px smaller each side while paused.
-                      zoom: v
-                          ? 485 / 402 * (paused ? 477 / 485 : 1)
-                          : (paused ? 1 : 1.03),
-                      whole: v,
-                      zoomAlignment: v ? Alignment.topCenter : Alignment.center,
-                      swipe: widget.coverSwipe,
-                    ),
+                    child: heroArt(song),
                   ),
                 ),
               )
@@ -1000,8 +1022,43 @@ class _StudioLayoutState extends ConsumerState<_StudioLayout>
         final stack = Stack(
           fit: StackFit.expand,
           children: [
-            background,
-            shown(!sub, Stack(fit: StackFit.expand, children: [art])),
+            if (!bends) ...[
+              background,
+              shown(!sub, Stack(fit: StackFit.expand, children: [art])),
+            ] else
+              CoverBend(
+                controller: bend,
+                song: song,
+                prev: widget.coverSwipe?.prev,
+                next: widget.coverSwipe?.next,
+                expand: _expandProgress,
+                enabled: !sub,
+                scene: (song, active) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // The art's blur takes a moment to bake, so it is made
+                    // ahead; the plain backgrounds only when they show.
+                    if (v && !customBackground)
+                      _VistaBackground(song: song)
+                    else if (active)
+                      _StudioBackground(song: song),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      height: heroH,
+                      child: heroArt(song, still: true),
+                    ),
+                  ],
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    background,
+                    shown(!sub, Stack(fit: StackFit.expand, children: [art])),
+                  ],
+                ),
+              ),
             Positioned(
               left: x(27),
               right: x(28),

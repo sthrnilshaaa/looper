@@ -424,6 +424,8 @@
   "updateLibraryIndexing": "Kütüphane dosyaları dizinini güncelle",
   "useAbsoluteBlackBg": "Arka planlar için mutlak siyah kullanın",
   "useStaticTextTimestamps": "İlerleme süresi için yuvarlanan animasyon yerine statik metin kullanın",
+  "coverBend": "Şarkılar arasında yumuşak kıvrım",
+  "coverBendDesc": "Tam genişlikteki kapaklar, kaydırdıkça bükülen yumuşak bir kenarla değişir. Kapalıyken düz kaydırma kullanılır",
   "fluidPlayer": "Akıcı Oynatıcı",
   "fluidPlayerDesc": "Mini oynatıcıyı tam oynatıcıya dönüştürmek için yukarı sürükleyin",
   "hapticFeedback": "Dokunsal geri bildirim",

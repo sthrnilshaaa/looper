@@ -424,6 +424,8 @@
   "updateLibraryIndexing": "Atualizar indexação de arquivos da biblioteca",
   "useAbsoluteBlackBg": "Use preto absoluto para fundos",
   "useStaticTextTimestamps": "Use texto estático em vez de animação contínua durante o progresso",
+  "coverBend": "Curva suave entre músicas",
+  "coverBendDesc": "As capas em largura total mudam com uma borda suave que se curva ao deslizar. Desativado: deslize simples",
   "fluidPlayer": "Player fluido",
   "fluidPlayerDesc": "Arraste o miniplayer para cima para transformá-lo no player completo",
   "hapticFeedback": "Resposta tátil",

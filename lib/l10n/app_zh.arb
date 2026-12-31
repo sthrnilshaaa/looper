@@ -424,6 +424,8 @@
   "updateLibraryIndexing": "更新媒体库文件索引",
   "useAbsoluteBlackBg": "使用绝对黑色作为背景",
   "useStaticTextTimestamps": "在进度持续时间内使用静态文本而不是滚动动画",
+  "coverBend": "歌曲间柔和弯曲",
+  "coverBendDesc": "全宽封面切换时，柔和的边缘会随滑动弯曲。关闭则使用普通滑动",
   "fluidPlayer": "流畅播放器",
   "fluidPlayerDesc": "向上拖动迷你播放器，将其变换为完整播放器",
   "hapticFeedback": "触感反馈",

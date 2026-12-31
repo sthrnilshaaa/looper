@@ -139,6 +139,8 @@ flutter:
     - assets/images/about/
   shaders:
     - media/shaders/ambient_noise.frag
+    - media/shaders/cover_bend_blur.frag
+    - media/shaders/cover_bend_mask.frag
     - media/shaders/player_gradient.frag
     - media/shaders/vis_ferrofluid.frag
     - media/shaders/vis_ink.frag

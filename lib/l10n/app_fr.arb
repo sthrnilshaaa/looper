@@ -424,6 +424,8 @@
   "updateLibraryIndexing": "Mettre à jour l'indexation des fichiers de la bibliothèque",
   "useAbsoluteBlackBg": "Utiliser un fond noir absolu",
   "useStaticTextTimestamps": "Utiliser du texte statique au lieu d'une animation pour la progression",
+  "coverBend": "Courbe douce entre les titres",
+  "coverBendDesc": "Les pochettes pleine largeur changent avec un bord doux qui se courbe au balayage. Désactivé : simple glissement",
   "fluidPlayer": "Lecteur fluide",
   "fluidPlayerDesc": "Faites glisser le mini-lecteur vers le haut pour le transformer en lecteur complet",
   "hapticFeedback": "Retour haptique",

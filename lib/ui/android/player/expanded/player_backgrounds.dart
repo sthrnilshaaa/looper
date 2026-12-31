@@ -189,6 +189,9 @@ class ImmersiveHeroArt extends ConsumerWidget {
 
   /// The cover swipe: the art (and the neighbour sliding in) follow it.
   final CoverSwipe? swipe;
+
+  /// Only the cover, never the motion art (pictures that pass by).
+  final bool still;
   const ImmersiveHeroArt({
     required this.song,
     required this.fadeHeight,
@@ -196,6 +199,7 @@ class ImmersiveHeroArt extends ConsumerWidget {
     this.whole = false,
     this.zoomAlignment = Alignment.center,
     this.swipe,
+    this.still = false,
     super.key,
   });
 
@@ -212,10 +216,9 @@ class ImmersiveHeroArt extends ConsumerWidget {
             child: AspectRatio(aspectRatio: 1, child: picture),
           )
         : picture;
-    final motion = ref
-        .watch(animatedArtworkForSongProvider(song))
-        .asData
-        ?.value;
+    final motion = still
+        ? null
+        : ref.watch(animatedArtworkForSongProvider(song)).asData?.value;
     final String? source = motion != null && motion.hasMotion
         ? (whole
               ? motion.bestSquareMedia ?? motion.bestTallMedia

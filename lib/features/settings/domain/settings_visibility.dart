@@ -118,6 +118,11 @@ extension SettingsVisibility on AppSettings {
   // Studio, Vista and Immersive have no one-line lyric.
   bool showPlayerLyricLine([String? style]) => !_ps(style).isStudio;
 
+  /// The styles with full-width art; Studio only with its immersive art on.
+  bool showCoverBend(String? style, {required bool immersiveArt}) =>
+      _ps(style) == PlayerLayoutStyle.immersive ||
+      (immersiveArt && _ps(style) == PlayerLayoutStyle.studio);
+
   bool showImmersiveRow([String? style]) => isClassicPlayer(style);
 
   bool get showLyricsBackgroundCard =>

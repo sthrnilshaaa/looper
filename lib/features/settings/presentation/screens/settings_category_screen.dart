@@ -270,6 +270,15 @@ class SettingsCategoryScreen extends ConsumerWidget {
               playerStyle,
               part: false,
             ),
+            if (settings.showCoverBend(
+              playerStyle,
+              immersiveArt: ref.watch(
+                animatedArtworkSettingsProvider.select(
+                  (s) => s.immersiveBackground,
+                ),
+              ),
+            ))
+              const CoverBendTile(),
             if (!sheet) const FluidPlayerTile(),
             if (settings.enableSlideGesture) ...[
               const PlayerSlideUpTile(),
@@ -784,6 +793,7 @@ const _androidOnlyTiles = <Type>{
   FrostedMusicBarTile,
   MusicBarBlurCard,
   MusicBarStyleTile,
+  CoverBendTile,
   FluidPlayerTile,
   PlayerSlideUpTile,
   JellyPlayerTile,

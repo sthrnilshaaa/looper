@@ -424,6 +424,8 @@
   "updateLibraryIndexing": "라이브러리 파일 인덱싱 업데이트",
   "useAbsoluteBlackBg": "배경에 절대 검정색 사용",
   "useStaticTextTimestamps": "진행 기간 동안 롤링 애니메이션 대신 정적 텍스트를 사용하십시오.",
+  "coverBend": "곡 사이 부드러운 곡선",
+  "coverBendDesc": "전체 너비 커버가 스와이프할 때 휘어지는 부드러운 경계로 바뀝니다. 끄면 일반 슬라이드를 사용합니다",
   "fluidPlayer": "플루이드 플레이어",
   "fluidPlayerDesc": "미니 플레이어를 위로 끌어 전체 플레이어로 전환합니다",
   "hapticFeedback": "햅틱 피드백",

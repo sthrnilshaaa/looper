@@ -14,6 +14,8 @@ import 'package:looper_player/features/artwork/domain/animated_artwork_models.da
 import 'package:looper_player/features/artwork/presentation/widgets/animated_artwork_widget.dart';
 import 'package:looper_player/features/library/domain/models/models.dart';
 import 'package:looper_player/features/settings/presentation/providers/settings_notifier.dart';
+import 'package:looper_player/ui/android/player/expanded/cover_bend.dart'
+    show coverBend;
 import 'package:looper_player/ui/android/shell/smooth_blur.dart';
 import 'package:looper_player/ui/widgets/common/optimized_image.dart';
 import 'package:looper_player/ui/widgets/player/player_background_switcher.dart';
@@ -334,11 +336,15 @@ Future<ui.Image?> _blurredArt(String path, Size size, _BlurStyle style) {
   if (hit != null) return _cache[key] = hit;
   if (_cache.length >= 8) _cache.remove(_cache.keys.first);
   // A screen-sized bake is ~10 MB: keep only the latest one (a widget still
-  // showing an older one holds its own reference).
+  // showing an older one holds its own reference). The bending cover change
+  // shows the songs either side too, so then the latest three.
   if (resolution != null) {
-    final String? old = _screenSizedKey;
-    if (old != null) _cache.remove(old);
-    _screenSizedKey = key;
+    _screenSizedKeys
+      ..remove(key)
+      ..add(key);
+    while (_screenSizedKeys.length > (coverBend.value ? 3 : 1)) {
+      _cache.remove(_screenSizedKeys.removeAt(0));
+    }
   }
   final Future<ui.Image?> render = _render(
     path,
@@ -362,7 +368,7 @@ Future<ui.Image?> _blurredArt(String path, Size size, _BlurStyle style) {
 /// Finished bakes by request, so a cache hit can be shown synchronously.
 final Expando<ui.Image> _baked = Expando();
 
-String? _screenSizedKey;
+final List<String> _screenSizedKeys = [];
 
 /// How much smaller than the screen the software blur works.
 const int _kSoftBlurScale = 8;

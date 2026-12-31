@@ -424,6 +424,8 @@
   "updateLibraryIndexing": "Aggiorna l'indicizzazione dei file della libreria",
   "useAbsoluteBlackBg": "Usa nero assoluto per gli sfondi",
   "useStaticTextTimestamps": "Usa testo statico invece dell'animazione per il tempo di riproduzione",
+  "coverBend": "Curva morbida tra i brani",
+  "coverBendDesc": "Le copertine a tutta larghezza cambiano con un bordo morbido che si piega mentre scorri. Disattivato: scorrimento semplice",
   "fluidPlayer": "Player fluido",
   "fluidPlayerDesc": "Trascina il mini player verso l'alto per trasformarlo nel player completo",
   "hapticFeedback": "Feedback aptico",

@@ -37,6 +37,7 @@ class LocalJsonStore {
       'has_completed_setup_v1',
       'jelly_player',
       'player_slide_up',
+      'cover_bend',
       'player_full_screen',
       'player_art_scale_v1',
       'm3_art_v1',

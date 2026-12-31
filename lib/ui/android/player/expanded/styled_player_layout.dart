@@ -57,6 +57,7 @@ import 'package:looper_player/ui/widgets/player/artwork_visualizer/artwork_visua
 import '../../shell/music_bar/fluid_player_motion.dart';
 import '../lyrics/lyrics_route.dart';
 import 'android_expanded_player.dart';
+import 'cover_bend.dart';
 import 'expressive_player_widgets.dart';
 import 'favorite_button.dart';
 import 'm3_art_shape.dart';
@@ -356,6 +357,7 @@ class _StyledPlayerLayoutState extends ConsumerState<StyledPlayerLayout>
         decorateArt: (art) => _reportArt(_artGestures(_hero(art))),
         artImage: _artImage(swipe: true),
         coverSwipe: _coverSwipe(),
+        bend: _bend,
         onShowLyrics: widget.onShowLyrics,
         onShowOptions: widget.onShowOptions,
         onShowSongInfo: widget.onShowSongInfo,
@@ -3061,6 +3063,8 @@ mixin _StyledArt<T extends ConsumerStatefulWidget>
   )..addListener(() => _artSwipe.value = _artSnap.value);
   static final SpringDescription _swipeSpring =
       SpringDescription.withDampingRatio(mass: 1, stiffness: 520, ratio: 1);
+  // Full-width art: a bending edge instead of the slide.
+  final CoverBendController _bend = CoverBendController();
   double _fingerFrac = 0;
   // Tells _StyledArtwork to land the swiped-to song without a cross-fade:
   // the neighbour cover is already showing it.
@@ -3142,6 +3146,24 @@ mixin _StyledArt<T extends ConsumerStatefulWidget>
     });
   }
 
+  Future<void> _bendEnd(double velocity) async {
+    final double projected = _fingerFrac + velocity * 0.15;
+    final (prev, next) = _neighbours(ref.read(playbackProvider));
+    final bool toNext = projected < 0;
+    final bool skip =
+        projected.abs() > 0.3 && (toNext ? next : prev) != null;
+    _bend.release(commit: skip, velocity: velocity);
+    if (!skip) return;
+    AppHaptics.light();
+    final String from = _song.path;
+    final playback = ref.read(playbackProvider.notifier);
+    await (toNext
+        ? playback.skipNext()
+        : playback.skipPrevious(force: true));
+    await SchedulerBinding.instance.endOfFrame;
+    if (mounted && _song.path == from) _bend.revert();
+  }
+
   // The menu doesn't survive closing the player.
   void _closeExtrasWhenCollapsed() {
     if (_extrasOpen && _expandProgress.value <= 0.01) _closeExtras();
@@ -3188,15 +3210,29 @@ mixin _StyledArt<T extends ConsumerStatefulWidget>
                   ..onStart = (_) {
                     // Catch a settling cover: continue from where it is.
                     _artSnap.stop();
-                    _fingerFrac = _artSwipe.value;
+                    _fingerFrac = _bend.isOn ? _bend.start() : _artSwipe.value;
                   }
                   ..onUpdate = (d) {
+                    if (_bend.isOn) {
+                      _fingerFrac += d.delta.dx / box.maxWidth;
+                      _bend.drag(
+                        _fingerFrac,
+                        d.globalPosition.dy / MediaQuery.sizeOf(context).height,
+                      );
+                      return;
+                    }
                     _artSwipeUpdate(d.delta.dx, box.maxWidth);
                   }
                   ..onEnd = (d) {
-                    _artSwipeEnd(d.primaryVelocity ?? 0, box.maxWidth);
+                    final double v = d.primaryVelocity ?? 0;
+                    if (_bend.isOn) {
+                      unawaited(_bendEnd(v / box.maxWidth));
+                      return;
+                    }
+                    _artSwipeEnd(v, box.maxWidth);
                   }
                   ..onCancel = () {
+                    if (_bend.isOn) return _bend.release(commit: false);
                     _springArt(0, 0);
                   },
               ),

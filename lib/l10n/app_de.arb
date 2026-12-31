@@ -424,6 +424,8 @@
   "updateLibraryIndexing": "Indizierung der Musikdateien aktualisieren",
   "useAbsoluteBlackBg": "Verwenden Sie für Hintergründe absolutes Schwarz",
   "useStaticTextTimestamps": "Verwenden Sie für die Dauer des Fortschritts statischen Text anstelle einer rollenden Animation",
+  "coverBend": "Weicher Bogen zwischen Songs",
+  "coverBendDesc": "Cover in voller Breite wechseln mit einer weichen Kante, die sich beim Wischen biegt. Aus: einfaches Gleiten",
   "fluidPlayer": "Fließender Player",
   "fluidPlayerDesc": "Ziehe den Mini-Player nach oben, um ihn in den vollständigen Player zu verwandeln",
   "hapticFeedback": "Haptisches Feedback",
