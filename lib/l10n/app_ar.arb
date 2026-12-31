@@ -2565,5 +2565,13 @@
   "m3SpeedNormal": "عادي",
   "m3SpeedFast": "سريع",
   "connectHowWifi": "على شبكة Wi-Fi نفسها فقط",
-  "connectHowWifiText": "الروابط على شبكة Wi-Fi نفسها غير مشفّرة، لذا استخدم شبكة تثق بها."
+  "connectHowWifiText": "الروابط على شبكة Wi-Fi نفسها غير مشفّرة، لذا استخدم شبكة تثق بها.",
+  "historyFilter": "تصفية",
+  "historyWhen": "الوقت",
+  "historyGroupBy": "تجميع حسب",
+  "historyAnyTime": "أي وقت",
+  "historyDay": "اليوم",
+  "historyEarlier": "سابقًا",
+  "reorderSongs": "إعادة ترتيب الأغاني",
+  "reorderSongsDragHint": "اسحب المقابض"
 }

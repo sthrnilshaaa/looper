@@ -2565,5 +2565,13 @@
   "m3SpeedNormal": "Normaal",
   "m3SpeedFast": "Snel",
   "connectHowWifi": "Alleen op dezelfde wifi",
-  "connectHowWifiText": "Koppelingen op dezelfde wifi zijn niet versleuteld, dus gebruik wifi die je vertrouwt."
+  "connectHowWifiText": "Koppelingen op dezelfde wifi zijn niet versleuteld, dus gebruik wifi die je vertrouwt.",
+  "historyFilter": "Filteren",
+  "historyWhen": "Wanneer",
+  "historyGroupBy": "Groeperen op",
+  "historyAnyTime": "Altijd",
+  "historyDay": "Dag",
+  "historyEarlier": "Eerder",
+  "reorderSongs": "Nummers herordenen",
+  "reorderSongsDragHint": "Sleep aan de handgrepen"
 }

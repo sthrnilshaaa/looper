@@ -69,28 +69,48 @@ class PlaylistService {
     });
   }
 
-  /// Moves the song at [oldIndex] to [newIndex] within [playlist]'s order.
-  static Future<void> reorderSong(
-    Playlist playlist,
-    int oldIndex,
-    int newIndex,
-  ) async {
-    if (oldIndex < 0 || oldIndex >= playlist.songPaths.length) return;
-    // ReorderableListView reports newIndex as if the dragged item were
-    // still in the list, so shift it back by one when moving downward -
-    // the same adjustment PlaybackNotifier.reorderQueue applies for the
-    // queue's own drag-to-reorder.
-    if (newIndex > oldIndex) newIndex -= 1;
-
-    final updatedPaths = List<String>.from(playlist.songPaths);
-    final path = updatedPaths.removeAt(oldIndex);
-    updatedPaths.insert(newIndex, path);
-
+  /// Saves [order], the playlist's shown songs as the user arranged them.
+  static Future<void> saveOrder(int playlistId, List<String> order) async {
     await DbService.isar.writeTxn(() async {
-      playlist.songPaths = updatedPaths;
+      // The saved row, not the screen's copy: Connect or another screen can
+      // have changed the playlist while it was being arranged.
+      final playlist = await DbService.isar.playlists.get(playlistId);
+      if (playlist == null) return;
+      playlist.songPaths = mergeOrder(playlist.songPaths, order);
       playlist.dateModified = DateTime.now();
       await DbService.isar.playlists.put(playlist);
     });
+  }
+
+  /// [saved] with the entries of [order] rearranged among their own places.
+  /// Nothing is added or lost: songs not in [order] (their file is missing
+  /// now, or they were just added) stay where they are, and a song listed
+  /// twice stays listed twice.
+  static List<String> mergeOrder(List<String> saved, List<String> order) {
+    final left = <String, int>{};
+    for (final path in saved) {
+      left[path] = (left[path] ?? 0) + 1;
+    }
+    final moved = <String>[];
+    final places = <String, int>{};
+    for (final path in order) {
+      final count = left[path] ?? 0;
+      if (count == 0) continue;
+      left[path] = count - 1;
+      moved.add(path);
+      places[path] = (places[path] ?? 0) + 1;
+    }
+    var next = 0;
+    return [
+      for (final path in saved)
+        if ((places[path] ?? 0) > 0)
+          () {
+            places[path] = places[path]! - 1;
+            return moved[next++];
+          }()
+        else
+          path,
+    ];
   }
 
   /// Sets [playlist]'s cover to a copy of [sourcePath] (the picker's copy

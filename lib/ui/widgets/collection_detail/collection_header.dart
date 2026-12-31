@@ -17,21 +17,6 @@ extension _CollectionHeader on CollectionDetailView {
       );
   }
 
-  /// Rows only start dragging after a long-press, which isn't discoverable
-  /// on its own, so the playlist header's info button explains it.
-  void _showReorderHint(BuildContext context) {
-    AppHaptics.light();
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!.reorderSongsHint),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 4),
-        ),
-      );
-  }
-
   /// Full-bleed hero artwork: the playlist's grid / cover, or the
   /// album / artist / list art.
   Widget _heroStill(Playlist? playlist, String? art, String? imageUrl) {
@@ -101,7 +86,7 @@ extension _CollectionHeader on CollectionDetailView {
     Playlist? playlist,
     Album? album,
     Artist? artist,
-    bool canReorder = false,
+    List<Song> savedOrder = const [],
   }) {
     final l10n = AppLocalizations.of(context)!;
     // Lit only while this collection is the one playing shuffled.
@@ -199,11 +184,18 @@ extension _CollectionHeader on CollectionDetailView {
               () => _showEditArtistSheet(context, artist),
               l10n.editArtistPicture,
             ),
-          if (canReorder)
+          if (playlist != null && savedOrder.length > 1)
             round(
-              LucideIcons.info,
-              () => _showReorderHint(context),
-              l10n.reorderSongsHint,
+              LucideIcons.listChevronsUpDown,
+              () => Navigator.of(context, rootNavigator: true).push(
+                riseRoute(
+                  PlaylistReorderScreen(
+                    playlistId: playlist.id,
+                    songs: savedOrder,
+                  ),
+                ),
+              ),
+              l10n.reorderSongs,
             ),
         ],
       ),

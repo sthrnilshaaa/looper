@@ -16,6 +16,7 @@ import 'package:looper_player/ui/widgets/common/playlist_reorderable_listener.da
 import 'package:looper_player/ui/widgets/common/song_playback_overlay.dart';
 import 'package:looper_player/ui/widgets/common/collection_scroll_to_end.dart';
 import 'package:looper_player/ui/widgets/collection_detail/collection_hero.dart';
+import 'package:looper_player/ui/widgets/collection_detail/playlist_reorder_screen.dart';
 import 'package:looper_player/ui/widgets/sheets/app_bottom_sheet.dart';
 import 'package:looper_player/ui/widgets/sheets/sheet_drag_handle.dart';
 import 'package:looper_player/core/theme/app_tokens.dart';
@@ -369,8 +370,7 @@ class CollectionDetailView extends ConsumerWidget {
                             playlist: reactivePlaylist,
                             album: reactiveAlbum,
                             artist: reactiveArtist,
-                            canReorder:
-                                canReorderPlaylist && sortedSongs.length > 1,
+                            savedOrder: songsToRender,
                           ),
                         ),
                       ),
@@ -411,10 +411,15 @@ class CollectionDetailView extends ConsumerWidget {
                             itemCount: sortedSongs.length,
                             onReorderStart: (_) => AppHaptics.medium(),
                             onReorder: (oldIndex, newIndex) {
-                              PlaylistService.reorderSong(
-                                reactivePlaylist,
-                                oldIndex,
-                                newIndex,
+                              // newIndex still counts the dragged row.
+                              if (newIndex > oldIndex) newIndex -= 1;
+                              final order = [
+                                for (final s in sortedSongs) s.path,
+                              ];
+                              order.insert(newIndex, order.removeAt(oldIndex));
+                              PlaylistService.saveOrder(
+                                reactivePlaylist.id,
+                                order,
                               );
                             },
                           )

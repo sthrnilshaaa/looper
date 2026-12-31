@@ -39,6 +39,7 @@ import 'package:looper_player/l10n/app_localizations.dart';
 import 'package:looper_player/core/providers/providers.dart';
 import 'package:looper_player/features/library/data/scanner/scanner.dart';
 import 'package:looper_player/features/library/data/services/artist_catalog.dart';
+import 'package:looper_player/features/playback/data/shared_play.dart';
 import 'package:looper_player/features/playback/data/lyrics_cache.dart';
 import 'package:looper_player/features/playback/data/lyrics_fetcher.dart';
 import 'package:window_manager/window_manager.dart';
@@ -154,7 +155,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
   bool _ltActive = false;
   int _ltGeneration = 0;
   String? _ltTrackKey;
-  bool _ltHistoryRecorded = false;
+  ConnectTrackDescriptor? _ltUnrecorded;
   String? _ltFailedTrackKey;
   String? _ltFailedLanUrl;
   DateTime _ltFailedAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -265,6 +266,16 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
   int _pendingListenedMs = 0;
   int? _activePlayEventId;
   String? _activeListenSongPath;
+
+  /// Counts the listens, so a play stored late can't take over a newer one.
+  int _listenId = 0;
+
+  /// Loaded paused and not heard yet: its play is logged when it is.
+  Song? _loadedUnplayed;
+
+  /// The event of this phone's last play and of the shared ones since, by
+  /// path, for a play that goes on after an interruption.
+  final Map<String, int> _recentPlays = {};
   DateTime _lastListenCheckpoint = DateTime.fromMillisecondsSinceEpoch(0);
 
   PlaybackState get playbackState => state;
@@ -1410,6 +1421,12 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
           if (index != null) await _playConnectQueueIndex(index);
           break;
         case 'add_to_queue':
+          // A whole list at once; apps from before it add only 'track'.
+          final list = await _resolveConnectQueue(message['queueSummary']);
+          if (list.isNotEmpty) {
+            addAllToQueue(list);
+            break;
+          }
           final track = _readConnectTrack(message['track']);
           if (track == null) return;
           final song =
@@ -1626,6 +1643,18 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
 
     _subscriptions.add(
       p.stream.playing.skip(1).listen((playing) {
+        // Real listening-time tracking for Looper Analyze: `playing` here is
+        // mpv's own core-idle-derived signal, so a segment only ever opens
+        // while audio is genuinely advancing and closes the instant it
+        // isn't (pause, seek-buffering, focus loss, EOF, ...). Before every
+        // check below: they are about the buttons, and one of them (a start
+        // within 400 ms of a seek) lost the rest of the song's time.
+        if (playing) {
+          _startListenSegment();
+        } else {
+          _pauseListenSegment();
+          unawaited(_flushListenedTime());
+        }
         if (state.isRemoteControl || _localHold) return;
         // Safety net: a faded pause leaves the fade gain at 0, so if mpv
         // starts playing through any path that didn't fade back in
@@ -1647,11 +1676,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         // briefly reports `playing: false`. While buffering, ignore `false`
         // so isPlaying preserves user intent (button stays Pause, notification
         // stays playing).
-        if ((_isTransitioning || state.isBuffering) && !playing) {
-          _pauseListenSegment();
-          unawaited(_flushListenedTime());
-          return;
-        }
+        if ((_isTransitioning || state.isBuffering) && !playing) return;
         // The system's pause can show up here before its command does. The
         // app's own pause sets isPlaying first, so this one isn't it.
         if (!playing &&
@@ -1678,22 +1703,12 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
             ),
           );
         }
-
-        // Real listening-time tracking for Looper Analyze: `playing` here is
-        // mpv's own core-idle-derived signal, so a segment only ever opens
-        // while audio is genuinely advancing and closes the instant it
-        // isn't (pause, seek-buffering, focus loss, EOF, ...).
-        if (playing) {
-          _startListenSegment();
-        } else {
-          _pauseListenSegment();
-          unawaited(_flushListenedTime());
-        }
       }),
     );
 
     _subscriptions.add(
       p.stream.position.skip(1).listen((position) {
+        unawaited(_checkpointListenedTimeIfDue());
         if (state.isRemoteControl || _localHold) return;
         if (!state.isScrubbing) {
           // seek() already set state.position to the seek target the
@@ -1766,7 +1781,6 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
             _savePerSongProgress(state.currentSong, position, state.duration),
           );
         }
-        unawaited(_checkpointListenedTimeIfDue());
         _checkCrossmixTransition(position);
       }),
     );
@@ -2755,8 +2769,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         _currentIndex = nextIndex < _playlist.length ? nextIndex : 0;
         if (_manualQueueCount > 0) _manualQueueCount--;
 
-        _pauseListenSegment();
-        unawaited(_flushListenedTime());
+        _endListen();
 
         final audio = ref.read(audioServiceProvider);
         final playerDur = audio.player.state.playback.duration;
@@ -2789,6 +2802,15 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         _pendingCompletion = false;
         _completedResetSinceLoad = !audio.player.state.playback.completed;
         _bindPlayerSubscriptions(audio.player);
+        // The incoming player already plays, so no `playing` event comes to
+        // open its listening time, and play() never ran for this song: a
+        // crossfaded song had no play, no time and no history.
+        if (audio.player.state.playback.playing) _startListenSegment();
+        unawaited(
+          _recordPlayStart(nextSong).catchError((Object e, StackTrace stack) {
+            LoggerHelper.write('Recording a crossmixed play failed', e, stack);
+          }),
+        );
         LoggerHelper.write(
           'Playback: Crossmix swap landed on "${nextSong.title}" '
           '(playing: ${audio.player.state.playback.playing}, '
@@ -2873,6 +2895,17 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
           _anchorHold(Duration.zero);
         } else {
           ref.read(audioServiceProvider).resume();
+          // Each time through is a play: a song left on repeat for an hour
+          // was in History and Looper Analyze once.
+          final song = state.currentSong;
+          _endListen();
+          if (song != null) {
+            unawaited(
+              _recordPlayStart(song).catchError((Object e, StackTrace stack) {
+                LoggerHelper.write('Recording a repeat failed', e, stack);
+              }),
+            );
+          }
         }
       } else {
         _isTransitioning = true;
@@ -3043,8 +3076,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     // A new track is loading - close out whatever real listening-time
     // segment was accruing for the outgoing song before attribution moves
     // to this one.
-    _pauseListenSegment();
-    unawaited(_flushListenedTime());
+    _endListen();
 
     // Same idea for "Keep Song Progress" - save the outgoing song's position
     // (state.currentSong/state.position still refer to it, one line above
@@ -3151,62 +3183,12 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       );
     }
 
-    // A song streamed from another device's Wi-Fi share is not part of this
-    // library: never store its per-session placeholder.
-    if (song.path.startsWith('connect-')) {
-      _activeListenSongPath = null;
-      _activePlayEventId = null;
-      if (play && song.path.startsWith(ConnectTrackDescriptor.lanPathPrefix)) {
-        final key = song.path.substring(
-          ConnectTrackDescriptor.lanPathPrefix.length,
-        );
-        unawaited(_recordCachedPlay(key));
-      }
-    } else {
-      await DbService.isar.writeTxn(() async {
-        final dbSong = await DbService.isar.songs
-            .filter()
-            .pathEqualTo(song.path)
-            .findFirst();
-
-        final songToUpdate = dbSong ?? song;
-        if (play) {
-          songToUpdate.lastPlayed = DateTime.now();
-          if (sourcePlaylistId != null) {
-            final playlist = await DbService.isar.playlists.get(
-              sourcePlaylistId,
-            );
-            if (playlist != null) {
-              playlist.lastPlayed = songToUpdate.lastPlayed;
-              await DbService.isar.playlists.put(playlist);
-            }
-          }
-          songToUpdate.playCount++;
-          _activePlayEventId = await _logPlayEvent(songToUpdate);
-        } else {
-          // Loaded but not actually starting playback (e.g. a paused restore)
-          // - nothing "played" yet, so no play-event row to top up.
-          _activePlayEventId = null;
-        }
-        // Real listening time now attributes to this song regardless of
-        // `play`, so a later manual resume of a paused restore still counts
-        // toward its Song.totalListenedMs even without a fresh play event.
-        _activeListenSongPath = songToUpdate.path;
-        _pendingListenedMs = 0;
-        _lastListenCheckpoint = DateTime.now();
-
-        if (dbSong != null) {
-          song.id = dbSong.id;
-          song.isFavorite = dbSong.isFavorite;
-          song.playCount = dbSong.playCount;
-          song.lastPlayed = dbSong.lastPlayed;
-        } else {
-          song.id = songToUpdate.id;
-        }
-
-        await DbService.isar.songs.put(songToUpdate);
-      });
-    }
+    await _recordPlayStart(
+      song,
+      play: play,
+      continues: (initialPosition ?? Duration.zero) > Duration.zero,
+      sourcePlaylistId: sourcePlaylistId,
+    );
 
     if (settings.persistQueue) {
       await ref.read(settingsProvider.notifier).updateLastPlayedSong(song.id);
@@ -3305,6 +3287,54 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     // Also remove from _originalPlaylist to prevent duplicates
     _originalPlaylist.removeWhere((s) => s.path == song.path);
 
+    _insertQueued(song);
+    state = state.copyWith(queue: List.from(_playlist));
+  }
+
+  /// Queues [songs] in order, after what is already queued by hand. The
+  /// playing song and those already queued by hand stay where they are.
+  /// Returns how many were added.
+  int addAllToQueue(List<Song> songs) {
+    if (songs.isEmpty) return 0;
+    if (_routesToRemoteDevice) {
+      _sendRemoteCommand(
+        'add_to_queue',
+        arguments: {
+          'track': _connectWire(songs.first).toJson(),
+          'queueSummary': [for (final s in songs) _connectWire(s).toJson()],
+        },
+      );
+      return songs.length;
+    }
+    final start = math.max(0, _currentIndex);
+    final manualEnd = math.min(
+      _playlist.length,
+      _currentIndex + 1 + _manualQueueCount,
+    );
+    final seen = {
+      if (start < manualEnd)
+        for (final s in _playlist.sublist(start, manualEnd)) s.path,
+    };
+    final added = [
+      for (final s in songs)
+        if (seen.add(s.path)) s,
+    ];
+    if (added.isEmpty) return 0;
+    _announce(ConnectActivityKind.queued, title: added.first.title);
+
+    // Those coming up later move forward instead of playing twice.
+    final paths = {for (final s in added) s.path};
+    for (int i = _playlist.length - 1; i >= manualEnd; i--) {
+      if (paths.contains(_playlist[i].path)) _playlist.removeAt(i);
+    }
+    _originalPlaylist.removeWhere((s) => paths.contains(s.path));
+
+    added.forEach(_insertQueued);
+    state = state.copyWith(queue: List.from(_playlist));
+    return added.length;
+  }
+
+  void _insertQueued(Song song) {
     if (state.isShuffle) {
       // Insert randomly into the remaining queue
       final minIndex = _currentIndex + 1;
@@ -3344,8 +3374,6 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
       }
     }
     _manualQueueCount++;
-
-    state = state.copyWith(queue: List.from(_playlist));
   }
 
   /// Adds [song] to the queue, or takes it out if it is already coming up.
@@ -3459,23 +3487,7 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
     final eventId = _activePlayEventId;
 
     try {
-      await DbService.isar.writeTxn(() async {
-        final dbSong = await DbService.isar.songs
-            .filter()
-            .pathEqualTo(path)
-            .findFirst();
-        if (dbSong != null) {
-          dbSong.totalListenedMs += ms;
-          await DbService.isar.songs.put(dbSong);
-        }
-        if (eventId != null) {
-          final event = await DbService.isar.playEvents.get(eventId);
-          if (event != null) {
-            event.listenedMs += ms;
-            await DbService.isar.playEvents.put(event);
-          }
-        }
-      });
+      await DbService.isar.writeTxn(() => addListenedTime(path, eventId, ms));
     } catch (e) {
       LoggerHelper.write('Playback._flushListenedTime failed', e);
     }
@@ -4715,8 +4727,17 @@ class Playback extends _$Playback with WidgetsBindingObserver, WindowListener {
         }
         // [song] may be a stale queue copy - untouched lyrics come from the
         // database, so a newer (e.g. word-synced) save isn't overwritten.
+        final saved = await DbService.isar.songs.get(song.id);
+        if (saved != null) {
+          // Same for what playing it has added since: putting the copy back
+          // took that listening time off the song.
+          song.playCount = saved.playCount;
+          song.lastPlayed = saved.lastPlayed;
+          song.totalListenedMs = saved.totalListenedMs;
+          song.lastPositionMs = saved.lastPositionMs;
+        }
         song.lyrics = lyrics == null
-            ? (await DbService.isar.songs.get(song.id))?.lyrics ?? song.lyrics
+            ? saved?.lyrics ?? song.lyrics
             : lyrics.trim().isEmpty
             ? null
             : LyricsFetcher.userLyrics(lyrics);

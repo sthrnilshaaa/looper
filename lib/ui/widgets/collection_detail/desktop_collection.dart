@@ -275,11 +275,11 @@ extension _DesktopCollection on CollectionDetailView {
                       itemBuilder: (context, index) =>
                           row(index, reorderIndex: index),
                       onReorder: (oldIndex, newIndex) {
-                        PlaylistService.reorderSong(
-                          reactivePlaylist!,
-                          oldIndex,
-                          newIndex,
-                        );
+                        // newIndex still counts the dragged row.
+                        if (newIndex > oldIndex) newIndex -= 1;
+                        final order = [for (final s in songs) s.path];
+                        order.insert(newIndex, order.removeAt(oldIndex));
+                        PlaylistService.saveOrder(reactivePlaylist!.id, order);
                       },
                     )
                   : SliverFixedExtentList(
@@ -401,7 +401,9 @@ class _DesktopSongRowState extends ConsumerState<_DesktopSongRow> {
     final showAlbum = watchShowAlbum(ref);
     final l10n = AppLocalizations.of(context)!;
     final song = widget.song;
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlayingHere));
+    final isPlaying = ref.watch(
+      playbackProvider.select((s) => s.isPlayingHere),
+    );
     final lit = _hovered || widget.isCurrent;
     return MouseRegion(
       cursor: SystemMouseCursors.click,

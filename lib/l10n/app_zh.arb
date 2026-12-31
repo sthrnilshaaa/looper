@@ -2565,5 +2565,13 @@
   "m3SpeedNormal": "正常",
   "m3SpeedFast": "快",
   "connectHowWifi": "仅限同一 Wi-Fi",
-  "connectHowWifiText": "同一 Wi-Fi 下的连接未加密，请使用你信任的 Wi-Fi。"
+  "connectHowWifiText": "同一 Wi-Fi 下的连接未加密，请使用你信任的 Wi-Fi。",
+  "historyFilter": "筛选",
+  "historyWhen": "时间",
+  "historyGroupBy": "分组方式",
+  "historyAnyTime": "不限时间",
+  "historyDay": "日期",
+  "historyEarlier": "更早",
+  "reorderSongs": "重新排序歌曲",
+  "reorderSongsDragHint": "拖动手柄"
 }

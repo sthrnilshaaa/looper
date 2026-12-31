@@ -48,6 +48,10 @@ class SongTile extends ConsumerWidget {
   /// still loading at app start. Null plays [songs].
   final Future<List<Song>> Function()? resolveQueue;
 
+  /// History: when it was played, and how often if more than once.
+  final String? playedAt;
+  final int plays;
+
   const SongTile({
     required this.song,
     required this.songs,
@@ -64,6 +68,8 @@ class SongTile extends ConsumerWidget {
     this.highlightTitle = false,
     this.onPlay,
     this.resolveQueue,
+    this.playedAt,
+    this.plays = 1,
     super.key,
   });
 
@@ -345,6 +351,8 @@ class SongTile extends ConsumerWidget {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (playedAt != null || plays > 1)
+                _PlayedMeta(at: playedAt, plays: plays),
               if (isCollection) SongFavoriteButton(song: song),
               IconButton(
                 padding: isCollection ? EdgeInsets.zero : null,
@@ -382,6 +390,44 @@ class SongTile extends ConsumerWidget {
             child: tile,
           );
   }
+}
+
+class _PlayedMeta extends StatelessWidget {
+  const _PlayedMeta({required this.at, required this.plays});
+
+  final String? at;
+  final int plays;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.end,
+    spacing: AppSpacing.s4,
+    children: [
+      if (at != null)
+        Text(
+          at!,
+          style: AppFonts.jostStyle(color: Colors.white54, fontSize: 12),
+        ),
+      if (plays > 1)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.11),
+            borderRadius: BorderRadius.circular(AppRadius.ml),
+          ),
+          child: Text(
+            '×$plays',
+            semanticsLabel: AppLocalizations.of(context)!.playsCount(plays),
+            style: AppFonts.jostStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+    ],
+  );
 }
 
 class _SongTileBouncyTap extends StatefulWidget {

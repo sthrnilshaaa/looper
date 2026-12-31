@@ -2565,5 +2565,13 @@
   "m3SpeedNormal": "Normal",
   "m3SpeedFast": "Rapide",
   "connectHowWifi": "Uniquement sur le même Wi-Fi",
-  "connectHowWifiText": "Les liaisons sur le même Wi-Fi ne sont pas chiffrées : utilisez un Wi-Fi de confiance."
+  "connectHowWifiText": "Les liaisons sur le même Wi-Fi ne sont pas chiffrées : utilisez un Wi-Fi de confiance.",
+  "historyFilter": "Filtrer",
+  "historyWhen": "Quand",
+  "historyGroupBy": "Regrouper par",
+  "historyAnyTime": "N’importe quand",
+  "historyDay": "Jour",
+  "historyEarlier": "Plus tôt",
+  "reorderSongs": "Réorganiser les titres",
+  "reorderSongsDragHint": "Faites glisser les poignées"
 }

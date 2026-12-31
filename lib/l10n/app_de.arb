@@ -2565,5 +2565,13 @@
   "m3SpeedNormal": "Normal",
   "m3SpeedFast": "Schnell",
   "connectHowWifi": "Nur im selben WLAN",
-  "connectHowWifiText": "Verbindungen im selben WLAN sind nicht verschlüsselt. Nutze daher ein WLAN, dem du vertraust."
+  "connectHowWifiText": "Verbindungen im selben WLAN sind nicht verschlüsselt. Nutze daher ein WLAN, dem du vertraust.",
+  "historyFilter": "Filter",
+  "historyWhen": "Zeitraum",
+  "historyGroupBy": "Gruppieren nach",
+  "historyAnyTime": "Jederzeit",
+  "historyDay": "Tag",
+  "historyEarlier": "Früher",
+  "reorderSongs": "Songs neu ordnen",
+  "reorderSongsDragHint": "An den Griffen ziehen"
 }

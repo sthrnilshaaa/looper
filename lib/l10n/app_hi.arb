@@ -2565,5 +2565,13 @@
   "m3SpeedNormal": "सामान्य",
   "m3SpeedFast": "तेज़",
   "connectHowWifi": "सिर्फ़ उसी Wi-Fi पर",
-  "connectHowWifiText": "एक ही Wi-Fi पर कनेक्शन एन्क्रिप्टेड नहीं होता, इसलिए भरोसेमंद Wi-Fi इस्तेमाल करें।"
+  "connectHowWifiText": "एक ही Wi-Fi पर कनेक्शन एन्क्रिप्टेड नहीं होता, इसलिए भरोसेमंद Wi-Fi इस्तेमाल करें।",
+  "historyFilter": "फ़िल्टर",
+  "historyWhen": "कब",
+  "historyGroupBy": "इसके अनुसार समूह",
+  "historyAnyTime": "कभी भी",
+  "historyDay": "दिन",
+  "historyEarlier": "पहले",
+  "reorderSongs": "गानों का क्रम बदलें",
+  "reorderSongsDragHint": "हैंडल पकड़कर खींचें"
 }

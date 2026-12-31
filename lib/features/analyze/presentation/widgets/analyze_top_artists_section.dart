@@ -30,7 +30,7 @@ class AnalyzeTopArtistsSection extends ConsumerWidget {
     final songs = library.songs
         .where(
           (s) =>
-              AnalyzeSnapshot.artistOf(s.artist, known).toLowerCase() ==
+              AnalyzeSnapshot.artistOf(s.artist, known)?.toLowerCase() ==
               stat.name.toLowerCase(),
         )
         .toList();

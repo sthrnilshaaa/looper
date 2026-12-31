@@ -2669,5 +2669,13 @@
   "m3SpeedNormal": "Normal",
   "m3SpeedFast": "Fast",
   "connectHowWifi": "Same Wi-Fi only",
-  "connectHowWifiText": "Links on the same Wi-Fi are not encrypted, so use a Wi-Fi you trust."
+  "connectHowWifiText": "Links on the same Wi-Fi are not encrypted, so use a Wi-Fi you trust.",
+  "historyFilter": "Filter",
+  "historyWhen": "When",
+  "historyGroupBy": "Group by",
+  "historyAnyTime": "Any time",
+  "historyDay": "Day",
+  "historyEarlier": "Earlier",
+  "reorderSongs": "Reorder songs",
+  "reorderSongsDragHint": "Drag the handles"
 }

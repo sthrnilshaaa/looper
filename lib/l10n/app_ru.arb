@@ -2565,5 +2565,13 @@
   "m3SpeedNormal": "Обычно",
   "m3SpeedFast": "Быстро",
   "connectHowWifi": "Только в одной сети Wi-Fi",
-  "connectHowWifiText": "Связь в одной сети Wi-Fi не шифруется, поэтому используйте Wi-Fi, которому доверяете."
+  "connectHowWifiText": "Связь в одной сети Wi-Fi не шифруется, поэтому используйте Wi-Fi, которому доверяете.",
+  "historyFilter": "Фильтр",
+  "historyWhen": "Когда",
+  "historyGroupBy": "Группировать по",
+  "historyAnyTime": "Любое время",
+  "historyDay": "День",
+  "historyEarlier": "Ранее",
+  "reorderSongs": "Изменить порядок треков",
+  "reorderSongsDragHint": "Перетаскивайте за значки"
 }

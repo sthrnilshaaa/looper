@@ -2565,5 +2565,13 @@
   "m3SpeedNormal": "Normal",
   "m3SpeedFast": "Rápido",
   "connectHowWifi": "Solo en la misma red Wi-Fi",
-  "connectHowWifiText": "Los enlaces en la misma red Wi-Fi no están cifrados, así que usa una Wi-Fi de confianza."
+  "connectHowWifiText": "Los enlaces en la misma red Wi-Fi no están cifrados, así que usa una Wi-Fi de confianza.",
+  "historyFilter": "Filtrar",
+  "historyWhen": "Cuándo",
+  "historyGroupBy": "Agrupar por",
+  "historyAnyTime": "Cualquier momento",
+  "historyDay": "Día",
+  "historyEarlier": "Antes",
+  "reorderSongs": "Reordenar canciones",
+  "reorderSongsDragHint": "Arrastra los controles"
 }

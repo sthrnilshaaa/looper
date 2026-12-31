@@ -15,6 +15,8 @@ import 'package:looper_player/features/library/presentation/providers/library/li
 import 'package:looper_player/features/library/presentation/providers/library/paged_songs_notifier.dart';
 import 'package:looper_player/features/playback/presentation/providers/playback/playback_notifier.dart';
 import 'library_categories_views.dart';
+import 'package:looper_player/features/library/presentation/screens/smart_views.dart'
+    show RecentlyPlayedView, showHistoryFilterSheet;
 import 'package:looper_player/features/library/presentation/widgets/songs/songs_list.dart'
     show showSongSortSheet;
 import 'package:looper_player/core/services/haptics/app_haptics.dart';
@@ -243,12 +245,11 @@ class CategoryDetailWrapper extends ConsumerWidget {
         break;
     }
 
-    final songSort = const {
-      'Favorites',
-      'Recently Played',
-      'History',
-    }.contains(title);
+    // By the view: the shell passes a translated title.
+    final isHistory = child is RecentlyPlayedView;
+    final songSort = const {'Favorites'}.contains(title);
     final showSortButton =
+        isHistory ||
         songSort ||
         title == 'Albums' ||
         title == 'Artists' ||
@@ -260,10 +261,19 @@ class CategoryDetailWrapper extends ConsumerWidget {
       onSort: showSortButton
           ? () {
               AppHaptics.light();
-              songSort
+              isHistory
+                  ? showHistoryFilterSheet(context)
+                  : songSort
                   ? showSongSortSheet(context, ref, l10n)
                   : _showSortBottomSheet(context, ref, title, l10n);
             }
+          : null,
+      filtered: isHistory
+          ? ref.watch(
+              pagedSongsProvider(
+                PagedQueryKind.history,
+              ).select((p) => p.value?.isFiltered ?? false),
+            )
           : null,
       child: child,
     );
@@ -316,12 +326,16 @@ class _CategoryScaffold extends ConsumerStatefulWidget {
   final String title;
   final String label;
   final VoidCallback? onSort;
+
+  /// Set when [onSort] opens a filter: whether one is on, shown as a dot.
+  final bool? filtered;
   final Widget child;
 
   const _CategoryScaffold({
     required this.title,
     required this.label,
     required this.onSort,
+    this.filtered,
     required this.child,
   });
 
@@ -366,6 +380,18 @@ class _CategoryScaffoldState extends ConsumerState<_CategoryScaffold> {
     _focus.dispose();
     super.dispose();
   }
+
+  Widget? get _filterIcon => widget.filtered != true
+      ? null
+      : Badge(
+          smallSize: 8,
+          backgroundColor: Theme.of(context).colorScheme.primary,
+          child: const Icon(
+            Icons.filter_list_rounded,
+            color: Colors.white,
+            size: 22,
+          ),
+        );
 
   void _setSearching(bool on) {
     AppHaptics.light();
@@ -495,8 +521,11 @@ class _CategoryScaffoldState extends ConsumerState<_CategoryScaffold> {
                 opacity: ((t - 0.6) / 0.4).clamp(0.0, 1.0),
                 child: RoundIconButton(
                   icon: Icons.filter_list_rounded,
-                  tooltip: l10n.sortBy,
+                  tooltip: widget.filtered == null
+                      ? l10n.sortBy
+                      : l10n.historyFilter,
                   onTap: widget.onSort!,
+                  child: _filterIcon,
                 ),
               ),
               const SizedBox(width: 6),
@@ -629,8 +658,11 @@ class _CategoryScaffoldState extends ConsumerState<_CategoryScaffold> {
                       if (widget.onSort != null)
                         RoundIconButton(
                           icon: Icons.filter_list_rounded,
-                          tooltip: l10n.sortBy,
+                          tooltip: widget.filtered == null
+                              ? l10n.sortBy
+                              : l10n.historyFilter,
                           onTap: widget.onSort!,
+                          child: _filterIcon,
                         ),
                     ],
                   ),

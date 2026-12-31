@@ -22,6 +22,7 @@ class ImportExportService {
   // Bumped from 1 -> 2 to add play stats, custom EQ presets and excluded
   // folders. importLibraryData() still accepts a version-1 file - every new
   // section is optional there, defaulting to empty rather than failing.
+  // The play history is such a section too: version 3 apps skip it.
   static const _backupVersion = 3;
 
   static Future<void> exportLibraryData(BuildContext context) async {
@@ -89,6 +90,11 @@ class ImportExportService {
         'ImportExportService: Found ${playedSongs.length} songs with play stats to export.',
       );
 
+      // The dated plays behind streaks, trends and Week / Month / Year.
+      final playHistory = playHistoryJson(
+        await DbService.isar.playEvents.where().findAll(),
+      );
+
       // 4. Custom EQ presets and excluded scan folders - both already store
       // themselves as plain JSON (see LocalJsonStore), so they drop straight
       // into the backup as-is.
@@ -108,6 +114,7 @@ class ImportExportService {
         'favorites': favoritesJson,
         'playlists': playlistsJson,
         'playStats': statsJson,
+        'playHistory': playHistory,
         'customEqPresets': customEqPresets,
         'excludedFolders': excludedFolders,
         if (settingsJson.isNotEmpty) 'settings': _jsonSafe(settingsJson.first),
@@ -182,6 +189,7 @@ class ImportExportService {
       final favoritesMerged = await _importFavorites(backup);
       final playlistsCreated = await _importPlaylists(backup);
       final statsMerged = await _importPlayStats(backup);
+      await importPlayHistory(backup);
       await _importCustomEqPresets(ref, backup);
       await _importExcludedFolders(ref, backup);
       final settings = backup['settings'];
@@ -537,6 +545,79 @@ class ImportExportService {
       'ImportExportService: Merged play stats for ${toUpdate.length} songs.',
     );
     return toUpdate.length;
+  }
+
+  /// [events] for the backup: each song once, and each play as
+  /// [song index, start in epoch ms, listened ms], as there can be 20,000.
+  @visibleForTesting
+  static Map<String, dynamic> playHistoryJson(List<PlayEvent> events) {
+    final index = <String, int>{};
+    final songs = <Map<String, dynamic>>[];
+    final plays = <List<int>>[];
+    for (final e in events) {
+      final at = index.putIfAbsent(e.songPath, () {
+        songs.add({
+          'path': e.songPath,
+          'title': e.songTitle,
+          'artist': e.artist,
+          'album': e.album,
+          'genre': e.genre,
+          'durationMs': e.durationMs,
+        });
+        return songs.length - 1;
+      });
+      plays.add([at, e.playedAt.millisecondsSinceEpoch, e.listenedMs]);
+    }
+    return {'songs': songs, 'plays': plays};
+  }
+
+  /// Adds the backup's plays that this device doesn't have yet, so importing
+  /// one twice changes nothing. Returns how many were added.
+  @visibleForTesting
+  static Future<int> importPlayHistory(Map<String, dynamic> backup) async {
+    final history = backup['playHistory'];
+    if (history is! Map<String, dynamic>) return 0;
+    final songs = (history['songs'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    // The same song can sit elsewhere on this phone: its plays follow it, or
+    // they would count a second time as a deleted song's.
+    final here = [for (final s in songs) await _findSong(s)];
+
+    final known = {
+      for (final e in await DbService.isar.playEvents.where().findAll())
+        (e.songPath, e.playedAt.millisecondsSinceEpoch),
+    };
+    final toPut = <PlayEvent>[];
+    for (final play in history['plays'] as List<dynamic>) {
+      final [index as int, at as int, listenedMs as int] = play as List;
+      final song = here[index];
+      final saved = songs[index];
+      final path = song?.path ?? saved['path'] as String;
+      // Checked under the backup's path too: a file renamed on this phone
+      // still has its plays logged under the old one.
+      if (known.contains((saved['path'], at)) || !known.add((path, at))) {
+        continue;
+      }
+      toPut.add(
+        PlayEvent()
+          ..songId = song?.id
+          ..songPath = path
+          ..songTitle = saved['title'] as String
+          ..artist = saved['artist'] as String?
+          ..album = saved['album'] as String?
+          ..genre = saved['genre'] as String?
+          ..durationMs = saved['durationMs'] as int?
+          ..listenedMs = listenedMs
+          ..playedAt = DateTime.fromMillisecondsSinceEpoch(at),
+      );
+    }
+    await DbService.isar.writeTxn(
+      () => DbService.isar.playEvents.putAll(toPut),
+    );
+    LoggerHelper.write(
+      'ImportExportService: Added ${toPut.length} plays to the history.',
+    );
+    return toPut.length;
   }
 
   static Future<void> _importCustomEqPresets(

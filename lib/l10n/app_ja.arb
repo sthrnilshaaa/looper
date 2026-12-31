@@ -2565,5 +2565,13 @@
   "m3SpeedNormal": "標準",
   "m3SpeedFast": "速い",
   "connectHowWifi": "同じ Wi-Fi 内のみ",
-  "connectHowWifiText": "同じ Wi-Fi でのリンクは暗号化されないため、信頼できる Wi-Fi を使ってください。"
+  "connectHowWifiText": "同じ Wi-Fi でのリンクは暗号化されないため、信頼できる Wi-Fi を使ってください。",
+  "historyFilter": "フィルター",
+  "historyWhen": "期間",
+  "historyGroupBy": "グループ化",
+  "historyAnyTime": "すべての期間",
+  "historyDay": "日",
+  "historyEarlier": "以前",
+  "reorderSongs": "曲を並べ替え",
+  "reorderSongsDragHint": "ハンドルをドラッグ"
 }

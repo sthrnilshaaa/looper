@@ -2565,5 +2565,13 @@
   "m3SpeedNormal": "보통",
   "m3SpeedFast": "빠르게",
   "connectHowWifi": "같은 Wi-Fi에서만",
-  "connectHowWifiText": "같은 Wi-Fi에서의 연결은 암호화되지 않으므로 믿을 수 있는 Wi-Fi를 사용하세요."
+  "connectHowWifiText": "같은 Wi-Fi에서의 연결은 암호화되지 않으므로 믿을 수 있는 Wi-Fi를 사용하세요.",
+  "historyFilter": "필터",
+  "historyWhen": "기간",
+  "historyGroupBy": "그룹 기준",
+  "historyAnyTime": "전체 기간",
+  "historyDay": "날짜",
+  "historyEarlier": "이전",
+  "reorderSongs": "곡 순서 바꾸기",
+  "reorderSongsDragHint": "핸들을 드래그하세요"
 }

@@ -201,6 +201,9 @@ class AnalyzeSnapshot {
   final int totalPlays;
   final int totalListenedMs;
   final int uniqueSongsPlayed;
+
+  /// Songs still in the library that were played.
+  final int libraryPlayed;
   final int totalSongsInLibrary;
 
   final AnalyzePeriod period;
@@ -220,6 +223,7 @@ class AnalyzeSnapshot {
     required this.totalPlays,
     required this.totalListenedMs,
     required this.uniqueSongsPlayed,
+    this.libraryPlayed = 0,
     required this.totalSongsInLibrary,
     this.isLoading = false,
     this.period = AnalyzePeriod.all,
@@ -264,7 +268,7 @@ class AnalyzeSnapshot {
   /// Share of the library played at least once, in [0, 1].
   double get libraryExplored => totalSongsInLibrary == 0
       ? 0
-      : (uniqueSongsPlayed / totalSongsInLibrary).clamp(0.0, 1.0);
+      : (libraryPlayed / totalSongsInLibrary).clamp(0.0, 1.0);
 
   static const empty = AnalyzeSnapshot(
     totalPlays: 0,
@@ -311,12 +315,48 @@ class AnalyzeSnapshot {
             for (final e in events)
               if (!e.playedAt.isBefore(since) && e.listenedMs > 0) e,
           ];
+    // One row per path: a cached online song comes in with the library list
+    // and again with the played online songs, and counted twice.
+    final byPath = {for (final s in songs) s.path: s};
+    final rows = byPath.values.toList();
+    final byId = {for (final s in rows) s.id: s};
+
+    // The song an event belongs to now. A renamed or moved file has a new
+    // path but keeps its id; the length guards against an id used again.
+    String pathOf(PlayEvent e) {
+      if (byPath.containsKey(e.songPath) || e.songId == null) return e.songPath;
+      final row = byId[e.songId];
+      return row != null && row.duration == e.durationMs
+          ? row.path
+          : e.songPath;
+    }
+
+    // Songs that were heard and are gone from the library since, rebuilt from
+    // their events. They count in the totals, as the listening did happen,
+    // but are not ranked: there is nothing left to play or open.
+    final gone = <String, Song>{};
+    for (final e in window) {
+      if (e.listenedMs <= 0 || byPath.containsKey(pathOf(e))) continue;
+      final song = gone[e.songPath] ??= Song()
+        ..path = e.songPath
+        ..title = e.songTitle
+        ..artist = e.artist
+        ..album = e.album
+        ..genre = e.genre
+        ..duration = e.durationMs
+        ..dateAdded = e.playedAt;
+      song.playCount++;
+      song.totalListenedMs += e.listenedMs;
+    }
+    final heard = [...rows, ...gone.values];
+
     final periodPlays = <String, int>{};
     final periodMs = <String, int>{};
     if (since != null) {
       for (final e in window) {
-        periodPlays[e.songPath] = (periodPlays[e.songPath] ?? 0) + 1;
-        periodMs[e.songPath] = (periodMs[e.songPath] ?? 0) + e.listenedMs;
+        final path = pathOf(e);
+        periodPlays[path] = (periodPlays[path] ?? 0) + 1;
+        periodMs[path] = (periodMs[path] ?? 0) + e.listenedMs;
       }
     }
     int rowPlays(Song s) =>
@@ -328,19 +368,18 @@ class AnalyzeSnapshot {
     // playCount beyond this predates listen tracking (or never got past the
     // first checkpoint) and is credited by [_untrackedPlayCredit] instead.
     final trackedPlays = <String, int>{};
+    final trackedMs = <String, int>{};
     for (final e in window) {
       if (e.listenedMs > 0) {
-        trackedPlays[e.songPath] = (trackedPlays[e.songPath] ?? 0) + 1;
+        final path = pathOf(e);
+        trackedPlays[path] = (trackedPlays[path] ?? 0) + 1;
+        trackedMs[path] = (trackedMs[path] ?? 0) + e.listenedMs;
       }
     }
-    // One row per path: a cached online song comes in with the library list
-    // and again with the played online songs, and counted twice.
-    final rows = {for (final s in songs) s.path: s}.values.toList();
-
     // Then one entry per track: the file, its download and the online song
     // are separate rows but one song to the listener.
     final groups = _sameTracks([
-      for (final s in rows)
+      for (final s in heard)
         if (rowPlays(s) > 0 || rowMs(s) > 0) s,
     ]);
     final plays = <String, int>{};
@@ -349,10 +388,14 @@ class AnalyzeSnapshot {
     final lastPlayed = <String, DateTime>{};
     final playedSongs = <Song>[];
     for (final group in groups) {
-      // The one shown and played: the most played.
-      group.sort((a, b) => rowPlays(b).compareTo(rowPlays(a)));
+      // The one shown and played: one still here first, else the most played.
+      group.sort((a, b) {
+        final aGone = gone.containsKey(a.path);
+        if (aGone != gone.containsKey(b.path)) return aGone ? 1 : -1;
+        return rowPlays(b).compareTo(rowPlays(a));
+      });
       final path = group.first.path;
-      playedSongs.add(group.first);
+      if (!gone.containsKey(path)) playedSongs.add(group.first);
       for (final s in group) {
         plays[path] = (plays[path] ?? 0) + rowPlays(s);
         listened[path] = (listened[path] ?? 0) + rowMs(s);
@@ -361,6 +404,7 @@ class AnalyzeSnapshot {
             listenScore(
               s,
               trackedPlays: trackedPlays[s.path] ?? 0,
+              trackedMs: trackedMs[s.path] ?? 0,
               plays: rowPlays(s),
               listenedMs: rowMs(s),
             );
@@ -386,12 +430,12 @@ class AnalyzeSnapshot {
       );
     });
 
-    final totalPlays = rows.fold<int>(0, (sum, s) => sum + rowPlays(s));
+    final totalPlays = heard.fold<int>(0, (sum, s) => sum + rowPlays(s));
     // Real, tracked listening time - a sum of Song.totalListenedMs, which is
     // topped up from actual mpv playback (see PlaybackNotifier's listen-
     // segment tracking), never assumed from playCount * duration. A song
     // played for 2 seconds then skipped only ever contributes ~2000ms here.
-    final totalListenedMs = rows.fold<int>(0, (sum, s) => sum + rowMs(s));
+    final totalListenedMs = heard.fold<int>(0, (sum, s) => sum + rowMs(s));
 
     final topScore = playedSongs.isNotEmpty ? scoreOf(playedSongs.first) : 0;
     final topSongs = <SongStat>[
@@ -412,10 +456,10 @@ class AnalyzeSnapshot {
       scoreOf: scoreOf,
       playsOf: playsOf,
       // "Arijit Singh" and "arijit singh" are one entry.
-      keyOf: (s) => artistOf(s.artist, artistImages).toLowerCase(),
+      keyOf: (s) => artistOf(s.artist, artistImages)?.toLowerCase(),
       cap: 8,
       build: (key, plays, listens, count, share, rank, sample) {
-        final name = artistOf(sample.artist, artistImages);
+        final name = artistOf(sample.artist, artistImages)!;
         return ArtistStat(
           rank: rank,
           name: name,
@@ -452,20 +496,27 @@ class AnalyzeSnapshot {
 
     final topGenres = _computeGenres(playedSongs, scoreOf, playsOf);
 
+    // Only plays with listened time, as in a period, or All and Month show
+    // different numbers for the same 30 days.
+    final timed = [
+      for (final e in window)
+        if (e.listenedMs > 0) e,
+    ];
     final dailyCounts = switch (period) {
       AnalyzePeriod.week => _computeDailyCounts(window, now: now, days: 7),
       AnalyzePeriod.year => _computeMonthlyCounts(window, now: now),
-      _ => _computeDailyCounts(window, now: now),
+      _ => _computeDailyCounts(timed, now: now),
     };
-    final activityGrid = _computeActivityGrid(window);
+    final activityGrid = _computeActivityGrid(timed);
     final streak = _computeStreak(events, now: now);
 
     return AnalyzeSnapshot(
       period: period,
       totalPlays: totalPlays,
       totalListenedMs: totalListenedMs,
-      uniqueSongsPlayed: playedSongs.length,
-      totalSongsInLibrary: songs.length,
+      uniqueSongsPlayed: groups.length,
+      totalSongsInLibrary: rows.length,
+      libraryPlayed: rows.where((s) => rowPlays(s) > 0 || rowMs(s) > 0).length,
       topSongs: topSongs,
       topArtists: topArtists,
       topAlbums: topAlbums,
@@ -480,6 +531,13 @@ class AnalyzeSnapshot {
   /// before listen tracking existed. Roughly an average partial listen, so a
   /// long pre-tracking history still counts without beating real full plays.
   static const _untrackedPlayCredit = 0.5;
+
+  /// Average time from which plays without an event count as measured: a
+  /// restored backup or a trimmed log leaves their time on the song, and the
+  /// credit on top of it lifted skipped songs to the top.
+  // ponytail: plays older than listen tracking lose their credit once such
+  // time outweighs them; only a per-play record could tell them apart.
+  static const _measuredPlayMs = 3000;
 
   /// Assumed track length when a song's duration is unknown.
   static const _fallbackDurationMs = 210000;
@@ -496,16 +554,22 @@ class AnalyzeSnapshot {
   static double listenScore(
     Song song, {
     required int trackedPlays,
+    int? trackedMs,
     int? plays,
     int? listenedMs,
   }) {
     final durationMs = (song.duration ?? 0) > 0
         ? song.duration!
         : _fallbackDurationMs;
-    final fullListens = (listenedMs ?? song.totalListenedMs) / durationMs;
+    final allMs = listenedMs ?? song.totalListenedMs;
+    final fullListens = allMs / durationMs;
     final untrackedPlays = (plays ?? song.playCount) - trackedPlays;
-    return fullListens +
-        (untrackedPlays > 0 ? untrackedPlays * _untrackedPlayCredit : 0);
+    final untrackedMs = allMs - (trackedMs ?? allMs);
+    if (untrackedPlays <= 0 ||
+        untrackedMs >= untrackedPlays * _measuredPlayMs) {
+      return fullListens;
+    }
+    return fullListens + untrackedPlays * _untrackedPlayCredit;
   }
 
   static String? _named(String? value) {
@@ -533,9 +597,10 @@ class AnalyzeSnapshot {
     return _named(name.split(_guests).first);
   }
 
-  /// The entry [tag]'s songs are ranked under in Top Artists.
-  static String artistOf(String? tag, Map<String, Artist> known) =>
-      _primaryArtist(tag, known) ?? 'Unknown Artist';
+  /// The entry [tag]'s songs are ranked under in Top Artists; null for an
+  /// untagged song, which has none.
+  static String? artistOf(String? tag, Map<String, Artist> known) =>
+      _primaryArtist(tag, known);
 
   // "(From "Film")", "[Official Video]": the same recording under another name.
   static final _titleNoise = RegExp(
@@ -580,6 +645,9 @@ class AnalyzeSnapshot {
   /// The artist that tells albums of one name apart.
   static String? albumArtistOf(Song song) =>
       _primaryArtist(song.artist, const {})?.toLowerCase();
+
+  /// [song]'s album; null when untagged.
+  static String? albumNameOf(Song song) => _named(song.album);
 
   /// The folder a file is in (Windows paths use a backslash).
   static String? folderOf(Song song) {
@@ -704,10 +772,14 @@ class AnalyzeSnapshot {
     final plays = <String, int>{};
     final scores = <String, double>{};
     final counts = <String, int>{};
+    final names = <String, String>{};
     for (final song in songs) {
       // An untagged song says nothing about the genres listened to.
-      final key = _named(song.genre);
-      if (key == null) continue;
+      final name = _named(song.genre);
+      if (name == null) continue;
+      // "Pop" and "pop" are one genre, shown as its top song spells it.
+      final key = name.toLowerCase();
+      names.putIfAbsent(key, () => name);
       plays[key] = (plays[key] ?? 0) + playsOf(song);
       scores[key] = (scores[key] ?? 0) + scoreOf(song);
       counts[key] = (counts[key] ?? 0) + 1;
@@ -728,7 +800,7 @@ class AnalyzeSnapshot {
       if (i < maxSlices || keys.length == maxSlices + 1) {
         result.add(
           GenreStat(
-            name: key,
+            name: names[key]!,
             totalPlays: plays[key]!,
             songCount: counts[key]!,
             fraction: totalScore == 0 ? 0 : scores[key]! / totalScore,

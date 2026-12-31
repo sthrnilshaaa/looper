@@ -2565,5 +2565,13 @@
   "m3SpeedNormal": "Normal",
   "m3SpeedFast": "Hızlı",
   "connectHowWifi": "Yalnızca aynı Wi-Fi ağında",
-  "connectHowWifiText": "Aynı Wi-Fi ağındaki bağlantılar şifreli değildir, bu yüzden güvendiğiniz bir Wi-Fi kullanın."
+  "connectHowWifiText": "Aynı Wi-Fi ağındaki bağlantılar şifreli değildir, bu yüzden güvendiğiniz bir Wi-Fi kullanın.",
+  "historyFilter": "Filtrele",
+  "historyWhen": "Ne zaman",
+  "historyGroupBy": "Gruplandır",
+  "historyAnyTime": "Tüm zamanlar",
+  "historyDay": "Gün",
+  "historyEarlier": "Daha önce",
+  "reorderSongs": "Şarkıları yeniden sırala",
+  "reorderSongsDragHint": "Tutamaçları sürükleyin"
 }

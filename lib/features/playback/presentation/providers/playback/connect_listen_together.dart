@@ -107,7 +107,8 @@ extension _ListenTogether on Playback {
         _ltBaseRate = player.state.settings.rate;
       }
       _ltTrackKey = track.trackKey;
-      _ltHistoryRecorded = false;
+      _ltUnrecorded = track;
+      _endListen();
       _ltOpenedAt = DateTime.now();
       _ltFailedTrackKey = null;
       _ltFailedLanUrl = null;
@@ -232,9 +233,10 @@ extension _ListenTogether on Playback {
       // zero: "Both" then played here without any sound.
       if (_fader.factor < 1) _fader.set(1);
       await audio.resume();
-      if (key != null && key == _ltTrackKey && !_ltHistoryRecorded) {
-        _ltHistoryRecorded = true;
-        unawaited(_recordCachedPlay(key));
+      final heard = _ltUnrecorded;
+      if (heard != null && key == _ltTrackKey) {
+        _ltUnrecorded = null;
+        unawaited(_recordTogetherPlay(heard));
       }
       _ltDrift.onSeek();
     } else if (player.state.playback.playing) {
@@ -296,6 +298,8 @@ extension _ListenTogether on Playback {
     _ltFailedTrackKey = null;
     _ltFailedLanUrl = null;
     if (!wasActive) return false;
+    _ltUnrecorded = null;
+    _endListen();
     try {
       await ref.read(audioServiceProvider).pause();
     } catch (_) {}

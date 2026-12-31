@@ -11,6 +11,10 @@ All notable changes to Looper Player. Release pages: [GitHub Releases](https://g
 - Desktop redesign with floating navigation and a chat pane.
 - Reorder the navigation bar tabs.
 - The queue, track and position are restored after a restart.
+- History grouped by day, artist or album, with the time of each play, how often a song was repeated, and a filter for today, the last 7 or the last 30 days.
+- A screen to reorder the songs of a playlist.
+- Backups include your dated play history, so streaks and charts come back after a restore.
+- macOS builds.
 
 ### Changed
 - Crossfade transition settings and planner updates.
@@ -19,6 +23,8 @@ All notable changes to Looper Player. Release pages: [GitHub Releases](https://g
 - LRC files: repeated time tags, several leading tags and signed offsets.
 - Text no longer cut off with large font sizes or right-to-left languages in settings, Home and genre cards.
 - Streaks and trends count calendar days.
+- Songs that start through a crossfade, continue after a restart or play on repeat now count in History and Looper Analyze, as do songs heard together over Looper Connect.
+- Looper Analyze keeps the plays of deleted and renamed songs, counts "Pop" and "pop" as one genre, and no longer ranks "Unknown Artist".
 
 ## [3.0.0]
 

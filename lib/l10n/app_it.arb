@@ -2565,5 +2565,13 @@
   "m3SpeedNormal": "Normale",
   "m3SpeedFast": "Veloce",
   "connectHowWifi": "Solo sulla stessa rete Wi-Fi",
-  "connectHowWifiText": "I collegamenti sulla stessa rete Wi-Fi non sono crittografati, quindi usa un Wi-Fi di cui ti fidi."
+  "connectHowWifiText": "I collegamenti sulla stessa rete Wi-Fi non sono crittografati, quindi usa un Wi-Fi di cui ti fidi.",
+  "historyFilter": "Filtra",
+  "historyWhen": "Quando",
+  "historyGroupBy": "Raggruppa per",
+  "historyAnyTime": "Sempre",
+  "historyDay": "Giorno",
+  "historyEarlier": "In precedenza",
+  "reorderSongs": "Riordina brani",
+  "reorderSongsDragHint": "Trascina le maniglie"
 }
