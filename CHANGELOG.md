@@ -2,6 +2,24 @@
 
 All notable changes to Looper Player. Release pages: [GitHub Releases](https://github.com/SthrNilshaaa/looper/releases).
 
+## [4.0.0]
+
+### Added
+- Looper Connect: link phones and computers on the same Wi-Fi, listen together, control the other device and chat.
+- New seek bar designs, visualizer scenes and the Jelly Player.
+- One app font, with your own fonts importable.
+- Desktop redesign with floating navigation and a chat pane.
+- Reorder the navigation bar tabs.
+- The queue, track and position are restored after a restart.
+
+### Changed
+- Crossfade transition settings and planner updates.
+
+### Fixed
+- LRC files: repeated time tags, several leading tags and signed offsets.
+- Text no longer cut off with large font sizes or right-to-left languages in settings, Home and genre cards.
+- Streaks and trends count calendar days.
+
 ## [3.0.0]
 
 ### Added
