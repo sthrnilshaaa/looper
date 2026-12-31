@@ -15,6 +15,9 @@ migration:
     - platform: root
       create_revision: 00b0c91f06209d9e4a41f71b7a512d6eb3b9c694
       base_revision: 00b0c91f06209d9e4a41f71b7a512d6eb3b9c694
+    - platform: macos
+      create_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+      base_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
     - platform: windows
       create_revision: 00b0c91f06209d9e4a41f71b7a512d6eb3b9c694
       base_revision: 00b0c91f06209d9e4a41f71b7a512d6eb3b9c694

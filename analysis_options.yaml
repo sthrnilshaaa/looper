@@ -47,3 +47,4 @@ analyzer:
     - linux/**
     - ad_firebase/**
     - third_party/**
+    - macos/**

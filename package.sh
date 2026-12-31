@@ -27,6 +27,7 @@ OUTPUT_DIR="dist"
 LINUX_DIST_DIR="$OUTPUT_DIR/linux"
 ANDROID_DIST_DIR="$OUTPUT_DIR/android"
 WINDOWS_DIST_DIR="$OUTPUT_DIR/windows"
+MACOS_DIST_DIR="$OUTPUT_DIR/macos"
 
 # --- Flags & Targets ---
 TARGET="all"
@@ -77,6 +78,8 @@ Targets:
               github flavor for APKs and play flavor for the AAB when defined)
   windows     Package Windows (portable .zip + Inno Setup installer .exe).
               Windows only: run it in Git Bash; elsewhere it is skipped.
+  macos       Package macOS (universal .dmg, not notarized).
+              macOS only: needs Xcode, CocoaPods and Rust; elsewhere it is skipped.
   all         Package all supported target platforms (Default)
 
 Options:
@@ -105,6 +108,7 @@ Examples:
   ./package.sh linux --build
   ./package.sh android --build
   ./package.sh windows --build   # in Git Bash on Windows
+  ./package.sh macos --build     # on a Mac
   ./package.sh all --build --clean
   ./package.sh --project-dir ~/other_flutter_app all --build
 EOF
@@ -114,7 +118,7 @@ EOF
 # --- Argument Parsing ---
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        linux|arch|android|windows|all)
+        linux|arch|android|windows|macos|all)
             TARGET="$1"
             shift
             ;;
@@ -1103,6 +1107,64 @@ ISS
     (cd "$WINDOWS_DIST_DIR" && sha256sum -- "${base}"* > "SHA256SUMS-v${VERSION}.txt")
 }
 
+is_macos_host() { [[ "$(uname -s)" == Darwin ]]; }
+
+package_macos() {
+    echo ""
+    echo "--------------------------------------------------"
+    echo "🍎 Packaging macOS Target..."
+    echo "--------------------------------------------------"
+
+    if ! is_macos_host; then
+        echo "⚠️  macOS packages can only be built on a Mac. Skipping."
+        return 0
+    fi
+
+    if [[ ! -d "macos" ]]; then
+        echo "⚠️  No 'macos/' platform directory found in this project. Skipping macOS packaging."
+        return 0
+    fi
+
+    local product
+    product=$(sed -n 's/^PRODUCT_NAME *= *//p' macos/Runner/Configs/AppInfo.xcconfig)
+    local app="build/macos/Build/Products/Release/$product.app"
+    if [[ "$BUILD_FLAG" == true || ! -d "$app" ]]; then
+        echo "🔨 Building macOS Release App..."
+        flutter build macos --release
+    fi
+    if [[ ! -d "$app" ]]; then
+        echo "❌ Error: $app not found"
+        exit 1
+    fi
+    echo "🎯 macOS app: $product.app ($(lipo -archs "$app/Contents/MacOS/$product"))"
+
+    # Apple Silicon refuses to run an app whose (ad-hoc) signature is broken.
+    if ! codesign --verify --deep --strict "$app"; then
+        echo "❌ Error: the app's code signature is not valid"
+        exit 1
+    fi
+
+    mkdir -p "$MACOS_DIST_DIR"
+    local dmg="${APP_NAME}_${VERSION}_macos_universal.dmg"
+    local stage="build/macos/package"
+    rm -rf "$stage"
+    rm -f "$MACOS_DIST_DIR/$dmg"
+    mkdir -p "$stage"
+    # ditto keeps the symlinks and signature inside the bundle.
+    ditto "$app" "$stage/$product.app"
+    ln -s /Applications "$stage/Applications"
+
+    echo "📦 Creating disk image..."
+    if hdiutil create -volname "$DISPLAY_NAME" -srcfolder "$stage" -fs HFS+ \
+        -format UDZO -ov "$MACOS_DIST_DIR/$dmg"; then
+        echo "✓ $dmg"
+        (cd "$MACOS_DIST_DIR" && shasum -a 256 -- "$dmg" > "SHA256SUMS-v${VERSION}.txt")
+    else
+        echo "❌ Error: disk image was not created"
+        PACKAGING_FAILED=true
+    fi
+}
+
 # --- Execution Flow ---
 case "$TARGET" in
     linux|arch)
@@ -1114,15 +1176,22 @@ case "$TARGET" in
     windows)
         package_windows
         ;;
+    macos)
+        package_macos
+        ;;
     all)
         # Linux and Android packages need Linux tools; on Windows build only Windows.
         if is_windows_host; then
             echo "ℹ️  Running on Windows: skipping Linux and Android packages."
+        elif is_macos_host; then
+            echo "ℹ️  Running on macOS: skipping Linux packages."
+            package_android
         else
             package_linux
             package_android
         fi
         package_windows
+        package_macos
         ;;
 esac
 
@@ -1153,6 +1222,12 @@ if [[ -d "$WINDOWS_DIST_DIR" ]]; then
     echo ""
     echo "🪟 Windows Packages ($WINDOWS_DIST_DIR):"
     ls -lh "$WINDOWS_DIST_DIR" 2>/dev/null || echo "   (No Windows packages found)"
+fi
+
+if [[ -d "$MACOS_DIST_DIR" ]]; then
+    echo ""
+    echo "🍎 macOS Packages ($MACOS_DIST_DIR):"
+    ls -lh "$MACOS_DIST_DIR" 2>/dev/null || echo "   (No macOS packages found)"
 fi
 echo "=================================================="
 
