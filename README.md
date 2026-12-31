@@ -194,6 +194,13 @@ Open `looper-player_<version>_macos_universal.dmg` and drag Looper Player to **A
 
 > The app isn't notarized by Apple yet, so macOS blocks it the first time. Try to open it once, then go to **System Settings > Privacy & Security** and click **Open Anyway**.
 
+#### No "Open Anyway" button, or "app is damaged"?
+With Looper Player in **Applications**, open **Terminal** and run:
+```bash
+xattr -dr com.apple.quarantine "/Applications/Looper Player.app" && open "/Applications/Looper Player.app"
+```
+This removes the flag macOS puts on downloaded apps, then opens Looper Player. You only need it once per install, and only use it on a `.dmg` from our GitHub Releases.
+
 </details>
 
 <a id="faq"></a>
