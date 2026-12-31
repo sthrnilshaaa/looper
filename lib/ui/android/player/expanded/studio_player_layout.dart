@@ -2390,7 +2390,7 @@ class _StudioMenu extends ConsumerWidget {
 /// The phone's media volume (0..1) over MainActivity's volume channel; it
 /// follows the hardware keys too.
 class _SystemVolume extends Notifier<double> {
-  static const _channel = MethodChannel('com.looper.music/volume');
+  static const _channel = MethodChannel('com.looper.player/volume');
 
   /// The phone's media volume steps (15 on most phones, 16 on some).
   static int steps = 15;
