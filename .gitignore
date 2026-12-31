@@ -129,3 +129,10 @@ adi-registration.properties
 
 # Upstream tests of the bundled cargokit tool.
 /third_party/metadata_god/cargokit/build_tool/test/
+
+# Day-by-day working notes, and any other local copy of the secrets.
+/note.md
+/env.*.json
+/env.json.example
+/env.json.bak
+.env.*
