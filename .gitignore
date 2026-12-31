@@ -20,23 +20,7 @@ build/
 one-player.spec/
 .local/
 dist/
-test/
-!test/
-test/*
-!test/features/
-test/features/*
-!test/features/playback/
-test/features/playback/*
-!test/features/playback/domain/
-!test/features/playback/domain/playback_session_state_test.dart
-!test/features/playback/data/
-!test/features/playback/data/playback_session_coordinator_test.dart
-!test/features/settings/
-test/features/settings/*
-!test/features/settings/progress_bar_style_test.dart
-!test/ui/
-test/ui/*
-!test/ui/quality_badge_spot_test.dart
+/test/
 
 # IntelliJ related
 *.iml
@@ -113,3 +97,35 @@ brag-output/
 AGENT_HANDOFF.md
 .gemini/
 .superpowers/
+
+# Android developer registration token - private, wherever it is copied.
+adi-registration.properties
+
+# Local screenshot tool and temporary screenshots.
+/goldie/
+/media/tmp-new-desktop/
+
+# Gradle caches (including the ones inside third_party plugins).
+.gradle/
+
+# Raw font downloads - the app uses assets/fonts/dm_sans.
+/assets/fonts/DM_Sans/
+/assets/fonts/Google_Sans/
+/assets/fonts/Jost/
+/assets/fonts/Plus_Jakarta_Sans/
+/assets/fonts/Poppins/
+/assets/fonts/Sora/
+/assets/fonts/Space_Grotesk/
+
+# Old logos and icons, not used by the app.
+/assets/about/
+/assets/android_icons/
+/assets/music_bar_Icons/
+/assets/side_bar/
+/assets/launcher_logo*
+/assets/logo_*
+/assets/main_logo*
+/assets/loading.json
+
+# Upstream tests of the bundled cargokit tool.
+/third_party/metadata_god/cargokit/build_tool/test/
