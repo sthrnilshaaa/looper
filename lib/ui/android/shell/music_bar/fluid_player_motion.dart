@@ -27,10 +27,10 @@ const double kFluidHandoff = 0.999;
 
 const _kSlideUpKey = 'player_slide_up';
 
-/// Slide-up Player setting: the player opens as one sheet, cover first. Off
-/// is the earlier opening, pinned to the screen while the panel uncovers it.
+/// Slide-up Player setting: the player opens as one sheet, cover first. Off, the
+/// default, is the earlier opening, pinned while the panel uncovers it.
 final ValueNotifier<bool> playerSlideUp = ValueNotifier(
-  LocalJsonStore.readSync(_kSlideUpKey) != false,
+  LocalJsonStore.readSync(_kSlideUpKey) == true,
 );
 
 void setPlayerSlideUp(bool value) {
