@@ -601,6 +601,9 @@ class AudioService {
     bool? equalizerEnabled,
     String? customFilter,
     InterruptionPolicy interruptionPolicy = InterruptionPolicy.pauseAndResume,
+    // Called once the previous file is gone: every report of the player
+    // after this belongs to [path].
+    void Function()? onOpened,
   }) async {
     LoggerHelper.write(
       'AudioService: play() requested for path: ${path.split('?').first}, title: ${metadata?['title']}, play: $play',
@@ -661,6 +664,7 @@ class AudioService {
     // EQ is now applied via the playlist stream listener (deferred to FILE_LOADED)
     // so we do NOT call setEqualizerGains() here — that would race the empty playlist.
     await player.open(media, play: play);
+    onOpened?.call();
     if (play && !player.state.playback.playing) {
       await player.play();
     }

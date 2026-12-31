@@ -497,7 +497,11 @@ class TransitionDirector {
     if (wasRunning) onCancel?.call();
   }
 
-  /// A user skip: the outgoing song fades out over at most 1.5 s, then
+  /// Just long enough not to click. It was 1.5 s, and the song on screen
+  /// only changes after it: every skip with Crossfade on looked stuck.
+  static const int _skipFadeUs = 250000;
+
+  /// A user skip: the outgoing song fades out over [_skipFadeUs], then
   /// [executeSkip] runs once. A second press, or a press during a running
   /// transition, skips at once.
   /// Completes once the song has actually changed (after the fade-out), so
@@ -518,9 +522,8 @@ class TransitionDirector {
     _pendingSkip = executeSkip;
     final done = _skipDone = Completer<void>();
     final fader = Stopwatch()..start();
-    const skipUs = 1500000;
     _skipTimer = Timer.periodic(const Duration(milliseconds: 16), (t) {
-      final progress = (fader.elapsedMicroseconds / skipUs).clamp(0.0, 1.0);
+      final progress = (fader.elapsedMicroseconds / _skipFadeUs).clamp(0.0, 1.0);
       _skipGain = 1.0 - progress;
       _applyGains();
       if (progress >= 1.0 && _pendingSkip != null) {
